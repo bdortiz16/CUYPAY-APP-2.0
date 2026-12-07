@@ -1,34 +1,111 @@
 import SwiftUI
+import UIKit
 
-/// Colores y medidas de marca CuyPay.
-/// Paleta oficial: "CUYPAY Identity Proposal" — Zarta Studio (ver `docs/BRAND.md`).
+/// Colores, tipografía y medidas de marca **neo**.
+/// Paleta oficial: Azul `#2B3BFF`, Naranja `#FF6A3D`, Tinta `#0B1238` (ver `docs/BRAND.md`).
+/// Tipografía: Plus Jakarta Sans + JetBrains Mono.
 enum Theme {
-    // MARK: Paleta de marca
+    // MARK: Paleta Neo
 
-    /// Onyx #0C1214 — color principal (fondos oscuros, texto fuerte).
-    static let onyx = Color("BrandOnyx")
-    /// Jet Black #152830 — superficies oscuras secundarias.
-    static let jetBlack = Color("BrandJetBlack")
-    /// Blue Spruce #197168 — verde de marca para acciones e interacción.
-    /// En modo oscuro el asset sube a Dark Slate Grey para mantener contraste.
-    static let spruce = Color("BrandSpruce")
-    /// Blue Spruce fijo (#197168) en ambos modos: fondo de botones principales con texto blanco.
-    static let spruceSolid = Color(red: 0.098, green: 0.443, blue: 0.408)
-    /// Dark Slate Grey #ADCBC8 — aguamarina suave para fondos y detalles.
-    static let slate = Color("BrandSlate")
-    /// Vibrant Coral #FA6465 — acento de energía (resaltados, "sin fronteras"). Usar con moderación.
-    static let coral = Color("BrandCoral")
-    /// #E1E3EA ("Turquoise" en la guía) — gris claro para fondos y contraste.
-    static let mist = Color("BrandMist")
-    /// Texto principal: Onyx en claro / blanco en oscuro.
+    /// Azul eléctrico `#2B3BFF` (adapta a `#7B8AFF` en modo oscuro para mantener contraste).
+    static let blue = Color("BrandSpruce")
+    /// Azul eléctrico fijo `#2B3BFF` en ambos modos: botones principales con texto blanco.
+    static let blueSolid = Color(red: 43 / 255, green: 59 / 255, blue: 255 / 255)
+    /// Azul luminoso `#8FA0FF` para destellos y detalles suaves.
+    static let blueSoft = Color("BrandSlate")
+    /// Naranja vibrante `#FF6A3D` — acento de energía y marca.
+    static let orange = Color("BrandCoral")
+    /// Naranja fijo `#FF6A3D` en ambos modos.
+    static let orangeSolid = Color(red: 255 / 255, green: 106 / 255, blue: 61 / 255)
+    /// Tinta profunda `#0B1238` — color principal oscuro (fondos profundos, tarjetas, lanzamiento).
+    static let inkDeep = Color("BrandOnyx")
+    /// Tinta fija `#0B1238` en ambos modos.
+    static let inkDeepSolid = Color(red: 11 / 255, green: 18 / 255, blue: 56 / 255)
+    /// Superficie tinta elevada `#141E52` — tarjetas y degradados en modo oscuro.
+    static let inkSurface = Color("BrandJetBlack")
+    /// Bruma índigo `#EEF1FA` (claro) / `#101947` (oscuro) para lienzos de fondo.
+    static let canvas = Color("BrandMist")
+    /// Texto principal adaptativo: Tinta `#0B1238` en claro / blanco en oscuro.
     static let ink = Color("BrandInk")
 
-    // MARK: Semánticos
+    // MARK: Alias de compatibilidad (todos mapeados a la paleta Neo)
 
-    static let positive = Color(red: 0.098, green: 0.549, blue: 0.494)
-    /// Rojo de error/débito, más profundo que el coral para no confundirse con el acento.
-    static let negative = Color(red: 0.839, green: 0.212, blue: 0.231)
-    static let warning = Color(red: 0.95, green: 0.62, blue: 0.13)
+    static var onyx: Color { inkDeep }
+    static var jetBlack: Color { inkSurface }
+    static var spruce: Color { blue }
+    static var spruceSolid: Color { blueSolid }
+    static var slate: Color { blueSoft }
+    static var coral: Color { orange }
+    static var mist: Color { canvas }
+
+    // MARK: Semánticos (coherentes con Neo, sin el verde/negro anterior)
+
+    /// Estados positivos y acreditaciones: azul eléctrico Neo (`#2B3BFF` / `#7B8AFF` en oscuro).
+    static let positive = Color("BrandSpruce")
+    /// Rojo carmesí para errores, rechazos y débitos de alerta.
+    static let negative = Color(red: 225 / 255, green: 29 / 255, blue: 72 / 255)
+    /// Naranja Neo para alertas preventivas y estados en revisión.
+    static let warning = Color(red: 255 / 255, green: 106 / 255, blue: 61 / 255)
+
+    // MARK: Tipografía (Plus Jakarta Sans + JetBrains Mono)
+
+    enum FontWeight {
+        case regular, medium, semibold, bold, extrabold
+
+        var jakartaName: String {
+            switch self {
+            case .regular: "PlusJakartaSans-Regular"
+            case .medium: "PlusJakartaSans-Medium"
+            case .semibold: "PlusJakartaSans-SemiBold"
+            case .bold: "PlusJakartaSans-Bold"
+            case .extrabold: "PlusJakartaSans-ExtraBold"
+            }
+        }
+
+        var monoName: String {
+            switch self {
+            case .regular: "JetBrainsMono-Regular"
+            case .medium: "JetBrainsMono-Medium"
+            case .semibold: "JetBrainsMono-SemiBold"
+            case .bold, .extrabold: "JetBrainsMono-Bold"
+            }
+        }
+    }
+
+    static func font(_ size: CGFloat, weight: FontWeight = .regular, relativeTo textStyle: Font.TextStyle = .body) -> Font {
+        .custom(weight.jakartaName, size: size, relativeTo: textStyle)
+    }
+
+    static func fixedFont(_ size: CGFloat, weight: FontWeight = .regular) -> Font {
+        .custom(weight.jakartaName, fixedSize: size)
+    }
+
+    static func mono(_ size: CGFloat, weight: FontWeight = .medium, relativeTo textStyle: Font.TextStyle = .body) -> Font {
+        .custom(weight.monoName, size: size, relativeTo: textStyle)
+    }
+
+    static func fixedMono(_ size: CGFloat, weight: FontWeight = .medium) -> Font {
+        .custom(weight.monoName, fixedSize: size)
+    }
+
+    static let bodyFont: Font = font(16, weight: .regular, relativeTo: .body)
+
+    /// Configura las barras nativas de UIKit con Plus Jakarta Sans y tinta Neo.
+    @MainActor
+    static func configureAppearance() {
+        let inkUIColor = UIColor(named: "BrandInk") ?? UIColor(red: 11 / 255, green: 18 / 255, blue: 56 / 255, alpha: 1)
+        let titleFont = UIFont(name: FontWeight.bold.jakartaName, size: 17) ?? .systemFont(ofSize: 17, weight: .bold)
+        let largeTitleFont = UIFont(name: FontWeight.extrabold.jakartaName, size: 32) ?? .systemFont(ofSize: 32, weight: .heavy)
+
+        let navAppearance = UINavigationBarAppearance()
+        navAppearance.configureWithDefaultBackground()
+        navAppearance.titleTextAttributes = [.font: titleFont, .foregroundColor: inkUIColor]
+        navAppearance.largeTitleTextAttributes = [.font: largeTitleFont, .foregroundColor: inkUIColor]
+
+        UINavigationBar.appearance().standardAppearance = navAppearance
+        UINavigationBar.appearance().scrollEdgeAppearance = navAppearance
+        UINavigationBar.appearance().compactAppearance = navAppearance
+    }
 
     // MARK: Medidas
 
@@ -38,8 +115,14 @@ enum Theme {
 }
 
 extension ShapeStyle where Self == Color {
-    static var cuySpruce: Color { Theme.spruce }
-    static var cuyCoral: Color { Theme.coral }
-    static var cuyOnyx: Color { Theme.onyx }
+    static var neoBlue: Color { Theme.blue }
+    static var neoOrange: Color { Theme.orange }
+    static var neoInk: Color { Theme.ink }
+    static var neoInkDeep: Color { Theme.inkDeep }
+
+    // Alias de compatibilidad
+    static var cuySpruce: Color { Theme.blue }
+    static var cuyCoral: Color { Theme.orange }
+    static var cuyOnyx: Color { Theme.inkDeep }
     static var cuyInk: Color { Theme.ink }
 }

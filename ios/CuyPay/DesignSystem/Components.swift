@@ -2,44 +2,45 @@ import SwiftUI
 
 // MARK: - Logo
 
-/// Wordmark "CUYPAY" con el isotipo de marca (Zarta Studio).
+/// Alias semántico de marca para `CuyPayLogo`.
+typealias NeoLogo = CuyPayLogo
+
+/// Wordmark **"neo"** en Plus Jakarta Sans ExtraBold junto al isotipo bicolor (`#2B3BFF` + `#FF6A3D`).
 struct CuyPayLogo: View {
     var size: CGFloat = 20
-    var color: Color = .primary
-    /// Color del isotipo; por defecto Blue Spruce (Dark Slate Grey en modo oscuro).
-    var markColor: Color = Theme.spruce
+    var color: Color = Theme.ink
+    /// Si se pasa un color, el isotipo se renderiza monocromático; si es `nil`, usa el bicolor oficial `#2B3BFF` + `#FF6A3D`.
+    var markColor: Color? = nil
 
     var body: some View {
-        HStack(spacing: size * 0.4) {
-            CuyPayIsotype()
-                .fill(markColor)
-                .frame(width: size * 1.1, height: size * 1.1)
-            Text(verbatim: "CUYPAY")
-                .font(.system(size: size * 0.95, weight: .heavy, design: .rounded))
-                .tracking(size * 0.08)
+        HStack(spacing: size * 0.34) {
+            NeoIsotype(monochromeColor: markColor)
+                .frame(width: size * 1.15, height: size * 1.15)
+            Text(verbatim: "neo")
+                .font(Theme.fixedFont(size * 1.14, weight: .extrabold))
+                .tracking(-size * 0.03)
                 .foregroundStyle(color)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "CuyPay"))
+        .accessibilityLabel(Text(verbatim: "Neo"))
     }
 }
 
 // MARK: - Avatar
 
-/// Avatar con iniciales y degradado determinístico por nombre.
+/// Avatar con iniciales y degradado determinístico derivado de la paleta Neo.
 struct AvatarView: View {
     let initials: String
     var size: CGFloat = 44
     var seed: String = ""
 
     private var gradient: LinearGradient {
-        // Degradados derivados de la paleta de marca (Zarta Studio).
         let palettes: [[Color]] = [
-            [Theme.spruceSolid, Theme.jetBlack],
-            [Theme.coral, Color(red: 0.788, green: 0.290, blue: 0.298)],
-            [Theme.slate, Theme.spruceSolid],
-            [Color(red: 0.165, green: 0.302, blue: 0.333), Theme.onyx],
-            [Color(red: 0.992, green: 0.596, blue: 0.565), Theme.coral],
+            [Theme.blueSolid, Theme.inkDeepSolid],
+            [Theme.orangeSolid, Color(red: 217 / 255, green: 68 / 255, blue: 30 / 255)],
+            [Color(red: 91 / 255, green: 107 / 255, blue: 255 / 255), Theme.blueSolid],
+            [Color(red: 20 / 255, green: 30 / 255, blue: 82 / 255), Theme.blueSolid],
+            [Color(red: 255 / 255, green: 138 / 255, blue: 101 / 255), Theme.orangeSolid],
         ]
         let key = seed.isEmpty ? initials : seed
         let index = key.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % palettes.count
@@ -48,7 +49,7 @@ struct AvatarView: View {
 
     var body: some View {
         Text(verbatim: initials.isEmpty ? "?" : initials)
-            .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
+            .font(Theme.fixedFont(size * 0.38, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(gradient, in: .circle)
@@ -69,7 +70,7 @@ struct GlassCircleButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Theme.ink)
                 .frame(width: size, height: size)
                 .contentShape(.circle)
         }
@@ -109,7 +110,7 @@ struct StatusBadge: View {
                     .font(.caption2.weight(.bold))
             }
             Text(text)
-                .font(.caption.weight(.semibold))
+                .font(Theme.font(12, weight: .semibold, relativeTo: .caption))
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -171,7 +172,7 @@ extension KYCStatus {
 
 // MARK: - Botón principal
 
-/// Botón principal de marca (vidrio prominente con tinte Blue Spruce y texto blanco).
+/// Botón principal de marca (vidrio prominente con azul eléctrico Neo `#2B3BFF` y texto blanco).
 struct PrimaryButton: View {
     let title: LocalizedStringKey
     var systemImage: String? = nil
@@ -189,14 +190,14 @@ struct PrimaryButton: View {
                     Image(systemName: systemImage)
                 }
                 Text(title)
-                    .fontWeight(.semibold)
+                    .font(Theme.font(16, weight: .bold, relativeTo: .body))
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .foregroundStyle(.white)
         }
         .buttonStyle(.glassProminent)
-        .tint(Theme.spruceSolid)
+        .tint(Theme.blueSolid)
         .controlSize(.large)
         .buttonBorderShape(.capsule)
         .disabled(!isEnabled || isLoading)
@@ -212,7 +213,8 @@ struct SecondaryButton: View {
     var body: some View {
         Button(action: action) {
             Label {
-                Text(title).fontWeight(.medium)
+                Text(title)
+                    .font(Theme.font(15, weight: .semibold, relativeTo: .body))
             } icon: {
                 if let systemImage { Image(systemName: systemImage) }
             }
@@ -238,18 +240,18 @@ struct DetailRow: View {
             if let systemImage {
                 Image(systemName: systemImage)
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(Theme.spruce)
+                    .foregroundStyle(Theme.blue)
                     .frame(width: 20)
             }
             Text(title)
                 .foregroundStyle(emphasized ? .primary : .secondary)
             Spacer(minLength: 12)
             Text(verbatim: value)
-                .fontWeight(emphasized ? .bold : .semibold)
+                .font(Theme.font(15, weight: emphasized ? .bold : .semibold, relativeTo: .subheadline))
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
         }
-        .font(.subheadline)
+        .font(Theme.font(15, weight: .regular, relativeTo: .subheadline))
         .accessibilityElement(children: .combine)
     }
 }
@@ -264,7 +266,7 @@ struct ErrorBanner: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(Theme.negative)
             Text(verbatim: message)
-                .font(.footnote)
+                .font(Theme.font(13, weight: .medium, relativeTo: .footnote))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -283,7 +285,7 @@ struct CurrencyChip: View {
         HStack(spacing: 6) {
             Text(verbatim: currency.flag)
             Text(verbatim: currency.code)
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.font(14, weight: .semibold, relativeTo: .subheadline))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -296,7 +298,7 @@ struct CurrencyChip: View {
     ZStack {
         BrandBackground()
         VStack(spacing: 16) {
-            CuyPayLogo(size: 24)
+            NeoLogo(size: 24)
             HStack {
                 AvatarView(initials: "AG")
                 GlassCircleButton(systemImage: "bell", accessibilityLabel: "Notificaciones") {}

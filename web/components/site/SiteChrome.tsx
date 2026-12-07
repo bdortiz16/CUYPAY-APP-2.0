@@ -10,11 +10,11 @@ export function SiteHeader() {
     <header className={s.headerContainer}>
       <div className={s.headerPill}>
         <div className={s.headerLeft}>
-          <Link href="/" className={s.brand} aria-label="CuyPay, inicio">
+          <Link href="/" className={s.brand} aria-label="Neo, inicio">
             <span className={s.brandBadge}>
-              <Isotype size={18} color="#ffffff" />
+              <Isotype size={20} />
             </span>
-            <span className={s.brandText}>CUYPAY</span>
+            <span className={s.brandText}>neo</span>
           </Link>
 
           <div className={s.segmentTabs}>
@@ -64,9 +64,9 @@ export function SiteFooter() {
           <div className={s.footerBrand}>
             <div className={s.footerLogo}>
               <span className={s.brandBadge}>
-                <Isotype size={18} color="#ffffff" />
+                <Isotype size={20} />
               </span>
-              <span className={s.brandTextDark}>CUYPAY</span>
+              <span className={s.brandTextDark}>neo</span>
             </div>
             <p>
               Envía, recibe, compra y vende divisas sin costo Swift y con la mejor tasa del mercado colombiano.
@@ -75,7 +75,7 @@ export function SiteFooter() {
           <div className={s.footerCol}>
             <h4>Productos</h4>
             <ul>
-              <li><a href="#tarjeta">Tarjeta CuyPay</a></li>
+              <li><a href="#tarjeta">Tarjeta Neo</a></li>
               <li><a href="#breb">Llave Bre-B (Colombia)</a></li>
               <li><a href="#pix">PIX (Brasil)</a></li>
               <li><a href="#convertir">Conversión de divisas</a></li>
@@ -100,9 +100,9 @@ export function SiteFooter() {
         </div>
         <div className={s.footerBottom}>
           <span>
-            <strong>CuyPay</strong> es una marca registrada de <strong>XATECH SERVICES S.A.S.</strong> © {year}
+            <strong>Neo</strong> es una marca de <strong>XATECH SERVICES S.A.S.</strong> © {year}
           </span>
-          <span>CuyPay no es un banco. La custodia y emisión se realiza mediante aliados vigilados y autorizados.</span>
+          <span>Neo no es un banco. La custodia y emisión se realiza mediante aliados vigilados y autorizados.</span>
         </div>
       </div>
     </footer>

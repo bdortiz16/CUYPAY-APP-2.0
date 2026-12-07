@@ -1,35 +1,45 @@
-/* CuyPay — sistema de diseño base. Paleta exacta de docs/BRAND.md */
+/* Neo — sistema de diseño base. Paleta oficial: Azul #2B3BFF, Naranja #FF6A3D, Tinta #0B1238 */
 :root {
-  --onyx: #0c1214;
-  --jet: #152830;
-  --slate: #adcbc8;
+  --blue: #2b3bff;
+  --blue-hover: #1f2ee6;
+  --blue-press: #1723c4;
+  --blue-soft: #8fa0ff;
+  --orange: #ff6a3d;
+  --orange-hover: #e8572c;
+  --ink: #0b1238;
+  --ink-surface: #141e52;
   --white: #ffffff;
-  --coral: #fa6465; /* acento, nunca error */
-  --mist: #e1e3ea;
-  --spruce: #197168; /* color de acción */
-  --negative: #d6363b; /* errores y débitos */
+  --mist: #eef1fa;
+  --canvas: #f6f8ff;
+  --negative: #e11d48;
 
-  --spruce-hover: #1d8378;
-  --spruce-press: #155f58;
-  --ink: var(--onyx);
-  --ink-2: rgba(12, 18, 20, 0.72);
-  --ink-3: rgba(12, 18, 20, 0.55);
-  --on-dark: #f3f6f6;
-  --on-dark-2: rgba(243, 246, 246, 0.72);
-  --on-dark-3: rgba(243, 246, 246, 0.5);
-  --hairline-dark: rgba(173, 203, 200, 0.14);
-  --hairline-light: rgba(12, 18, 20, 0.09);
+  /* Alias de compatibilidad hacia tokens Neo */
+  --onyx: var(--ink);
+  --jet: var(--ink-surface);
+  --slate: var(--blue-soft);
+  --coral: var(--orange);
+  --spruce: var(--blue);
+  --spruce-hover: var(--blue-hover);
+  --spruce-press: var(--blue-press);
 
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, "Times New Roman", serif;
+  --ink-2: rgba(11, 18, 56, 0.72);
+  --ink-3: rgba(11, 18, 56, 0.54);
+  --on-dark: #f4f6ff;
+  --on-dark-2: rgba(244, 246, 255, 0.74);
+  --on-dark-3: rgba(244, 246, 255, 0.5);
+  --hairline-dark: rgba(143, 160, 255, 0.16);
+  --hairline-light: rgba(11, 18, 56, 0.09);
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: var(--font-mono-jb), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --radius-s: 10px;
   --radius-m: 16px;
   --radius-l: 24px;
   --radius-xl: 32px;
-  --shadow-soft: 0 1px 2px rgba(12, 18, 20, 0.06), 0 12px 32px -12px rgba(12, 18, 20, 0.22);
-  --shadow-float: 0 2px 6px rgba(12, 18, 20, 0.08), 0 40px 80px -30px rgba(12, 18, 20, 0.55);
+  --shadow-soft: 0 1px 2px rgba(11, 18, 56, 0.06), 0 12px 32px -12px rgba(11, 18, 56, 0.2);
+  --shadow-float: 0 2px 6px rgba(11, 18, 56, 0.08), 0 40px 80px -30px rgba(11, 18, 56, 0.45);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --container: 1200px;
 }
@@ -56,7 +66,6 @@ body {
   background: var(--white);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "ss01", "cv11";
 }
 
 img,
@@ -83,7 +92,7 @@ h3,
 h4 {
   margin: 0;
   line-height: 1.1;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 p {
@@ -91,13 +100,13 @@ p {
 }
 
 :focus-visible {
-  outline: 2px solid var(--slate);
+  outline: 2px solid var(--blue-soft);
   outline-offset: 3px;
   border-radius: 6px;
 }
 
 ::selection {
-  background: rgba(25, 113, 104, 0.28);
+  background: rgba(43, 59, 255, 0.22);
 }
 
 .container {
@@ -125,7 +134,7 @@ p {
 
 /* Botones de marca */
 .btn {
-  --btn-bg: var(--spruce);
+  --btn-bg: var(--blue);
   --btn-fg: var(--white);
   display: inline-flex;
   align-items: center;
@@ -139,7 +148,7 @@ p {
   color: var(--btn-fg);
   font-weight: 700;
   font-size: 15px;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
   text-decoration: none;
   cursor: pointer;
   transition:
@@ -150,35 +159,35 @@ p {
 }
 
 .btn:hover {
-  background: var(--spruce-hover);
+  background: var(--blue-hover);
   transform: translateY(-1px);
-  box-shadow: 0 10px 24px -10px rgba(25, 113, 104, 0.7);
+  box-shadow: 0 10px 24px -10px rgba(43, 59, 255, 0.65);
 }
 
 .btn:active {
-  background: var(--spruce-press);
+  background: var(--blue-press);
   transform: translateY(0);
 }
 
 .btn-light {
   --btn-bg: var(--white);
-  --btn-fg: var(--onyx);
+  --btn-fg: var(--ink);
 }
 
 .btn-light:hover {
   background: var(--mist);
-  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 10px 24px -12px rgba(11, 18, 56, 0.45);
 }
 
 .btn-ghost-dark {
-  background: rgba(173, 203, 200, 0.08);
+  background: rgba(143, 160, 255, 0.1);
   color: var(--on-dark);
   box-shadow: inset 0 0 0 1px var(--hairline-dark);
 }
 
 .btn-ghost-dark:hover {
-  background: rgba(173, 203, 200, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(173, 203, 200, 0.3);
+  background: rgba(143, 160, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(143, 160, 255, 0.34);
 }
 
 @media (prefers-reduced-motion: reduce) {

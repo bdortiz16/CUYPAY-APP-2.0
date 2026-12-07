@@ -43,14 +43,14 @@ struct CardView: View {
 
     private var holderName: String {
         let verifiedHolder = activeCard?.holderName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !verifiedHolder.isEmpty, verifiedHolder.lowercased() != "usuario cuypay" {
+        if !verifiedHolder.isEmpty, verifiedHolder.lowercased() != "usuario cuypay", verifiedHolder.lowercased() != "usuario neo" {
             return verifiedHolder.uppercased()
         }
         if let user = app.user, !user.hasPlaceholderName {
             let name = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
             if !name.isEmpty { return name.uppercased() }
         }
-        return verifiedHolder.isEmpty ? "TITULAR CUYPAY" : verifiedHolder.uppercased()
+        return verifiedHolder.isEmpty ? "TITULAR NEO" : verifiedHolder.uppercased()
     }
 
     private var verificationEmailSummary: String {
@@ -65,7 +65,7 @@ struct CardView: View {
             return true
         }
         let cardHolder = activeCard?.holderName?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        return cardHolder == "usuario cuypay"
+        return cardHolder == "usuario cuypay" || cardHolder == "usuario neo"
     }
 
     var body: some View {
@@ -138,7 +138,7 @@ struct CardView: View {
                     _ = await (u, w, c, t)
                 }
             }
-            .navigationTitle(store.usableCards.count > 1 ? "Mis Tarjetas" : (activeCard != nil ? "Mi Tarjeta" : "Tarjeta CuyPay"))
+            .navigationTitle(store.usableCards.count > 1 ? "Mis Tarjetas" : (activeCard != nil ? "Mi Tarjeta" : "Tarjeta Neo"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -216,7 +216,7 @@ struct CardView: View {
             .alert("Apple Wallet", isPresented: $showApplePaySuccess) {
                 Button("Listo") {}
             } message: {
-                Text("Tu tarjeta CuyPay quedó vinculada exitosamente a Apple Wallet.")
+                Text("Tu tarjeta Neo quedó vinculada exitosamente a Apple Wallet.")
             }
         }
     }
@@ -321,7 +321,7 @@ struct CardView: View {
                     perspective: 0.42
                 )
         }
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.18), radius: 20, x: 0, y: 11)
+        .shadow(color: Theme.inkDeepSolid.opacity(colorScheme == .dark ? 0.48 : 0.24), radius: 20, x: 0, y: 11)
     }
 
     private func virtualCardFront(_ card: CardItem) -> some View {
@@ -331,7 +331,7 @@ struct CardView: View {
         return VStack(alignment: .leading, spacing: 0) {
             // Fila superior: Marca CuyPay + Estado + Sin contacto
             HStack(alignment: .center, spacing: 10) {
-                CuyPayLogo(size: 16.5, color: .white, markColor: Theme.slate)
+                NeoLogo(size: 16.5, color: .white)
 
                 Spacer()
 
@@ -358,12 +358,12 @@ struct CardView: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 ForEach(0..<3, id: \.self) { _ in
                     Text(verbatim: "••••")
-                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                        .font(Theme.fixedMono(17, weight: .semibold))
                         .tracking(1.6)
                         .foregroundStyle(.white.opacity(0.46))
                 }
                 Text(verbatim: last4.isEmpty ? "••••" : last4)
-                    .font(.system(size: 19, weight: .semibold, design: .monospaced))
+                    .font(Theme.fixedMono(19, weight: .semibold))
                     .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.96))
             }
@@ -381,7 +381,7 @@ struct CardView: View {
                         .foregroundStyle(Theme.slate.opacity(0.90))
                         .lineLimit(1)
                     Text(verbatim: holderName)
-                        .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                        .font(Theme.fixedFont(14.5, weight: .bold))
                         .tracking(0.3)
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -478,7 +478,7 @@ struct CardView: View {
                                 .tracking(0.9)
                                 .foregroundStyle(Theme.slate.opacity(0.90))
                             Text(verbatim: secrets.formattedPan)
-                                .font(.system(size: 17.5, weight: .bold, design: .monospaced))
+                                .font(Theme.fixedMono(17.5, weight: .bold))
                                 .tracking(0.8)
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
@@ -525,7 +525,7 @@ struct CardView: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         cardBrandHeroMark(for: card.brand, height: 16)
                         Text(verbatim: holderName)
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .font(Theme.fixedFont(9, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.70))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
@@ -569,7 +569,7 @@ struct CardView: View {
                         .tracking(0.8)
                         .foregroundStyle(Theme.slate.opacity(0.90))
                     Text(verbatim: value)
-                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                        .font(Theme.fixedMono(15, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                 }
@@ -592,23 +592,35 @@ struct CardView: View {
         ZStack {
             LinearGradient(
                 colors: isFrozen
-                    ? [Color(red: 0.08, green: 0.10, blue: 0.11), Theme.jetBlack.opacity(0.92), Color(white: 0.23)]
+                    ? [Theme.inkDeepSolid.opacity(0.88), Theme.inkSurface.opacity(0.82), Color(red: 56 / 255, green: 65 / 255, blue: 104 / 255)]
                     : (isBack
-                        ? [Color(red: 0.028, green: 0.058, blue: 0.070), Theme.onyx, Color(red: 0.055, green: 0.165, blue: 0.180)]
-                        : [Color(red: 0.035, green: 0.075, blue: 0.090), Theme.onyx, Theme.spruceSolid]),
+                        ? [Color(red: 8 / 255, green: 13 / 255, blue: 42 / 255), Theme.inkDeepSolid, Color(red: 26 / 255, green: 40 / 255, blue: 138 / 255)]
+                        : [Theme.inkDeepSolid, Color(red: 20 / 255, green: 30 / 255, blue: 82 / 255), Theme.blueSolid]),
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
             RadialGradient(
                 colors: [
-                    (isFrozen ? Color.white : Theme.slate).opacity(isBack ? 0.16 : 0.28),
+                    (isFrozen ? Color.white : Theme.blueSoft).opacity(isBack ? 0.18 : 0.30),
                     Color.clear
                 ],
                 center: isBack ? .bottomLeading : .topTrailing,
                 startRadius: 10,
                 endRadius: 230
             )
+
+            if !isFrozen {
+                RadialGradient(
+                    colors: [
+                        Theme.orangeSolid.opacity(isBack ? 0.14 : 0.22),
+                        Color.clear
+                    ],
+                    center: isBack ? .topTrailing : .bottomLeading,
+                    startRadius: 8,
+                    endRadius: 190
+                )
+            }
 
             if !isBack {
                 GeometryReader { proxy in
@@ -870,7 +882,7 @@ struct CardView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
-            .background(Color.black, in: .rect(cornerRadius: 20))
+            .background(Theme.inkDeepSolid, in: .rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
     }
@@ -880,7 +892,7 @@ struct CardView: View {
     private var cardMovementsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Movimientos de tu tarjeta")
-                .font(.system(.subheadline, design: .serif).weight(.semibold))
+                .font(Theme.font(15, weight: .bold, relativeTo: .subheadline))
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 4)
 
@@ -993,7 +1005,7 @@ struct CardView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         Text("Ajustes de tarjeta")
-                            .font(.system(.title3, design: .serif).weight(.semibold))
+                            .font(Theme.font(20, weight: .bold, relativeTo: .title3))
                             .padding(.top, 8)
 
                         VStack(spacing: 0) {
@@ -1122,7 +1134,7 @@ struct CardView: View {
                         HStack(spacing: 14) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 14)
-                                    .fill(Color.black)
+                                    .fill(Theme.inkDeepSolid)
                                     .frame(width: 52, height: 52)
                                 Image(systemName: "wallet.pass.fill")
                                     .font(.title2)
@@ -1131,7 +1143,7 @@ struct CardView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Agregar a Apple Wallet")
                                     .font(.title3.weight(.bold))
-                                Text("Usa tu tarjeta CuyPay desde tu iPhone")
+                                Text("Usa tu tarjeta Neo desde tu iPhone")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
@@ -1189,7 +1201,7 @@ struct CardView: View {
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 54)
-                                .background(Color.black, in: .capsule)
+                                .background(Theme.inkDeepSolid, in: .capsule)
                             }
                             .buttonStyle(.plain)
                             .padding(.top, 4)
@@ -1219,7 +1231,7 @@ struct CardView: View {
         VStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    CuyPayLogo(size: 16.5, color: .white, markColor: Theme.slate)
+                    NeoLogo(size: 16.5, color: .white)
                     Spacer()
                     Image(systemName: "wave.3.forward")
                         .font(.system(size: 14, weight: .semibold))
@@ -1229,7 +1241,7 @@ struct CardView: View {
                 HStack(spacing: 12) {
                     ForEach(0..<4, id: \.self) { _ in
                         Text(verbatim: "••••")
-                            .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                            .font(Theme.fixedMono(17, weight: .semibold))
                             .tracking(1.6)
                             .foregroundStyle(.white.opacity(0.55))
                     }
@@ -1242,7 +1254,7 @@ struct CardView: View {
                             .tracking(0.9)
                             .foregroundStyle(Theme.slate.opacity(0.90))
                         Text(verbatim: holderName)
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .font(Theme.fixedFont(14, weight: .bold))
                             .foregroundStyle(.white.opacity(0.96))
                             .lineLimit(1)
                     }
@@ -1261,11 +1273,11 @@ struct CardView: View {
             .overlay {
                 cardRimBorder
             }
-            .shadow(color: .black.opacity(0.20), radius: 16, x: 0, y: 9)
+            .shadow(color: Theme.inkDeepSolid.opacity(0.24), radius: 16, x: 0, y: 9)
             .padding(.top, 14)
 
-            Text("Tu Tarjeta Virtual CuyPay")
-                .font(.system(.title2, design: .serif).weight(.bold))
+            Text("Tu Tarjeta Virtual Neo")
+                .font(Theme.font(22, weight: .bold, relativeTo: .title2))
                 .padding(.top, 2)
 
             Text("Compra en comercios nacionales e internacionales con un bolsillo independiente que recargas al instante y sin costo desde tu saldo Bre-B.")
@@ -1325,7 +1337,7 @@ struct CardView: View {
         ContentUnavailableView {
             Label("Verificación requerida", systemImage: "person.badge.shield.checkmark")
         } description: {
-            Text("Para emitir tu tarjeta virtual CuyPay necesitas tener tu identidad verificada.")
+            Text("Para emitir tu tarjeta virtual Neo necesitas tener tu identidad verificada.")
         }
         .padding(.top, 40)
     }
@@ -1338,7 +1350,7 @@ struct CardView: View {
                 BrandBackground()
                 VStack(spacing: 20) {
                     Text("Personalizar tarjeta")
-                        .font(.system(.title3, design: .serif).weight(.semibold))
+                        .font(Theme.font(20, weight: .bold, relativeTo: .title3))
                         .padding(.top, 24)
 
                     TextField("Nombre de la tarjeta", text: $newLabel)
@@ -1378,7 +1390,7 @@ struct CardView: View {
     private func pocketAmountText(_ amount: Money) -> some View {
         if hideAmounts {
             Text(verbatim: amount.maskedString)
-                .font(.system(size: 34, weight: .regular, design: .serif))
+                .font(Theme.font(34, weight: .extrabold, relativeTo: .largeTitle))
                 .foregroundStyle(.primary)
         } else {
             let showFraction = amount.fractionMagnitude != 0
@@ -1394,7 +1406,7 @@ struct CardView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            .font(.system(size: 34, weight: .regular, design: .serif))
+            .font(Theme.font(34, weight: .extrabold, relativeTo: .largeTitle))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.55)
@@ -1542,7 +1554,7 @@ struct CardView: View {
         defer { isIssuing = false }
         do {
             let issued = try await app.api.issueVirtualCard(
-                label: template?.label ?? "CuyPay Virtual",
+                label: template?.label ?? "Neo Virtual",
                 kind: template?.cardKind ?? .fixed,
                 purpose: template?.cardPurpose ?? .personal
             )
@@ -1570,7 +1582,7 @@ struct CardView: View {
         if cardSecrets != nil {
             if authenticate {
                 let authorized = await BiometricAuthenticator.authenticate(
-                    reason: String(localized: "Autoriza ver los datos de tu tarjeta CuyPay")
+                    reason: String(localized: "Autoriza ver los datos de tu tarjeta Neo")
                 )
                 return authorized
             }
@@ -1579,7 +1591,7 @@ struct CardView: View {
 
         if authenticate {
             let authorized = await BiometricAuthenticator.authenticate(
-                reason: String(localized: "Autoriza ver los datos de tu tarjeta CuyPay")
+                reason: String(localized: "Autoriza ver los datos de tu tarjeta Neo")
             )
             guard authorized else { return false }
         }

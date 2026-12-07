@@ -82,10 +82,10 @@ struct AmountDisplay: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: input.currency.symbol)
-                .font(.system(.title, design: .rounded).weight(.semibold))
+                .font(Theme.font(28, weight: .bold, relativeTo: .title))
                 .foregroundStyle(.secondary)
             Text(verbatim: input.isEmpty ? "0" : input.displayString)
-                .font(.system(size: 52, weight: .semibold, design: .rounded))
+                .font(Theme.font(52, weight: .bold, relativeTo: .largeTitle))
                 .monospacedDigit()
                 .foregroundStyle(input.isEmpty ? placeholderColor : .primary)
                 .contentTransition(.numericText())

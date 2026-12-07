@@ -66,7 +66,7 @@ struct NewVirtualCardSheet: View {
     private var chooseKindStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Nueva tarjeta virtual")
-                .font(.system(.title2, design: .serif).weight(.bold))
+                .font(Theme.font(22, weight: .bold, relativeTo: .title2))
             Text("Crea tarjetas adicionales para tus familiares, amigos o compras por internet. Todas usan el saldo de tu bolsillo de tarjeta.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -155,7 +155,7 @@ struct NewVirtualCardSheet: View {
     private var detailsStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(kind == .temporary ? LocalizedStringKey("Tarjeta temporal") : LocalizedStringKey("Tarjeta fija"))
-                .font(.system(.title2, design: .serif).weight(.bold))
+                .font(Theme.font(22, weight: .bold, relativeTo: .title2))
 
             if kind == .fixed {
                 Text("¿Para quién es?")

@@ -246,7 +246,7 @@ struct HomeView: View {
             .accessibilityLabel(Text("Perfil y seguridad"))
 
             Spacer()
-            CuyPayLogo(size: 20)
+            NeoLogo(size: 20)
             Spacer()
 
             ZStack(alignment: .topTrailing) {
@@ -371,7 +371,7 @@ struct TransactionsSection: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text("Movimientos")
-                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .font(Theme.font(20, weight: .bold, relativeTo: .title3))
                 Spacer()
                 GlassCircleButton(systemImage: isSearching ? "xmark" : "magnifyingglass", accessibilityLabel: "Buscar", size: 38) {
                     withAnimation(.snappy) {
@@ -513,7 +513,7 @@ struct MainMenuSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("¿Qué quieres hacer?")
-                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .font(Theme.font(20, weight: .bold, relativeTo: .title3))
                     .padding(.top, 24)
                 GlassEffectContainer(spacing: 12) {
                     LazyVGrid(columns: columns, spacing: 12) {
@@ -646,8 +646,8 @@ struct NotificationsSheet: View {
 
         let detail: String = if isIncomingDeposit {
             hasNamedSender
-                ? "Recibiste \(amountStr) de \(sender) en tu cuenta CuyPay."
-                : "Depósito recibido por Bre-B en tu cuenta CuyPay."
+                ? "Recibiste \(amountStr) de \(sender) en tu cuenta Neo."
+                : "Depósito recibido por Bre-B en tu cuenta Neo."
         } else {
             [txn.title, txn.subtitle].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         }

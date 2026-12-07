@@ -66,11 +66,11 @@ struct WelcomeView: View {
             BrandBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    CuyPayLogo(size: 26)
+                    NeoLogo(size: 28)
                         .padding(.top, 24)
 
                     Text("Tu dinero entre Colombia y Brasil, \(Text("al mejor precio").foregroundStyle(Theme.coral))")
-                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                    .font(Theme.font(34, weight: .extrabold, relativeTo: .largeTitle))
                     .fixedSize(horizontal: false, vertical: true)
 
                     Text("Recibe en COP con Bre-B, ahorra con intereses, pide créditos y envía al instante.")
@@ -352,7 +352,7 @@ struct PasswordSetupView: View {
     var body: some View {
         OnboardingScaffold(
             title: "Crea tu contraseña",
-            subtitle: "La usarás para ingresar a CuyPay si Face ID no está disponible."
+            subtitle: "La usarás para ingresar a Neo si Face ID no está disponible."
         ) {
             VStack(spacing: 16) {
                 SecureField("Contraseña o PIN (mín. 4 dígitos)", text: $model.password)
@@ -447,7 +447,7 @@ struct OnboardingScaffold<Content: View, Footer: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Text(title)
-                        .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                        .font(Theme.font(34, weight: .extrabold, relativeTo: .largeTitle))
                     Text(subtitle)
                         .font(.body)
                         .foregroundStyle(.secondary)

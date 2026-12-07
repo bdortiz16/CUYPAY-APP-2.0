@@ -151,7 +151,7 @@ final class OnboardingModel {
         defer { isLoading = false }
 
         // Confirmamos que Face ID funciona antes de crear la clave.
-        guard await BiometricAuthenticator.authenticate(reason: String(localized: "Activa Face ID para proteger tu cuenta CuyPay")) else {
+        guard await BiometricAuthenticator.authenticate(reason: String(localized: "Activa Face ID para proteger tu cuenta Neo")) else {
             errorMessage = String(localized: "Necesitamos Face ID para proteger tu cuenta. Actívalo en Ajustes > Face ID y código.")
             return
         }

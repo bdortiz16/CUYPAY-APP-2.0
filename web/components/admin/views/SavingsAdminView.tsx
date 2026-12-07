@@ -246,8 +246,8 @@ function SavingsAdminInner({ initialConfig, onUpdate }: SavingsAdminInnerProps) 
       {unfunded72hCount > 0 ? (
         <div
           style={{
-            background: "rgba(224, 132, 36, 0.14)",
-            border: "1px solid rgba(224, 132, 36, 0.45)",
+            background: "rgba(255, 106, 61, 0.14)",
+            border: "1px solid rgba(255, 106, 61, 0.45)",
             borderRadius: 14,
             padding: "16px 20px",
             display: "flex",
@@ -389,7 +389,7 @@ function SavingsAdminInner({ initialConfig, onUpdate }: SavingsAdminInnerProps) 
                       <td className={s.num}>
                         <strong>{b.lockedRate}%</strong>
                       </td>
-                      <td className={s.num} style={{ color: "#4cc79a", fontWeight: 600 }}>
+                      <td className={s.num} style={{ color: "#8FA0FF", fontWeight: 600 }}>
                         +{formatCopMinor(b.expectedYieldMinor)}
                       </td>
                       <td className={s.num}>

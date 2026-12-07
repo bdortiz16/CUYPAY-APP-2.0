@@ -23,7 +23,7 @@ export interface IssueCardInput {
 export const TEMPORARY_CARD_TTL_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_LABELS: Record<CardPurpose, string> = {
-  personal: 'CuyPay Virtual',
+  personal: 'Neo Virtual',
   family: 'Familiar',
   friend: 'Amigo',
   online: 'Compras online',
@@ -472,7 +472,7 @@ export class CardService {
           amountMinor: pocketMinor,
           feeMinor: 0n,
           status: 'completed',
-          title: 'Devolución de Tarjeta CuyPay',
+          title: 'Devolución de Tarjeta Neo',
           subtitle: 'Saldo devuelto a tu cuenta principal Bre-B',
           description: expired
             ? 'Reintegro automático al vencer tu tarjeta virtual temporal'
@@ -580,7 +580,7 @@ export class CardService {
         amountMinor,
         feeMinor: 0n,
         status: 'completed',
-        title: 'Recarga a Tarjeta CuyPay',
+        title: 'Recarga a Tarjeta Neo',
         subtitle: `Bolsillo ${card.label}${suffix}`,
         description: 'Transferencia sin costo desde tu saldo principal Bre-B',
         conversion: null,
@@ -663,7 +663,7 @@ export class CardService {
         amountMinor,
         feeMinor: 0n,
         status: 'completed',
-        title: 'Retiro desde Tarjeta CuyPay',
+        title: 'Retiro desde Tarjeta Neo',
         subtitle: `Hacia tu saldo principal Bre-B${suffix}`,
         description: 'Transferencia sin costo hacia tu saldo principal Bre-B',
         conversion: null,
@@ -777,7 +777,7 @@ export class CardService {
           feeMinor: 0n,
           status: 'completed',
           title: rtx.merchantName || 'Compra con tarjeta',
-          subtitle: `Tarjeta CuyPay${suffix}`,
+          subtitle: `Tarjeta Neo${suffix}`,
           description: null,
           conversion: null,
           beneficiaryId: null,

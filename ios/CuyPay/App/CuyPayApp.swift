@@ -7,6 +7,7 @@ final class CuyPayAppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        Theme.configureAppearance()
         DepositNotificationManager.shared.configure()
         AppModel.registerBackgroundRefreshIfNeeded()
         return true
@@ -37,7 +38,8 @@ struct CuyPayApp: App {
         WindowGroup {
             RootView()
                 .appEnvironment(model)
-                .tint(Theme.spruce)
+                .tint(Theme.blue)
+                .environment(\.font, Theme.bodyFont)
                 .onChange(of: scenePhase) { _, newPhase in
                     model.handleScenePhase(newPhase)
                 }
@@ -94,7 +96,7 @@ struct SplashView: View {
     var body: some View {
         ZStack {
             BrandBackground()
-            CuyPayLogo(size: 32)
+            NeoLogo(size: 34)
         }
     }
 }
@@ -107,7 +109,7 @@ struct PrivacyCoverView: View {
                 .fill(.ultraThinMaterial)
             BrandBackground().opacity(0.6)
             VStack(spacing: 12) {
-                CuyPayLogo(size: 30)
+                NeoLogo(size: 32)
                 Image(systemName: "lock.fill")
                     .font(.title2)
                     .foregroundStyle(.secondary)
@@ -128,15 +130,15 @@ struct LockView: View {
             Rectangle().fill(.regularMaterial).ignoresSafeArea()
             VStack(spacing: 28) {
                 Spacer()
-                CuyPayLogo(size: 28)
+                NeoLogo(size: 30)
                 Image(systemName: "faceid")
                     .font(.system(size: 64, weight: .light))
-                    .foregroundStyle(Theme.spruce)
+                    .foregroundStyle(Theme.blue)
                     .symbolEffect(.pulse, options: .repeating)
-                Text("CuyPay está bloqueado")
-                    .font(.title3.weight(.semibold))
+                Text("Neo está bloqueado")
+                    .font(Theme.font(20, weight: .bold, relativeTo: .title3))
                 Text("Por tu seguridad, confirma que eres tú para continuar.")
-                    .font(.subheadline)
+                    .font(Theme.font(15, weight: .regular, relativeTo: .subheadline))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 Spacer()
@@ -152,8 +154,8 @@ struct LockView: View {
                             Image(systemName: "key.horizontal")
                             Text("Ingresar con contraseña")
                         }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.spruceSolid)
+                        .font(Theme.font(15, weight: .semibold, relativeTo: .subheadline))
+                        .foregroundStyle(Theme.blue)
                         .padding(.vertical, 6)
                     }
 

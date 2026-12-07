@@ -1,36 +1,46 @@
-# Identidad visual CuyPay
+# Identidad visual Neo (`neo`)
 
-Fuente: *CUYPAY Identity Proposal* — Zarta Studio (paleta en `reference/brand-palette-zarta.png`, moodboard en `reference/brand-moodboard-zarta.png`).
+Identidad oficial de marca para la app iOS, la web y las comunicaciones de **Neo**.
 
 ## Paleta principal
 
-| Nombre | HEX | CMYK | Rol en la app | Token iOS |
+| Nombre | HEX | Rol en el producto | Token iOS (`Theme`) | Token Web (CSS) |
 |---|---|---|---|---|
-| Onyx | `#0C1214` | C40 M10 Y0 K92 | **Principal**: texto fuerte, fondo oscuro, pantalla de lanzamiento | `Theme.onyx` / `BrandOnyx` |
-| Jet Black | `#152830` | C56 M17 Y0 K81 | Superficies oscuras, degradado modo oscuro | `Theme.jetBlack` / `BrandJetBlack` |
-| Dark Slate Grey | `#ADCBC8` | C15 M0 Y1 K20 | Aguamarina suave: manchas del fondo, color interactivo en modo oscuro | `Theme.slate` / `BrandSlate` |
-| White | `#FFFFFF` | C0 M0 Y0 K0 | Fondo claro, texto sobre verde | `Color.white` |
-| Vibrant Coral | `#FA6465` | C0 M60 Y60 K2 | **Acento**: resaltados ("al mejor precio"), barra del día en la gráfica, punto del isotipo | `Theme.coral` / `BrandCoral` |
-| "Turquoise" | `#E1E3EA` | C4 M3 Y0 K8 | Gris claro: final del degradado de fondo | `Theme.mist` / `BrandMist` |
-| Blue Spruce | `#197168` | C78 M0 Y8 K56 | Verde de marca: botones principales, tinte del sistema (`AccentColor`), iconos activos | `Theme.spruce` · `Theme.spruceSolid` |
+| **Azul Neo** | `#2B3BFF` | **Acción principal**: botones primarios, tinte del sistema (`AccentColor`), estados activos y semicírculo izquierdo del isotipo | `Theme.blue` · `Theme.blueSolid` | `--blue` |
+| **Naranja Neo** | `#FF6A3D` | **Acento de energía**: resaltados, badges clave, barra actual de gráficas y semicírculo derecho del isotipo | `Theme.orange` · `Theme.orangeSolid` | `--orange` |
+| **Tinta Neo** | `#0B1238` | **Principal oscuro**: tipografía principal en modo claro, superficies oscuras, pantalla de lanzamiento, tarjetas virtuales y back-office | `Theme.inkDeep` · `Theme.ink` | `--ink` |
+| **Superficie Tinta** | `#141E52` | Superficies oscuras elevadas y degradados en modo oscuro / comprobantes | `Theme.inkSurface` | `--ink-surface` |
+| **Azul Suave** | `#8FA0FF` | Tinte interactivo sobre fondos oscuros (`#0B1238`) y destellos ambientales | `Theme.blueSoft` | `--blue-soft` |
+| **Bruma Índigo** | `#EEF1FA` | Final del degradado de fondo en modo claro (`#FFFFFF` → `#EEF1FA`) | `Theme.canvas` | `--mist` |
+| **Lienzo Claro** | `#F6F8FF` | Fondo de secciones suaves en web y formularios | `Color.white` | `--canvas` |
+| **Blanco** | `#FFFFFF` | Fondo principal, ícono de app, texto sobre azul y tinta | `Color.white` | `--white` |
+| **Carmesí** | `#E11D48` | Errores, rechazos y alertas destructivas (separado del naranja de acento) | `Theme.negative` | `--negative` |
 
-> [!NOTE]
-> En la guía el color `#E1E3EA` se llama "Turquoise", pero en realidad es un gris claro. En el código se llama `mist` para que no se confunda.
+## Tipografía
+
+- **Principal y títulos:** **Plus Jakarta Sans** (`Regular`, `Medium`, `SemiBold`, `Bold`, `ExtraBold`).
+  - En iOS: archivos `.ttf` embebidos en `ios/CuyPay/Resources/Fonts/` y registrados vía `UIAppFonts` en `ios/project.yml`. Helpers en `Theme.font(...)` y `Theme.fixedFont(...)`.
+  - En Web: cargada con `next/font/google` (`--font-jakarta`).
+- **Monoespaciada (cifras, referencias, PAN):** **JetBrains Mono** (`Regular`, `Medium`, `SemiBold`, `Bold`).
+  - En iOS: `Theme.mono(...)` y `Theme.fixedMono(...)`.
+  - En Web: `--font-mono`.
+
+## Nombre e Isotipo
+
+- **Wordmark:** `neo` en minúsculas con **Plus Jakarta Sans ExtraBold** y tracking compacto (`-0.03em` / `-0.04em`).
+- **En textos y nombre visible de la app (`CFBundleDisplayName`):** `Neo`.
+- **Isotipo:** dos semicírculos enfrentados y desplazados verticalmente sobre una grilla `100×100`:
+  - Semicírculo izquierdo (`#2B3BFF`): centro `(46, 43)`, radio `42` (`M46 1A42 42 0 0 0 46 85Z`).
+  - Semicírculo derecho (`#FF6A3D`): centro `(54, 57)`, radio `42` (`M54 15A42 42 0 0 1 54 99Z`).
+- **Archivos vectoriales y raster:**
+  - `docs/brand/neo-isotipo.svg` · `web/public/brand/neo-isotipo.svg` (bicolor oficial)
+  - `docs/brand/neo-isotipo-white.svg` · `web/public/brand/neo-isotipo-white.svg` (monocromo blanco)
+  - `docs/brand/neo-isotipo-ink.svg` · `web/public/brand/neo-isotipo-ink.svg` (monocromo tinta)
+  - `ios/CuyPay/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png` (1024×1024 sobre blanco `#FFFFFF`)
 
 ## Reglas de uso
-- **El verde Blue Spruce es el color de acción.** Botones principales: fondo `#197168` y texto blanco (contraste ≈ 6:1, cumple WCAG AA).
-- **El coral es acento, no color de error.** Úsalo poco, para dar energía. No lo uses para texto pequeño sobre blanco (contraste ≈ 3:1).
-  Para errores y débitos se usa un rojo más profundo (`Theme.negative`, `#D6363B`).
-- **Modo oscuro:** fondo Onyx → Jet Black. El color interactivo pasa a Dark Slate Grey (`#ADCBC8`) para que se lea bien. Los botones principales mantienen Blue Spruce.
-- **Liquid Glass:** el vidrio se tiñe con Blue Spruce a baja opacidad (0.18–0.35) sobre el fondo blanco → `#E1E3EA`.
 
-## Isotipo
-La "C" con la silueta del cuy, en `docs/brand/` (`cuypay-isotipo-spruce|white|onyx.svg` + PNG 1024).
-En la app: `CuyPayIsotype` (SwiftUI `Shape`) dentro de `CuyPayLogo`. El ícono de la app usa el isotipo blanco sobre un degradado de Onyx a Blue Spruce.
-
-> [!WARNING]
-> **Provisional:** se vectorizó a partir de una captura de baja resolución. Cuando Zarta Studio entregue el SVG oficial, se reemplazan los SVG, la ruta de `CuyPayIsotype.swift` y el ícono.
-
-## Pendiente
-- El SVG oficial del isotipo y del logotipo completo.
-- La tipografía oficial de la marca, si la guía la define.
+- **Cero negro puro y cero verde anterior:** toda la identidad gira en torno a `#2B3BFF`, `#FF6A3D` y `#0B1238`.
+- **Botones principales:** fondo `#2B3BFF` con texto blanco `#FFFFFF`.
+- **Modo oscuro:** degradado de `#141E52` a `#0B1238` con destellos sutiles en `#2B3BFF` y `#FF6A3D`. Los elementos interactivos suben a `#7B8AFF` / `#8FA0FF` para mantener alto contraste.
+- **Compatibilidad técnica:** se mantiene `PRODUCT_BUNDLE_IDENTIFIER = com.cuypay.app`, los endpoints y certificados de firma para no interrumpir TestFlight ni los despliegues en producción.

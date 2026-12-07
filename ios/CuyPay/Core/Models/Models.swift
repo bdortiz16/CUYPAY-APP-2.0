@@ -328,7 +328,7 @@ enum VirtualCardPurpose: String, Codable, Hashable, Sendable, CaseIterable, Iden
 
     var defaultLabel: String {
         switch self {
-        case .personal: "CuyPay Virtual"
+        case .personal: "Neo Virtual"
         case .family: "Familiar"
         case .friend: "Amigo"
         case .online: "Compras online"

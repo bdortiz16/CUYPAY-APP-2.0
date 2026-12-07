@@ -160,7 +160,7 @@ export class AdminTransactionService {
       await this.d.events.publish({ type: 'transaction.updated', txn: t });
       const warnings: string[] = [];
       if (before.status === 'pending' && t.type === 'transfer' && t.providerRef) {
-        warnings.push('Verifica/cancela el retiro en Coinsenda: el reverso solo afecta el libro de CuyPay.');
+        warnings.push('Verifica/cancela el retiro en Coinsenda: el reverso solo afecta el libro de Neo.');
       }
       return { transaction: after, journalId, warnings };
     });

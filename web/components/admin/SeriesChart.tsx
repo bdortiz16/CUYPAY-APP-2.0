@@ -8,7 +8,7 @@ import { css as s } from "./ui";
 const W = 760;
 const H = 240;
 const PAD = { l: 52, r: 36, t: 12, b: 26 };
-const COLORS = { deposits: "#197168", transfers: "#ADCBC8", conversions: "#5E9C95" };
+const COLORS = { deposits: "#2B3BFF", transfers: "#8FA0FF", conversions: "#FF6A3D" };
 
 /** Barras apiladas de volumen diario (COP) + línea de clientes nuevos. SVG puro. */
 export function SeriesChart({ series }: { series: SeriesPoint[] }) {
@@ -49,10 +49,10 @@ export function SeriesChart({ series }: { series: SeriesPoint[] }) {
           <i style={{ background: COLORS.conversions }} /> Conversiones
         </span>
         <span>
-          <i style={{ background: "transparent", borderTop: "2px dashed #E1E3EA", borderRadius: 0, height: 0 }} /> Clientes nuevos
+          <i style={{ background: "transparent", borderTop: "2px dashed #EEF1FA", borderRadius: 0, height: 0 }} /> Clientes nuevos
         </span>
         <span>
-          <i style={{ background: "#FA6465", borderRadius: "50%", width: 7, height: 7 }} /> Hoy
+          <i style={{ background: "#FF6A3D", borderRadius: "50%", width: 7, height: 7 }} /> Hoy
         </span>
       </div>
       <svg
@@ -64,7 +64,7 @@ export function SeriesChart({ series }: { series: SeriesPoint[] }) {
       >
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="rgba(173,203,200,0.08)" />
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="rgba(143,160,255,0.12)" />
             <text x={PAD.l - 8} y={y(t) + 4} textAnchor="end" fontSize="10" fill="rgba(232,238,238,0.45)">
               {formatCompactMinor(t, "COP").replace("$ ", "")}
             </text>
@@ -87,7 +87,7 @@ export function SeriesChart({ series }: { series: SeriesPoint[] }) {
           return (
             <g key={p.date}>
               {segs}
-              {isToday ? <circle cx={x + bw / 2} cy={y(acc) - 7} r={3.5} fill="#FA6465" /> : null}
+              {isToday ? <circle cx={x + bw / 2} cy={y(acc) - 7} r={3.5} fill="#FF6A3D" /> : null}
               <rect
                 x={PAD.l + i * step}
                 y={PAD.t}
@@ -99,14 +99,14 @@ export function SeriesChart({ series }: { series: SeriesPoint[] }) {
                 tabIndex={-1}
               />
               {i % 5 === 0 || isToday ? (
-                <text x={x + bw / 2} y={H - 8} textAnchor="middle" fontSize="10" fill={isToday ? "#FA6465" : "rgba(232,238,238,0.45)"}>
+                <text x={x + bw / 2} y={H - 8} textAnchor="middle" fontSize="10" fill={isToday ? "#FF6A3D" : "rgba(240,243,255,0.48)"}>
                   {isToday ? "Hoy" : formatDay(p.date)}
                 </text>
               ) : null}
             </g>
           );
         })}
-        <path d={line} fill="none" stroke="#E1E3EA" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="4 3" pointerEvents="none" />
+        <path d={line} fill="none" stroke="#EEF1FA" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="4 3" pointerEvents="none" />
       </svg>
       {hp && hover !== null ? (
         <div

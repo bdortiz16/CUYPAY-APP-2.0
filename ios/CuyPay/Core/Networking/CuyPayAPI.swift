@@ -161,7 +161,7 @@ extension CuyPayAPI {
 
 /// Textos del diálogo de Face ID para cada operación firmada.
 enum SignReason {
-    static var login: String { String(localized: "Ingresa a CuyPay") }
+    static var login: String { String(localized: "Ingresa a Neo") }
     static var createBrebKey: String { String(localized: "Confirma la generación de tu llave Bre-B") }
     static var changeBrebKey: String { String(localized: "Confirma la generación de tu nueva llave Bre-B") }
     static var deleteBrebKey: String { String(localized: "Confirma la eliminación de tu llave Bre-B") }

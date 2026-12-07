@@ -171,7 +171,7 @@ private struct ConvertContent: View {
                     .foregroundStyle(.secondary)
                 HStack(spacing: 6) {
                     Text(verbatim: amount)
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .font(Theme.font(26, weight: .bold, relativeTo: .title2))
                         .monospacedDigit()
                         .foregroundStyle(isPlaceholder ? .secondary : .primary)
                         .contentTransition(.numericText())

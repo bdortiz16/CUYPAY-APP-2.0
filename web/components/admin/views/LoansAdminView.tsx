@@ -255,8 +255,8 @@ function LoansAdminInner({
       {pendingAppsCount > 0 ? (
         <div
           style={{
-            background: "rgba(76, 199, 154, 0.12)",
-            border: "1px solid rgba(76, 199, 154, 0.4)",
+            background: "rgba(43, 59, 255, 0.16)",
+            border: "1px solid rgba(143, 160, 255, 0.4)",
             borderRadius: 14,
             padding: "14px 20px",
             display: "flex",
@@ -411,7 +411,7 @@ function LoansAdminInner({
                     <td className={s.num}>
                       <div>Total: {formatCopMinor(l.totalDueMinor)}</div>
                       {l.status === "approved_active" || l.status === "overdue" ? (
-                        <div style={{ fontSize: 12, fontWeight: 600, color: l.status === "overdue" ? "#ff7b72" : "#4cc79a" }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: l.status === "overdue" ? "#ff7b72" : "#8FA0FF" }}>
                           Saldo: {formatCopMinor(l.remainingMinor)}
                         </div>
                       ) : l.status === "paid" ? (
@@ -488,8 +488,8 @@ function LoansAdminInner({
         <div className={s.stack} style={{ gap: 16 }}>
           <div
             style={{
-              background: "rgba(173, 203, 200, 0.08)",
-              border: "1px solid rgba(173, 203, 200, 0.22)",
+              background: "rgba(143, 160, 255, 0.10)",
+              border: "1px solid rgba(143, 160, 255, 0.24)",
               borderRadius: 12,
               padding: "12px 16px",
               fontSize: 12.5,
@@ -561,7 +561,7 @@ function LoansAdminInner({
               disabled={!canWrite}
               onChange={(e) => setEnabledForm(e.target.checked)}
             />
-            <span>Permitir nuevas solicitudes de crédito desde la app móvil CuyPay</span>
+            <span>Permitir nuevas solicitudes de crédito desde la app móvil Neo</span>
           </label>
 
           <table className={s.table}>
@@ -656,8 +656,8 @@ function LoansAdminInner({
                 <div className={s.stack} style={{ gap: 14 }}>
                   <div
                     style={{
-                      background: noteDetail.integrityVerified ? "rgba(76, 199, 154, 0.1)" : "rgba(255, 123, 114, 0.14)",
-                      border: `1px solid ${noteDetail.integrityVerified ? "rgba(76, 199, 154, 0.4)" : "rgba(255, 123, 114, 0.45)"}`,
+                      background: noteDetail.integrityVerified ? "rgba(43, 59, 255, 0.16)" : "rgba(225, 29, 72, 0.16)",
+                      border: `1px solid ${noteDetail.integrityVerified ? "rgba(143, 160, 255, 0.45)" : "rgba(225, 29, 72, 0.45)"}`,
                       borderRadius: 10,
                       padding: "10px 14px",
                       fontSize: 12.5,
@@ -780,7 +780,7 @@ function LoansAdminInner({
         title="Aprobar solicitud y desembolsar préstamo"
         description={
           approveTarget
-            ? `Se debitarán automáticamente ${formatCopMinor(approveTarget.principalMinor)} del Bolsillo de Préstamos y se acreditarán de inmediato en la billetera CuyPay de ${approveTarget.debtorFullName} (${approveTarget.debtorDocumentType} ${approveTarget.debtorDocumentNumber}). El Pagaré ${approveTarget.promissoryNoteNumber} pasará a estado VIGENTE CON MÉRITO EJECUTIVO a ${approveTarget.termDays} días.`
+            ? `Se debitarán automáticamente ${formatCopMinor(approveTarget.principalMinor)} del Bolsillo de Préstamos y se acreditarán de inmediato en la billetera Neo de ${approveTarget.debtorFullName} (${approveTarget.debtorDocumentType} ${approveTarget.debtorDocumentNumber}). El Pagaré ${approveTarget.promissoryNoteNumber} pasará a estado VIGENTE CON MÉRITO EJECUTIVO a ${approveTarget.termDays} días.`
             : ""
         }
         confirmLabel="Aprobar y desembolsar ahora"

@@ -2,7 +2,7 @@ import LinkPresentation
 import SwiftUI
 import UIKit
 
-// MARK: - Comprobante Oficial CuyPay (Pantalla + Exportación de Imagen @3x)
+// MARK: - Comprobante Oficial Neo (Pantalla + Exportación de Imagen @3x)
 
 /// Tarjeta ejecutiva tipo ticket bancario para comprobantes de envío Bre-B, movimientos y conversiones.
 /// Usa únicamente primitivas vectoriales de SwiftUI (sin `UIVisualEffectView`) para que `ImageRenderer`
@@ -35,67 +35,67 @@ struct CuyPayVoucherCard: View {
     }
 
     private var statusPalette: (color: Color, icon: String, headline: String, subheadline: String?) {
-        let mint = Color(red: 0.30, green: 0.88, blue: 0.76)
-        let amber = Color(red: 0.96, green: 0.73, blue: 0.28)
-        let coral = Color(red: 0.96, green: 0.38, blue: 0.40)
+        let electricBlue = Theme.blueSolid
+        let neoOrange = Theme.orangeSolid
+        let crimson = Theme.negative
 
         switch transaction.status {
         case .completed:
             switch transaction.type {
             case .deposit:
-                return (mint, "arrow.down.left.circle.fill", "Depósito recibido", "Acreditado en tu cuenta CuyPay")
+                return (electricBlue, "arrow.down.left.circle.fill", "Depósito recibido", "Acreditado en tu cuenta Neo")
             case .transfer:
                 return (
-                    mint,
+                    electricBlue,
                     "checkmark",
                     isIncoming ? "Transferencia recibida" : "¡Transferencia exitosa!",
                     "Liquidación inmediata Bre-B"
                 )
             case .conversion:
-                return (mint, "arrow.left.arrow.right", "¡Conversión exitosa!", "Acreditado al instante")
+                return (electricBlue, "arrow.left.arrow.right", "¡Conversión exitosa!", "Acreditado al instante")
             case .cardPocket:
                 return (
-                    mint,
+                    electricBlue,
                     "creditcard.fill",
                     isIncoming ? "Retiro desde tarjeta" : "Recarga de tarjeta exitosa",
                     "Movimiento instantáneo sin costo"
                 )
             case .cardPurchase:
-                return (mint, "bag.fill", "Compra aprobada", "Tarjeta Virtual CuyPay Visa")
+                return (electricBlue, "bag.fill", "Compra aprobada", "Tarjeta Virtual Neo Visa")
             case .savings:
                 return (
-                    mint,
+                    electricBlue,
                     "lock.rotation",
                     isIncoming ? "Reintegro de ahorro exitoso" : "Bolsillo de ahorro constituido",
                     "Rendimiento fijo garantizado"
                 )
             case .loan:
                 return (
-                    mint,
+                    electricBlue,
                     "banknote.fill",
                     isIncoming ? "Crédito desembolsado" : "Pago de crédito aplicado",
-                    "Créditos CuyPay"
+                    "Créditos Neo"
                 )
             case .unknown:
-                return (mint, "checkmark", "Operación exitosa", nil)
+                return (electricBlue, "checkmark", "Operación exitosa", nil)
             }
 
         case .pending, .unknown:
             if transaction.type == .transfer && !isIncoming {
                 return (
-                    amber,
+                    neoOrange,
                     "paperplane.fill",
                     "Envío Bre-B emitido",
                     "Confirmando acreditación inmediata en red Bre-B"
                 )
             }
-            return (amber, "clock.fill", "Operación en proceso", "Validando confirmación en la red")
+            return (neoOrange, "clock.fill", "Operación en proceso", "Validando confirmación en la red")
 
         case .failed:
-            return (coral, "xmark", "Operación no completada", "No se realizó ningún cobro definitivo")
+            return (crimson, "xmark", "Operación no completada", "No se realizó ningún cobro definitivo")
 
         case .reversed:
-            return (coral, "arrow.uturn.backward", "Operación reversada", "El saldo fue reintegrado a tu cuenta")
+            return (crimson, "arrow.uturn.backward", "Operación reversada", "El saldo fue reintegrado a tu cuenta")
         }
     }
 
@@ -120,11 +120,11 @@ struct CuyPayVoucherCard: View {
 
     private var networkTitle: String {
         switch transaction.type {
-        case .cardPocket: return "CuyPay · Bolsillo Tarjeta"
-        case .cardPurchase: return "Red Visa · Tarjeta CuyPay"
-        case .conversion: return "CuyPay · Conversión FX"
-        case .savings: return "CuyPay · Bolsillo de Ahorro"
-        case .loan: return "CuyPay · Créditos"
+        case .cardPocket: return "Neo · Bolsillo Tarjeta"
+        case .cardPurchase: return "Red Visa · Tarjeta Neo"
+        case .conversion: return "Neo · Conversión FX"
+        case .savings: return "Neo · Bolsillo de Ahorro"
+        case .loan: return "Neo · Créditos"
         default: return "ACH Colombia · Bre-B"
         }
     }
@@ -132,7 +132,8 @@ struct CuyPayVoucherCard: View {
     private var cleanSenderName: String? {
         guard let raw = senderName?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty,
-              raw.lowercased() != "usuario cuypay"
+              raw.lowercased() != "usuario cuypay",
+              raw.lowercased() != "usuario neo"
         else { return nil }
         return raw.uppercased()
     }
@@ -149,52 +150,48 @@ struct CuyPayVoucherCard: View {
             // MARK: Zona superior (Marca + Estado + Monto)
             VStack(spacing: 16) {
                 HStack(alignment: .center) {
-                    CuyPayLogo(
-                        size: 16,
-                        color: .white,
-                        markColor: Color(red: 0.36, green: 0.87, blue: 0.78)
-                    )
+                    NeoLogo(size: 16, color: .white)
                     Spacer()
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.system(size: 9.5, weight: .bold))
                         Text("COMPROBANTE")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .font(Theme.fixedFont(9.5, weight: .bold))
                             .tracking(1.0)
                     }
-                    .foregroundStyle(.white.opacity(0.78))
+                    .foregroundStyle(.white.opacity(0.82))
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4.5)
-                    .background(.white.opacity(0.09), in: Capsule())
+                    .background(.white.opacity(0.10), in: Capsule())
                 }
 
                 // Medallón de estado refinado
                 VStack(spacing: 10) {
                     ZStack {
                         Circle()
-                            .fill(statusPalette.color.opacity(0.14))
+                            .fill(statusPalette.color.opacity(0.20))
                             .frame(width: 58, height: 58)
                         Circle()
-                            .strokeBorder(statusPalette.color.opacity(0.45), lineWidth: 1.2)
+                            .strokeBorder(statusPalette.color.opacity(0.55), lineWidth: 1.2)
                             .frame(width: 58, height: 58)
                         Circle()
                             .fill(statusPalette.color)
                             .frame(width: 38, height: 38)
                         Image(systemName: statusPalette.icon)
                             .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(Color(red: 0.04, green: 0.10, blue: 0.11))
+                            .foregroundStyle(.white)
                     }
 
                     VStack(spacing: 3) {
                         Text(verbatim: statusPalette.headline)
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .font(Theme.fixedFont(18, weight: .bold))
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.center)
 
                         if let subheadline = statusPalette.subheadline {
                             Text(verbatim: subheadline)
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.62))
+                                .font(Theme.fixedFont(11.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.68))
                                 .multilineTextAlignment(.center)
                         }
                     }
@@ -204,30 +201,30 @@ struct CuyPayVoucherCard: View {
                 // Monto principal
                 VStack(spacing: 5) {
                     Text(transaction.type == .conversion ? "MONTO RECIBIDO" : "VALOR DE LA OPERACIÓN")
-                        .font(.system(size: 9.5, weight: .bold))
+                        .font(Theme.fixedFont(9.5, weight: .bold))
                         .tracking(1.2)
-                        .foregroundStyle(.white.opacity(0.50))
+                        .foregroundStyle(.white.opacity(0.55))
 
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: displayedAmount.formatted())
-                            .font(.system(size: 36, weight: .bold, design: .rounded))
+                            .font(Theme.fixedFont(36, weight: .extrabold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
 
                         Text(verbatim: displayedAmount.currency.code)
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color(red: 0.56, green: 0.89, blue: 0.83))
+                            .font(Theme.fixedFont(12, weight: .bold))
+                            .foregroundStyle(Theme.orangeSolid)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(.white.opacity(0.09), in: Capsule())
+                            .background(Theme.orangeSolid.opacity(0.16), in: Capsule())
                     }
 
                     if let conv = transaction.conversion {
                         Text(verbatim: "Convertido desde \(conv.fromAmount.formatted())")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.62))
+                            .font(Theme.fixedFont(11.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.68))
                     }
                 }
                 .padding(.bottom, 2)
@@ -252,7 +249,7 @@ struct CuyPayVoucherCard: View {
                     voucherRow(
                         label: "Enviado desde",
                         primary: sender,
-                        secondary: "Cuenta CuyPay COP"
+                        secondary: "Cuenta Neo COP"
                     )
                 }
 
@@ -277,16 +274,16 @@ struct CuyPayVoucherCard: View {
 
                 HStack(alignment: .center) {
                     Text("Costo de envío")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.58))
+                        .font(Theme.fixedFont(12.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.62))
                     Spacer()
                     if transaction.feeMinor == 0 {
                         Text("$ 0 · Sin costo")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color(red: 0.36, green: 0.90, blue: 0.78))
+                            .font(Theme.fixedFont(13, weight: .bold))
+                            .foregroundStyle(Theme.blueSoft)
                     } else {
                         Text(verbatim: transaction.fee.formatted())
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .font(Theme.fixedFont(13, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
                     }
@@ -306,8 +303,8 @@ struct CuyPayVoucherCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Referencia")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.56))
+                            .font(Theme.fixedFont(11.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.60))
                         Spacer()
                         if !isExporting, let onCopyReference {
                             Button(action: onCopyReference) {
@@ -315,39 +312,39 @@ struct CuyPayVoucherCard: View {
                                     Image(systemName: copiedReference ? "checkmark" : "doc.on.doc")
                                         .font(.system(size: 10, weight: .bold))
                                     Text(copiedReference ? "Copiada" : "Copiar")
-                                        .font(.system(size: 11, weight: .semibold))
+                                        .font(Theme.fixedFont(11, weight: .semibold))
                                 }
-                                .foregroundStyle(copiedReference ? Color(red: 0.36, green: 0.90, blue: 0.78) : Color(red: 0.56, green: 0.89, blue: 0.83))
+                                .foregroundStyle(copiedReference ? Theme.orangeSolid : Theme.blueSoft)
                             }
                             .buttonStyle(.plain)
                         }
                     }
 
                     Text(verbatim: transaction.id)
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.90))
+                        .font(Theme.fixedMono(12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 8)
-                        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
                 // Sello inferior de autenticidad
                 HStack(spacing: 6) {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.36, green: 0.87, blue: 0.78))
-                    Text("Operación protegida y verificada por CuyPay")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.52))
+                        .foregroundStyle(Theme.orangeSolid)
+                    Text("Operación protegida y verificada por Neo")
+                        .font(Theme.fixedFont(10.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.58))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Spacer(minLength: 4)
-                    Text(verbatim: "cuypay.com")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.62))
+                    Text(verbatim: "neo")
+                        .font(Theme.fixedFont(11, weight: .extrabold))
+                        .foregroundStyle(.white.opacity(0.78))
                 }
                 .padding(.top, 4)
             }
@@ -361,14 +358,14 @@ struct CuyPayVoucherCard: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [.white.opacity(0.22), .white.opacity(0.06), Color(red: 0.20, green: 0.62, blue: 0.56).opacity(0.28)],
+                        colors: [.white.opacity(0.24), Theme.blueSolid.opacity(0.32), Theme.orangeSolid.opacity(0.28)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
                     lineWidth: 1
                 )
         )
-        .shadow(color: .black.opacity(isExporting ? 0.35 : 0.24), radius: 18, y: 8)
+        .shadow(color: Theme.inkDeepSolid.opacity(isExporting ? 0.42 : 0.28), radius: 18, y: 8)
     }
 
     // MARK: Subcomponentes del ticket
@@ -377,9 +374,9 @@ struct CuyPayVoucherCard: View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(red: 0.065, green: 0.135, blue: 0.155),
-                    Color(red: 0.048, green: 0.095, blue: 0.112),
-                    Color(red: 0.038, green: 0.072, blue: 0.086)
+                    Color(red: 20 / 255, green: 30 / 255, blue: 82 / 255),
+                    Theme.inkDeepSolid,
+                    Color(red: 8 / 255, green: 13 / 255, blue: 42 / 255)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -387,18 +384,28 @@ struct CuyPayVoucherCard: View {
 
             RadialGradient(
                 colors: [
-                    Theme.spruceSolid.opacity(0.32),
+                    Theme.blueSolid.opacity(0.38),
                     .clear
                 ],
-                center: .top,
+                center: .topLeading,
                 startRadius: 10,
-                endRadius: 220
+                endRadius: 240
+            )
+
+            RadialGradient(
+                colors: [
+                    Theme.orangeSolid.opacity(0.18),
+                    .clear
+                ],
+                center: .bottomTrailing,
+                startRadius: 10,
+                endRadius: 200
             )
         }
     }
 
     private var ticketPerforationDivider: some View {
-        let notchColor = Color(red: 0.036, green: 0.072, blue: 0.084)
+        let notchColor = Color(red: 8 / 255, green: 13 / 255, blue: 42 / 255)
         return ZStack {
             VoucherDashedLine()
                 .stroke(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1.1, dash: [5, 5]))
@@ -409,13 +416,13 @@ struct CuyPayVoucherCard: View {
                 Circle()
                     .fill(notchColor)
                     .frame(width: 20, height: 20)
-                    .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
                     .offset(x: -10)
                 Spacer()
                 Circle()
                     .fill(notchColor)
                     .frame(width: 20, height: 20)
-                    .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
                     .offset(x: 10)
             }
         }
@@ -425,28 +432,28 @@ struct CuyPayVoucherCard: View {
 
     private var subtleLine: some View {
         Rectangle()
-            .fill(.white.opacity(0.07))
+            .fill(.white.opacity(0.08))
             .frame(height: 1)
     }
 
     private func voucherRow(label: String, primary: String, secondary: String?) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(verbatim: label)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.58))
+                .font(Theme.fixedFont(12.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.62))
 
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 2) {
                 Text(verbatim: primary)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(Theme.fixedFont(13.5, weight: .semibold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.trailing)
 
                 if let secondary, !secondary.isEmpty {
                     Text(verbatim: secondary)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .font(Theme.fixedFont(11.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.68))
                         .multilineTextAlignment(.trailing)
                 }
             }
@@ -486,12 +493,12 @@ struct CuyPaySavingsCertificateExportCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                CuyPayLogo(size: 16, color: .white, markColor: Color(red: 0.36, green: 0.87, blue: 0.78))
+                NeoLogo(size: 16, color: .white)
                 Spacer()
                 Text("CERTIFICADO DE AHORRO")
-                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                    .font(Theme.fixedFont(9.5, weight: .bold))
                     .tracking(1.0)
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(.white.opacity(0.84))
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4.5)
                     .background(.white.opacity(0.10), in: Capsule())
@@ -499,16 +506,16 @@ struct CuyPaySavingsCertificateExportCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("CAPITAL BLOQUEADO")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(Theme.fixedFont(10, weight: .bold))
                     .tracking(1.1)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.white.opacity(0.58))
                 Text(verbatim: block.principal.formatted())
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .font(Theme.fixedFont(34, weight: .extrabold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
                 Text(verbatim: "Plazo \(block.termDays) días · \(String(format: "%.2f", block.lockedRate))% E.A. garantizado")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.42, green: 0.92, blue: 0.80))
+                    .font(Theme.fixedFont(12.5, weight: .semibold))
+                    .foregroundStyle(Theme.orangeSolid)
             }
 
             Rectangle().fill(.white.opacity(0.10)).frame(height: 1)
@@ -529,40 +536,48 @@ struct CuyPaySavingsCertificateExportCard: View {
 
             HStack {
                 Label("Respaldado por XATECH SERVICES S.A.S.", systemImage: "checkmark.seal.fill")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.58))
+                    .font(Theme.fixedFont(10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.60))
                 Spacer()
-                Text(verbatim: "cuypay.com")
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.68))
+                Text(verbatim: "neo")
+                    .font(Theme.fixedFont(11, weight: .extrabold))
+                    .foregroundStyle(.white.opacity(0.78))
             }
         }
         .padding(22)
         .background(
-            LinearGradient(
-                colors: [
-                    Color(red: 0.05, green: 0.16, blue: 0.15),
-                    Color(red: 0.04, green: 0.09, blue: 0.11)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 20 / 255, green: 30 / 255, blue: 82 / 255),
+                        Theme.inkDeepSolid
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(
+                    colors: [Theme.blueSolid.opacity(0.32), .clear],
+                    center: .topTrailing,
+                    startRadius: 10,
+                    endRadius: 220
+                )
+            }
         )
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(.white.opacity(0.18), lineWidth: 1)
+                .strokeBorder(.white.opacity(0.20), lineWidth: 1)
         )
     }
 
     private func certRow(_ label: String, _ value: String) -> some View {
         HStack {
             Text(verbatim: label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.58))
+                .font(Theme.fixedFont(12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.62))
             Spacer()
             Text(verbatim: value)
-                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                .font(Theme.fixedFont(12.5, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -591,7 +606,7 @@ enum VoucherSharePresenter {
         .padding(22)
         .background(exportCanvasBackground)
 
-        let title = "Comprobante CuyPay · \(transaction.amount.formatted())"
+        let title = "Comprobante Neo · \(transaction.amount.formatted())"
         renderAndPresent(view: poster, width: 390, title: title)
     }
 
@@ -600,16 +615,16 @@ enum VoucherSharePresenter {
             .padding(22)
             .background(exportCanvasBackground)
 
-        let title = "Certificado de Ahorro CuyPay · \(block.principal.formatted())"
+        let title = "Certificado de Ahorro Neo · \(block.principal.formatted())"
         renderAndPresent(view: poster, width: 390, title: title)
     }
 
     private static var exportCanvasBackground: some View {
         LinearGradient(
             colors: [
-                Color(red: 0.036, green: 0.082, blue: 0.096),
-                Color(red: 0.055, green: 0.135, blue: 0.145),
-                Color(red: 0.030, green: 0.062, blue: 0.074)
+                Theme.inkDeepSolid,
+                Color(red: 20 / 255, green: 30 / 255, blue: 82 / 255),
+                Color(red: 8 / 255, green: 13 / 255, blue: 42 / 255)
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing

@@ -62,8 +62,8 @@ export function LoginView() {
     <main className={s.login}>
       <div className={s.loginCard}>
         <div className={s.row}>
-          <Isotype size={30} color="#ADCBC8" />
-          <strong style={{ letterSpacing: "0.08em" }}>CUYPAY</strong>
+          <Isotype size={32} />
+          <strong style={{ letterSpacing: "-0.04em", fontSize: 22 }}>neo</strong>
           <span className={s.faint}>Back-office</span>
         </div>
 
@@ -161,7 +161,7 @@ export function LoginView() {
           </div>
         ) : (
           <p className={s.faint} style={{ fontSize: 12 }}>
-            Acceso restringido a personal autorizado de CuyPay. Toda actividad queda registrada.
+            Acceso restringido a personal autorizado de Neo. Toda actividad queda registrada.
           </p>
         )}
       </div>

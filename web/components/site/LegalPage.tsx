@@ -19,11 +19,11 @@ export function LegalPage({
         <section className={s.hero}>
           <div className="container">
             <h1>{title}</h1>
-            <p className={s.meta}>Última actualización: {updated} · XATECH SERVICES S.A.S. (CuyPay)</p>
+            <p className={s.meta}>Última actualización: {updated} · XATECH SERVICES S.A.S. (Neo)</p>
             <p className={s.draft} role="note">
               <strong>Borrador</strong>
               <span>
-                Este documento es un borrador pendiente de revisión legal. Puede cambiar antes del lanzamiento público de CuyPay
+                Este documento es un borrador pendiente de revisión legal. Puede cambiar antes del lanzamiento público de Neo
                 y no constituye todavía la versión vigente.
               </span>
             </p>

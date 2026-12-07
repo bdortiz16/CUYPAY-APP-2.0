@@ -53,20 +53,24 @@ export class ResendEmailOtpSender implements EmailOtpSender {
     const greeting = input.firstName?.trim() ? `Hola ${input.firstName.trim()},` : 'Hola,';
     const actionText =
       input.purpose === 'change_contact'
-        ? 'confirmar la actualización de tu correo electrónico en CuyPay'
-        : 'verificar tu correo electrónico en CuyPay';
+        ? 'confirmar la actualización de tu correo electrónico en Neo'
+        : 'verificar tu correo electrónico en Neo';
 
-    const subject = `${input.code} es tu código de verificación de CuyPay`;
-    const text = `${greeting}\n\nUsa el siguiente código para ${actionText}:\n\n${input.code}\n\nEste código vence en 10 minutos. Si no solicitaste este cambio, ignora este mensaje.\n\nEquipo CuyPay`;
+    const subject = `${input.code} es tu código de verificación de Neo`;
+    const text = `${greeting}\n\nUsa el siguiente código para ${actionText}:\n\n${input.code}\n\nEste código vence en 10 minutos. Si no solicitaste este cambio, ignora este mensaje.\n\nEquipo Neo`;
     const html = `
-      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;background:#ffffff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;">
-        <div style="font-size:20px;font-weight:800;color:#0b4f4a;margin-bottom:16px;">CuyPay</div>
-        <p style="font-size:15px;line-height:1.5;margin:0 0 16px;">${greeting}</p>
-        <p style="font-size:15px;line-height:1.5;margin:0 0 20px;">Ingresa este código de 6 dígitos en la app para ${actionText}:</p>
-        <div style="background:#f1f5f9;border-radius:12px;padding:18px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#0b4f4a;margin-bottom:20px;">
+      <div style="font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;background:#ffffff;color:#0B1238;border:1px solid #EEF1FA;border-radius:20px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:20px;">
+          <span style="display:inline-block;width:10px;height:18px;border-radius:10px 0 0 10px;background:#2B3BFF;"></span>
+          <span style="display:inline-block;width:10px;height:18px;border-radius:0 10px 10px 0;background:#FF6A3D;margin-left:-4px;margin-top:4px;"></span>
+          <span style="font-size:24px;font-weight:800;letter-spacing:-0.04em;color:#0B1238;line-height:1;">neo</span>
+        </div>
+        <p style="font-size:15px;line-height:1.5;margin:0 0 16px;color:#0B1238;">${greeting}</p>
+        <p style="font-size:15px;line-height:1.5;margin:0 0 20px;color:#333B63;">Ingresa este código de 6 dígitos en la app para ${actionText}:</p>
+        <div style="background:#F6F8FF;border:1px solid #DCE2FF;border-radius:14px;padding:18px;text-align:center;font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#2B3BFF;margin-bottom:20px;">
           ${input.code}
         </div>
-        <p style="font-size:13px;color:#64748b;line-height:1.5;margin:0;">Válido por 10 minutos. Nunca compartas este código con nadie.</p>
+        <p style="font-size:13px;color:#626A8E;line-height:1.5;margin:0;">Válido por 10 minutos. Nunca compartas este código con nadie.</p>
       </div>
     `.trim();
 

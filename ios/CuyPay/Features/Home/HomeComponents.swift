@@ -84,7 +84,7 @@ struct BalanceHeader: View {
     var body: some View {
         VStack(spacing: 6) {
             Text("Saldo disponible")
-                .font(.system(.title3, design: .serif))
+                .font(Theme.font(17, weight: .medium, relativeTo: .title3))
                 .foregroundStyle(.secondary)
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -103,7 +103,7 @@ struct BalanceHeader: View {
 
             if let wallet, wallet.heldMinor > 0, !hideAmounts {
                 Text("Retenido: \(wallet.held.formatted())")
-                    .font(.caption)
+                    .font(Theme.font(12, weight: .medium, relativeTo: .caption))
                     .foregroundStyle(.secondary)
             }
         }
@@ -114,7 +114,7 @@ struct BalanceHeader: View {
     private var amountText: some View {
         if hideAmounts {
             Text(verbatim: available.maskedString)
-                .font(.system(size: 44, weight: .regular, design: .serif))
+                .font(Theme.font(44, weight: .extrabold, relativeTo: .largeTitle))
                 .accessibilityLabel(Text("Saldo oculto"))
         } else {
             let showFraction = currency.alwaysShowsFraction || available.fractionMagnitude != 0
@@ -127,7 +127,7 @@ struct BalanceHeader: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            .font(.system(size: 44, weight: .regular, design: .serif))
+            .font(Theme.font(44, weight: .extrabold, relativeTo: .largeTitle))
             .monospacedDigit()
             .minimumScaleFactor(0.5)
             .lineLimit(1)
@@ -182,7 +182,7 @@ struct RateChartCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Tasa COP→BRL")
-                    .font(.system(.subheadline, design: .serif).weight(.semibold))
+                    .font(Theme.font(15, weight: .bold, relativeTo: .subheadline))
                 Spacer()
                 if onTap != nil && rate != nil {
                     Image(systemName: "chevron.right")
@@ -194,7 +194,7 @@ struct RateChartCard: View {
             if let rate {
                 VStack(alignment: .center, spacing: 2) {
                     Text(verbatim: "$ " + RateFormatter.copPerBRL(rate.inverseRate))
-                        .font(.system(.title3, design: .serif).weight(.medium))
+                        .font(Theme.font(20, weight: .bold, relativeTo: .title3))
                         .monospacedDigit()
                     Text("por 1 BRL")
                         .font(.caption2)
@@ -259,7 +259,7 @@ struct RateChartCard: View {
     }
 }
 
-// MARK: - Tarjeta CuyPay (acceso rápido en Inicio)
+// MARK: - Tarjeta Neo (acceso rápido en Inicio)
 
 struct CardQuickCard: View {
     let card: CardItem?
@@ -272,12 +272,12 @@ struct CardQuickCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("Tarjeta")
-                        .font(.system(.subheadline, design: .serif).weight(.semibold))
+                        .font(Theme.font(15, weight: .bold, relativeTo: .subheadline))
                         .foregroundStyle(.primary)
                     Spacer()
                     if let card {
                         Circle()
-                            .fill(card.status == .active ? Theme.positive : Theme.coral)
+                            .fill(card.status == .active ? Theme.positive : Theme.orange)
                             .frame(width: 7, height: 7)
                     }
                 }
@@ -288,7 +288,7 @@ struct CardQuickCard: View {
                 } else if let card {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            CuyPayLogo(size: 10, color: .white, markColor: Theme.slate)
+                            NeoLogo(size: 10, color: .white)
                             Spacer()
                             Image(systemName: "wave.3.forward")
                                 .font(.system(size: 9.5, weight: .semibold))
@@ -299,10 +299,10 @@ struct CardQuickCard: View {
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Bolsillo disponible")
-                                .font(.system(size: 8.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.72))
+                                .font(Theme.fixedFont(8.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.74))
                             Text(verbatim: hideAmounts ? card.pocketBalance.maskedString : card.pocketBalance.formatted())
-                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                .font(Theme.fixedFont(13.5, weight: .bold))
                                 .monospacedDigit()
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
@@ -311,8 +311,8 @@ struct CardQuickCard: View {
 
                         HStack(alignment: .center) {
                             Text(card.maskedPan)
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.85))
+                                .font(Theme.fixedMono(10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.86))
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                             VisaLogoView(height: 9.5, color: .white.opacity(0.95))
@@ -323,8 +323,8 @@ struct CardQuickCard: View {
                     .background(
                         LinearGradient(
                             colors: card.status == .active
-                                ? [Color(red: 0.035, green: 0.075, blue: 0.090), Theme.onyx, Theme.spruceSolid]
-                                : [Theme.onyx.opacity(0.85), Color.gray.opacity(0.55)],
+                                ? [Theme.inkDeepSolid, Color(red: 20 / 255, green: 30 / 255, blue: 82 / 255), Theme.blueSolid]
+                                : [Theme.inkDeepSolid.opacity(0.85), Color.gray.opacity(0.55)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -332,13 +332,13 @@ struct CardQuickCard: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(.white.opacity(0.20), lineWidth: 0.8)
+                            .strokeBorder(.white.opacity(0.22), lineWidth: 0.8)
                     )
 
                     HStack(spacing: 4) {
                         Text(card.pocketBalance.minorUnits > 0 ? "Administrar bolsillo" : "Recargar bolsillo")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(card.pocketBalance.minorUnits > 0 ? .primary : Theme.spruce)
+                            .font(Theme.font(11, weight: .semibold, relativeTo: .caption2))
+                            .foregroundStyle(card.pocketBalance.minorUnits > 0 ? .primary : Theme.blue)
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10, weight: .bold))
@@ -349,22 +349,22 @@ struct CardQuickCard: View {
                     VStack(spacing: 8) {
                         Image(systemName: "creditcard.and.123")
                             .font(.system(size: 26))
-                            .foregroundStyle(Theme.spruce)
+                            .foregroundStyle(Theme.blue)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 6)
 
                         Text("Pide tu tarjeta virtual gratis")
-                            .font(.caption2)
+                            .font(Theme.font(11, weight: .regular, relativeTo: .caption2))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
 
                         Text("Solicitar")
-                            .font(.caption2.weight(.semibold))
+                            .font(Theme.font(11, weight: .bold, relativeTo: .caption2))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(Theme.onyx, in: Capsule())
+                            .background(Theme.blueSolid, in: Capsule())
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -375,7 +375,7 @@ struct CardQuickCard: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Theme.cardRadius))
-        .accessibilityLabel(card != nil ? Text("Tarjeta CuyPay \(card!.maskedPan)") : Text("Solicitar Tarjeta CuyPay"))
+        .accessibilityLabel(card != nil ? Text("Tarjeta Neo \(card!.maskedPan)") : Text("Solicitar Tarjeta Neo"))
     }
 }
 
@@ -393,7 +393,7 @@ struct BeneficiariesQuickCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Beneficiarios")
-                    .font(.system(.subheadline, design: .serif).weight(.semibold))
+                    .font(Theme.font(15, weight: .bold, relativeTo: .subheadline))
                 Spacer()
                 if let onSeeAll {
                     Button(action: onSeeAll) {

@@ -263,7 +263,7 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
     const stamp = deps.clock.now().toISOString().slice(0, 10);
     return reply
       .header('content-type', 'text/csv; charset=utf-8')
-      .header('content-disposition', `attachment; filename="cuypay-transacciones-${stamp}.csv"`)
+      .header('content-disposition', `attachment; filename="neo-transacciones-${stamp}.csv"`)
       .send('\uFEFF' + csv);
   });
 

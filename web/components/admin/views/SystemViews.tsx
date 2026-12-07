@@ -391,7 +391,7 @@ function Users() {
     <>
       <PageHead
         title="Usuarios admin"
-        sub="Cuentas del equipo CuyPay. Cada usuario usa contraseña + TOTP obligatorio."
+        sub="Cuentas del equipo Neo. Cada usuario usa contraseña + TOTP obligatorio."
         actions={
           <button
             type="button"

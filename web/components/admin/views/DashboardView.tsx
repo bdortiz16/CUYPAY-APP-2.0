@@ -22,7 +22,7 @@ function describe(e: StreamEvent): { title: React.ReactNode; sub: string; tone: 
           </>
         ),
         sub: `${t.customerName} · ${t.status}`,
-        tone: t.status === "failed" ? "#D6363B" : t.type === "deposit" ? "#4cc79a" : "#ADCBC8",
+        tone: t.status === "failed" ? "#E11D48" : t.type === "deposit" ? "#2B3BFF" : "#8FA0FF",
       };
     }
     case "customer.created":
@@ -33,7 +33,7 @@ function describe(e: StreamEvent): { title: React.ReactNode; sub: string; tone: 
           </>
         ),
         sub: "Registro completado, KYC pendiente",
-        tone: "#197168",
+        tone: "#2B3BFF",
       };
     case "customer.updated":
       return {
@@ -43,7 +43,7 @@ function describe(e: StreamEvent): { title: React.ReactNode; sub: string; tone: 
           </>
         ),
         sub: `${e.data.status === "frozen" ? "Congelado" : "Activo"} · nivel ${e.data.tier}`,
-        tone: e.data.status === "frozen" ? "#D6363B" : "#197168",
+        tone: e.data.status === "frozen" ? "#E11D48" : "#2B3BFF",
       };
     case "kyc.updated":
       return {
@@ -53,22 +53,22 @@ function describe(e: StreamEvent): { title: React.ReactNode; sub: string; tone: 
           </>
         ),
         sub: `Nivel ${e.data.tier}`,
-        tone: "#4cc79a",
+        tone: "#2B3BFF",
       };
     case "compliance.alert":
       return {
         title: <Link href="/admin-portal/compliance/?tab=alerts">Alerta: {e.data.description}</Link>,
         sub: `${e.data.customerName} · severidad ${e.data.severity}`,
-        tone: "#FA6465",
+        tone: "#FF6A3D",
       };
     case "beneficiary.review_required":
-      return { title: <Link href="/admin-portal/compliance/">Beneficiario en revisión AML</Link>, sub: e.data.holderName, tone: "#e8b04a" };
+      return { title: <Link href="/admin-portal/compliance/">Beneficiario en revisión AML</Link>, sub: e.data.holderName, tone: "#FF6A3D" };
     case "provider.status":
-      return { title: `${e.data.name}: ${e.data.status}`, sub: `${e.data.latencyMs} ms`, tone: "#ADCBC8" };
+      return { title: `${e.data.name}: ${e.data.status}`, sub: `${e.data.latencyMs} ms`, tone: "#8FA0FF" };
     case "treasury.updated":
-      return { title: "Tesorería actualizada", sub: `Conciliación: ${e.data.reconciliation.status}`, tone: "#ADCBC8" };
+      return { title: "Tesorería actualizada", sub: `Conciliación: ${e.data.reconciliation.status}`, tone: "#8FA0FF" };
     default:
-      return { title: e.type, sub: "", tone: "#ADCBC8" };
+      return { title: e.type, sub: "", tone: "#8FA0FF" };
   }
 }
 

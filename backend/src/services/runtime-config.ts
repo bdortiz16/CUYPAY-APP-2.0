@@ -82,6 +82,6 @@ export async function isFrozen(d: ServiceDeps, userId: string): Promise<boolean>
 /** 403 ACCOUNT_FROZEN si cumplimiento congeló la cuenta (bloquea login, envíos y conversiones). */
 export async function assertNotFrozen(d: ServiceDeps, userId: string): Promise<void> {
   if (await isFrozen(d, userId)) {
-    throw new AppError('ACCOUNT_FROZEN', 'Tu cuenta está temporalmente bloqueada. Contacta a soporte de CuyPay.');
+    throw new AppError('ACCOUNT_FROZEN', 'Tu cuenta está temporalmente bloqueada. Contacta a soporte de Neo.');
   }
 }

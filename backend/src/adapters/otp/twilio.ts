@@ -186,7 +186,7 @@ export class TwilioWhatsAppOtpSender implements OtpSender {
     } else {
       body.set(
         'Body',
-        `Tu código de verificación CuyPay es: *${code}*.\n\nVálido por 10 minutos. Nunca compartas este código con nadie.`,
+        `Tu código de verificación Neo es: *${code}*.\n\nVálido por 10 minutos. Nunca compartas este código con nadie.`,
       );
     }
 

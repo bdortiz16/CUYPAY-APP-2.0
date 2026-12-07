@@ -11,7 +11,7 @@ struct LoginView: View {
         ZStack {
             BrandBackground()
             VStack(spacing: 24) {
-                CuyPayLogo(size: 26)
+                NeoLogo(size: 28)
                     .padding(.top, 28)
 
                 Spacer()
@@ -46,7 +46,7 @@ struct LoginView: View {
 
                     VStack(spacing: 8) {
                         Text("Hola de nuevo")
-                            .font(.system(.title2, design: .rounded).weight(.bold))
+                            .font(Theme.font(22, weight: .bold, relativeTo: .title2))
                             .foregroundStyle(Theme.ink)
 
                         Text("Ingresa con tu biometría segura")
@@ -187,7 +187,7 @@ struct PasswordLoginSheet: View {
                             .foregroundStyle(Theme.spruce)
                         Text("Ingresar con contraseña")
                             .font(.title2.weight(.bold))
-                        Text("Escribe tu número de celular y contraseña de CuyPay")
+                        Text("Escribe tu número de celular y contraseña de Neo")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)

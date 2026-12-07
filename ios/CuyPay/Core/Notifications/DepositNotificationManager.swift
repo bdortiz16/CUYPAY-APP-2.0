@@ -56,7 +56,7 @@ final class DepositNotificationManager: NSObject, UNUserNotificationCenterDelega
         let content = UNMutableNotificationContent()
         if txn.type == .loan || lowerSender.contains("crédito") || lowerSender.contains("credito") {
             content.title = "¡Crédito desembolsado!"
-            content.body = "Ya tienes \(amountText) disponibles en tu cuenta CuyPay."
+            content.body = "Ya tienes \(amountText) disponibles en tu cuenta Neo."
         } else if txn.type == .savings || lowerSender.contains("ahorro") {
             content.title = "¡Bolsillo de Ahorro liquidado!"
             content.body = "Se reintegraron \(amountText) (capital + intereses) en tu saldo disponible."
@@ -67,8 +67,8 @@ final class DepositNotificationManager: NSObject, UNUserNotificationCenterDelega
                 lowerSender != "deposito bre-b"
             content.title = "¡Recibiste \(amountText)!"
             content.body = hasNamedSender
-                ? "Recibiste \(amountText) de \(sender) en tu cuenta CuyPay."
-                : "Recibiste \(amountText) por Bre-B en tu cuenta CuyPay."
+                ? "Recibiste \(amountText) de \(sender) en tu cuenta Neo."
+                : "Recibiste \(amountText) por Bre-B en tu cuenta Neo."
         }
         content.sound = .default
         content.userInfo = [
