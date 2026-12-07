@@ -46,16 +46,19 @@ struct NeoRightSemicircle: Shape {
 }
 
 /// Isotipo bicolor oficial de **neo**: dos semicírculos enfrentados y desplazados
-/// (izquierdo `#2B3BFF`, derecho `#FF6A3D`). Si se especifica `monochromeColor`, se renderiza en un solo tono.
+/// (izquierdo `#2B3BFF`, derecho `#FF6A3D`). Permite sobrescribir colores individuales (p. ej. blanco + naranja sobre tarjeta azul)
+/// o renderizar en un solo tono mediante `monochromeColor`.
 struct NeoIsotype: View {
     var monochromeColor: Color? = nil
+    var leftColor: Color? = nil
+    var rightColor: Color? = nil
 
     var body: some View {
         ZStack {
             NeoLeftSemicircle()
-                .fill(monochromeColor ?? Theme.blueSolid)
+                .fill(monochromeColor ?? leftColor ?? Theme.blueSolid)
             NeoRightSemicircle()
-                .fill(monochromeColor ?? Theme.orangeSolid)
+                .fill(monochromeColor ?? rightColor ?? Theme.orangeSolid)
         }
         .aspectRatio(1, contentMode: .fit)
     }

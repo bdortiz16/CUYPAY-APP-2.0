@@ -1,19 +1,59 @@
 import Charts
 import SwiftUI
 
-// MARK: - Selector de bolsillo (morphing glass)
+// MARK: - Superficie de tarjeta blanca Neo
 
-/// Pastilla "🇨🇴 COP ▾" que se expande en opciones con morphing de Liquid Glass.
+/// Modificador de superficie limpia estilo Neo: blanco puro en claro / tinta elevada en oscuro con sombra sutil.
+private struct NeoSurfaceModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    var cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                colorScheme == .dark ? Theme.inkSurface : Color.white,
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        colorScheme == .dark ? Color.white.opacity(0.08) : Theme.inkDeepSolid.opacity(0.04),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(
+                color: Theme.inkDeepSolid.opacity(colorScheme == .dark ? 0.34 : 0.06),
+                radius: 18,
+                x: 0,
+                y: 8
+            )
+    }
+}
+
+extension View {
+    func neoSurface(cornerRadius: CGFloat = Theme.cardRadius) -> some View {
+        modifier(NeoSurfaceModifier(cornerRadius: cornerRadius))
+    }
+}
+
+// MARK: - Selector de bolsillo
+
+/// Pastilla limpia "🇨🇴 COP" (se expande si hay más de una moneda disponible).
 struct PocketSwitcher: View {
     @Binding var selection: Currency
     var availableCurrencies: [Currency] = Currency.allCases
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isExpanded = false
     @Namespace private var glassNamespace
 
     var body: some View {
         if availableCurrencies.count <= 1 {
             pill(selection, showsChevron: false)
-                .glassEffect(.regular, in: .capsule)
+                .background(
+                    colorScheme == .dark ? Theme.inkSurface : Color.white,
+                    in: Capsule()
+                )
+                .shadow(color: Theme.inkDeepSolid.opacity(colorScheme == .dark ? 0.30 : 0.06), radius: 10, x: 0, y: 4)
         } else {
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
@@ -28,12 +68,13 @@ struct PocketSwitcher: View {
                                 pill(currency, showsChevron: false)
                             }
                             .buttonStyle(.plain)
-                            .glassEffect(
+                            .background(
                                 currency == selection
-                                    ? Glass.regular.tint(Theme.spruce.opacity(0.35)).interactive()
-                                    : Glass.regular.interactive(),
-                                in: .capsule
+                                    ? Theme.blueSolid.opacity(colorScheme == .dark ? 0.35 : 0.12)
+                                    : (colorScheme == .dark ? Theme.inkSurface : Color.white),
+                                in: Capsule()
                             )
+                            .shadow(color: Theme.inkDeepSolid.opacity(0.06), radius: 8, x: 0, y: 3)
                             .glassEffectID(currency, in: glassNamespace)
                             .accessibilityAddTraits(currency == selection ? .isSelected : [])
                         }
@@ -44,7 +85,11 @@ struct PocketSwitcher: View {
                             pill(selection, showsChevron: true)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .background(
+                            colorScheme == .dark ? Theme.inkSurface : Color.white,
+                            in: Capsule()
+                        )
+                        .shadow(color: Theme.inkDeepSolid.opacity(colorScheme == .dark ? 0.30 : 0.06), radius: 10, x: 0, y: 4)
                         .glassEffectID(selection, in: glassNamespace)
                         .accessibilityLabel(Text("Bolsillo \(selection.code). Toca para cambiar"))
                     }
@@ -56,23 +101,25 @@ struct PocketSwitcher: View {
     }
 
     private func pill(_ currency: Currency, showsChevron: Bool) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             Text(verbatim: currency.flag)
+                .font(.system(size: 15))
             Text(verbatim: currency.code)
-                .font(.subheadline.weight(.bold))
+                .font(Theme.font(14, weight: .bold, relativeTo: .subheadline))
+                .foregroundStyle(Theme.ink)
             if showsChevron {
                 Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 8)
         .contentShape(.capsule)
     }
 }
 
-// MARK: - Saldo
+// MARK: - Saldo principal
 
 struct BalanceHeader: View {
     let wallet: Wallet?
@@ -84,16 +131,16 @@ struct BalanceHeader: View {
     var body: some View {
         VStack(spacing: 6) {
             Text("Saldo disponible")
-                .font(Theme.font(17, weight: .medium, relativeTo: .title3))
+                .font(Theme.font(14.5, weight: .medium, relativeTo: .subheadline))
                 .foregroundStyle(.secondary)
 
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 amountText
                 Button {
                     withAnimation(.snappy) { hideAmounts.toggle() }
                 } label: {
                     Image(systemName: hideAmounts ? "eye.slash" : "eye")
-                        .font(.title3)
+                        .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(.secondary)
                         .contentTransition(.symbolEffect(.replace))
                 }
@@ -114,22 +161,25 @@ struct BalanceHeader: View {
     private var amountText: some View {
         if hideAmounts {
             Text(verbatim: available.maskedString)
-                .font(Theme.font(44, weight: .extrabold, relativeTo: .largeTitle))
+                .font(Theme.font(42, weight: .extrabold, relativeTo: .largeTitle))
+                .tracking(-1.0)
+                .foregroundStyle(Theme.ink)
                 .accessibilityLabel(Text("Saldo oculto"))
         } else {
             let showFraction = currency.alwaysShowsFraction || available.fractionMagnitude != 0
             let fraction = available.fractionMagnitude
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(verbatim: available.formatted(includeSymbol: true).components(separatedBy: ",").first ?? "")
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                 if showFraction {
                     Text(verbatim: "," + (fraction < 10 ? "0\(fraction)" : "\(fraction)"))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .font(Theme.font(44, weight: .extrabold, relativeTo: .largeTitle))
+            .font(Theme.font(42, weight: .extrabold, relativeTo: .largeTitle))
+            .tracking(-1.0)
             .monospacedDigit()
-            .minimumScaleFactor(0.5)
+            .minimumScaleFactor(0.55)
             .lineLimit(1)
             .contentTransition(.numericText())
             .accessibilityElement(children: .ignore)
@@ -138,7 +188,188 @@ struct BalanceHeader: View {
     }
 }
 
-// MARK: - Tarjeta de tasa (gráfica 30 días)
+// MARK: - Tarjeta Neo principal (ancho completo con tarjeta vertical + acciones rápidas)
+
+struct NeoCardHomeCard: View {
+    let card: CardItem?
+    var hideAmounts: Bool = false
+    let isLoading: Bool
+    let onOpenCard: () -> Void
+    let onFund: () -> Void
+    let onWithdraw: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Mitad superior: tarjeta vertical Neo + saldo del bolsillo
+            Button(action: onOpenCard) {
+                HStack(alignment: .center, spacing: 18) {
+                    verticalMiniCard
+
+                    if isLoading {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Tarjeta")
+                                .font(Theme.font(16, weight: .bold, relativeTo: .headline))
+                                .foregroundStyle(Theme.ink)
+                            ProgressView()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if let card {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text("Tarjeta")
+                                    .font(Theme.font(16, weight: .bold, relativeTo: .headline))
+                                    .foregroundStyle(Theme.ink)
+                                if card.status == .frozen {
+                                    Text("Bloqueada")
+                                        .font(Theme.font(10, weight: .bold, relativeTo: .caption2))
+                                        .foregroundStyle(Theme.orange)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(Theme.orange.opacity(0.14), in: Capsule())
+                                }
+                            }
+
+                            Text("Bolsillo disponible")
+                                .font(Theme.font(13, weight: .medium, relativeTo: .footnote))
+                                .foregroundStyle(.secondary)
+
+                            Text(verbatim: hideAmounts ? card.pocketBalance.maskedString : card.pocketBalance.formatted())
+                                .font(Theme.font(24, weight: .extrabold, relativeTo: .title2))
+                                .tracking(-0.5)
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.72)
+                                .padding(.top, 2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Tarjeta Neo")
+                                .font(Theme.font(16, weight: .bold, relativeTo: .headline))
+                                .foregroundStyle(Theme.ink)
+                            Text("Pide tu tarjeta virtual gratis con bolsillo independiente.")
+                                .font(Theme.font(13, weight: .regular, relativeTo: .footnote))
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(2)
+                            Text("Solicitar tarjeta")
+                                .font(Theme.font(13, weight: .bold, relativeTo: .footnote))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(Theme.blueSolid, in: Capsule())
+                                .padding(.top, 4)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 18)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            // Mitad inferior: 3 acciones directas (Recargar · Retirar · Administrar)
+            if card != nil && !isLoading {
+                Rectangle()
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Theme.inkDeepSolid.opacity(0.06))
+                    .frame(height: 1)
+                    .padding(.horizontal, 18)
+
+                HStack(spacing: 0) {
+                    cardActionButton(title: "Recargar", systemImage: "plus", action: onFund)
+                    cardActionButton(title: "Retirar", systemImage: "minus", action: onWithdraw)
+                    cardActionButton(title: "Administrar", systemImage: "slider.horizontal.3", action: onOpenCard)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 14)
+            }
+        }
+        .neoSurface(cornerRadius: Theme.cardRadius)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var verticalMiniCard: some View {
+        let isFrozen = card?.status == .frozen
+        let maskedPan = card?.maskedPan ?? "•••• ••••"
+
+        return VStack(alignment: .leading, spacing: 0) {
+            NeoLogo(
+                size: 13,
+                color: .white,
+                leftMarkColor: .white,
+                rightMarkColor: Theme.orangeSolid
+            )
+
+            Spacer(minLength: 0)
+
+            Text(verbatim: maskedPan)
+                .font(Theme.fixedMono(11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.88))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 12)
+        .frame(width: 96, height: 134, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: isFrozen
+                    ? [Theme.inkDeepSolid.opacity(0.9), Color(red: 56 / 255, green: 65 / 255, blue: 104 / 255)]
+                    : [Theme.inkDeepSolid, Color(red: 19 / 255, green: 29 / 255, blue: 108 / 255), Theme.blueSolid],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.white.opacity(0.14), lineWidth: 0.8)
+        )
+        .shadow(color: Theme.blueSolid.opacity(0.22), radius: 10, x: 0, y: 5)
+    }
+
+    private func cardActionButton(
+        title: LocalizedStringKey,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.blue)
+                    .frame(width: 44, height: 44)
+                    .background(
+                        colorScheme == .dark
+                            ? Theme.blueSolid.opacity(0.18)
+                            : Color(red: 245 / 255, green: 247 / 255, blue: 254 / 255),
+                        in: Circle()
+                    )
+                    .overlay(
+                        Circle()
+                            .strokeBorder(
+                                colorScheme == .dark ? Color.white.opacity(0.08) : Theme.inkDeepSolid.opacity(0.05),
+                                lineWidth: 0.8
+                            )
+                    )
+
+                Text(title)
+                    .font(Theme.font(12.5, weight: .semibold, relativeTo: .caption))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Tarjeta de tasa (gráfica 30 días, reutilizable)
 
 struct RateChartCard: View {
     let rate: FxRate?
@@ -167,10 +398,10 @@ struct RateChartCard: View {
                     cardContent
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Theme.cardRadius))
+                .neoSurface(cornerRadius: Theme.cardRadius)
             } else {
                 cardContent
-                    .glassEffect(.regular, in: .rect(cornerRadius: Theme.cardRadius))
+                    .neoSurface(cornerRadius: Theme.cardRadius)
             }
         }
         .accessibilityElement(children: .combine)
@@ -222,7 +453,7 @@ struct RateChartCard: View {
                 VStack(spacing: 6) {
                     Image(systemName: "globe.americas.fill")
                         .font(.title2)
-                        .foregroundStyle(Theme.spruce.opacity(0.75))
+                        .foregroundStyle(Theme.blue.opacity(0.75))
                     Text("Corredor COP")
                         .font(.caption.weight(.semibold))
                     Text("Conversión BRL no activa")
@@ -249,7 +480,7 @@ struct RateChartCard: View {
                 yEnd: .value("Tasa", bar.value),
                 width: .ratio(0.55)
             )
-            .foregroundStyle(bar.isCurrent ? AnyShapeStyle(Theme.coral) : AnyShapeStyle(Theme.spruce.opacity(0.28)))
+            .foregroundStyle(bar.isCurrent ? AnyShapeStyle(Theme.orange) : AnyShapeStyle(Theme.blue.opacity(0.28)))
             .cornerRadius(3)
         }
         .chartYScale(domain: minValue...maxValue)
@@ -259,127 +490,7 @@ struct RateChartCard: View {
     }
 }
 
-// MARK: - Tarjeta Neo (acceso rápido en Inicio)
-
-struct CardQuickCard: View {
-    let card: CardItem?
-    var hideAmounts: Bool = false
-    let isLoading: Bool
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Tarjeta")
-                        .font(Theme.font(15, weight: .bold, relativeTo: .subheadline))
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    if let card {
-                        Circle()
-                            .fill(card.status == .active ? Theme.positive : Theme.orange)
-                            .frame(width: 7, height: 7)
-                    }
-                }
-
-                if isLoading {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 110)
-                } else if let card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            NeoLogo(size: 10, color: .white)
-                            Spacer()
-                            Image(systemName: "wave.3.forward")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.8))
-                        }
-
-                        Spacer(minLength: 0)
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Bolsillo disponible")
-                                .font(Theme.fixedFont(8.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.74))
-                            Text(verbatim: hideAmounts ? card.pocketBalance.maskedString : card.pocketBalance.formatted())
-                                .font(Theme.fixedFont(13.5, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-
-                        HStack(alignment: .center) {
-                            Text(card.maskedPan)
-                                .font(Theme.fixedMono(10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.86))
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            VisaLogoView(height: 9.5, color: .white.opacity(0.95))
-                        }
-                    }
-                    .padding(11)
-                    .frame(maxWidth: .infinity, minHeight: 98)
-                    .background(
-                        LinearGradient(
-                            colors: card.status == .active
-                                ? [Theme.inkDeepSolid, Color(red: 20 / 255, green: 30 / 255, blue: 82 / 255), Theme.blueSolid]
-                                : [Theme.inkDeepSolid.opacity(0.85), Color.gray.opacity(0.55)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: RoundedRectangle(cornerRadius: 14)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(.white.opacity(0.22), lineWidth: 0.8)
-                    )
-
-                    HStack(spacing: 4) {
-                        Text(card.pocketBalance.minorUnits > 0 ? "Administrar bolsillo" : "Recargar bolsillo")
-                            .font(Theme.font(11, weight: .semibold, relativeTo: .caption2))
-                            .foregroundStyle(card.pocketBalance.minorUnits > 0 ? .primary : Theme.blue)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.top, 2)
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "creditcard.and.123")
-                            .font(.system(size: 26))
-                            .foregroundStyle(Theme.blue)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 6)
-
-                        Text("Pide tu tarjeta virtual gratis")
-                            .font(Theme.font(11, weight: .regular, relativeTo: .caption2))
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-
-                        Text("Solicitar")
-                            .font(Theme.font(11, weight: .bold, relativeTo: .caption2))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Theme.blueSolid, in: Capsule())
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 190, alignment: .top)
-            .contentShape(.rect(cornerRadius: Theme.cardRadius))
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Theme.cardRadius))
-        .accessibilityLabel(card != nil ? Text("Tarjeta Neo \(card!.maskedPan)") : Text("Solicitar Tarjeta Neo"))
-    }
-}
-
-// MARK: - Beneficiarios (acciones rápidas)
+// MARK: - Beneficiarios (acciones rápidas, reutilizable)
 
 struct BeneficiariesQuickCard: View {
     let beneficiaries: [Beneficiary]
@@ -429,7 +540,7 @@ struct BeneficiariesQuickCard: View {
                             .font(.headline)
                             .foregroundStyle(.white)
                             .frame(width: 40, height: 40)
-                            .background(Theme.onyx, in: .circle)
+                            .background(Theme.inkDeepSolid, in: .circle)
                         Text("Agregar")
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
@@ -443,7 +554,7 @@ struct BeneficiariesQuickCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 190, alignment: .top)
-        .glassEffect(.regular, in: .rect(cornerRadius: Theme.cardRadius))
+        .neoSurface(cornerRadius: Theme.cardRadius)
     }
 }
 
@@ -454,6 +565,8 @@ struct TransactionRow: View {
     /// Bolsillo desde el que se mira (una conversión COP→BRL es ingreso en BRL).
     let pocket: Currency
     let hideAmounts: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isIncomingConversion: Bool {
         transaction.type == .conversion && transaction.conversion?.toCurrency == pocket && transaction.currency != pocket
@@ -467,40 +580,59 @@ struct TransactionRow: View {
     }
 
     private var isIncoming: Bool { isIncomingConversion || transaction.direction == .in }
+    private var isCancelledStyle: Bool { transaction.status == .failed || transaction.status == .reversed }
 
-    private var icon: (name: String, color: Color) {
+    private var iconStyle: (name: String, fg: Color, bg: Color) {
+        let blueTint = colorScheme == .dark ? Theme.blueSolid.opacity(0.24) : Theme.blueSolid.opacity(0.10)
+        let inkTint = colorScheme == .dark ? Color.white.opacity(0.10) : Theme.inkDeepSolid.opacity(0.06)
+
         switch transaction.type {
-        case .deposit: ("arrow.down.left", Theme.positive)
-        case .transfer: ("arrow.up.right", Theme.ink)
-        case .conversion: ("arrow.left.arrow.right", Theme.spruce)
-        case .cardPocket: (isIncoming ? "arrow.uturn.backward" : "creditcard.fill", Theme.spruce)
-        case .cardPurchase: ("bag.fill", Theme.ink)
-        case .savings: (isIncoming ? "arrow.down.left" : "lock.rotation", isIncoming ? Theme.positive : Theme.spruce)
-        case .loan: (isIncoming ? "banknote.fill" : "checkmark.seal.fill", isIncoming ? Theme.positive : Theme.spruce)
-        case .unknown: ("circle.dashed", Color.secondary)
+        case .deposit:
+            return ("arrow.down.left", Theme.blue, blueTint)
+        case .transfer:
+            return ("arrow.up.right", Theme.ink, inkTint)
+        case .conversion:
+            return ("arrow.left.arrow.right", Theme.blue, blueTint)
+        case .cardPocket:
+            return isIncoming
+                ? ("arrow.uturn.backward", Theme.blue, blueTint)
+                : ("creditcard", Theme.ink, inkTint)
+        case .cardPurchase:
+            return ("bag", Theme.ink, inkTint)
+        case .savings:
+            return isIncoming
+                ? ("arrow.down.left", Theme.blue, blueTint)
+                : ("lock.rotation", Theme.ink, inkTint)
+        case .loan:
+            return isIncoming
+                ? ("banknote", Theme.blue, blueTint)
+                : ("checkmark.seal", Theme.ink, inkTint)
+        case .unknown:
+            return ("circle.dashed", Color.secondary, inkTint)
         }
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon.name)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(icon.color)
+            Image(systemName: iconStyle.name)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(iconStyle.fg)
                 .frame(width: 42, height: 42)
-                .background(icon.color.opacity(0.12), in: .circle)
+                .background(iconStyle.bg, in: Circle())
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: transaction.title)
-                    .font(.body.weight(.medium))
+                    .font(Theme.font(15, weight: .bold, relativeTo: .body))
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 HStack(spacing: 4) {
-                    if let subtitle = transaction.subtitle {
+                    if let subtitle = transaction.subtitle, !subtitle.isEmpty {
                         Text(verbatim: subtitle).lineLimit(1)
                         Text(verbatim: "·")
                     }
                     Text(transaction.createdAt, format: .dateTime.hour().minute())
                 }
-                .font(.caption)
+                .font(Theme.font(12.5, weight: .medium, relativeTo: .caption))
                 .foregroundStyle(.secondary)
             }
 
@@ -508,14 +640,14 @@ struct TransactionRow: View {
 
             VStack(alignment: .trailing, spacing: 3) {
                 Text(verbatim: hideAmounts ? "••••" : displayedAmount.formatted(sign: isIncoming ? .always : .automatic))
-                    .font(.body.weight(.semibold))
+                    .font(Theme.font(15, weight: .bold, relativeTo: .body))
                     .monospacedDigit()
-                    .foregroundStyle(isIncoming ? Theme.positive : .primary)
-                    .strikethrough(transaction.status == .failed || transaction.status == .reversed)
+                    .foregroundStyle(isCancelledStyle ? Color.secondary : (isIncoming ? Theme.blue : Theme.ink))
+                    .strikethrough(isCancelledStyle, color: Color.secondary)
                 statusLabel
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .accessibilityElement(children: .combine)
     }
 
@@ -524,19 +656,19 @@ struct TransactionRow: View {
         switch transaction.status {
         case .completed:
             Text(transactionKind)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(isIncoming ? Theme.positive : .secondary)
+                .font(Theme.font(11.5, weight: .semibold, relativeTo: .caption2))
+                .foregroundStyle(isIncoming ? Theme.blue : .secondary)
         case .pending:
-            Label("Pendiente", systemImage: "clock")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(Theme.warning)
+            Text("Pendiente")
+                .font(Theme.font(11.5, weight: .semibold, relativeTo: .caption2))
+                .foregroundStyle(Theme.orange)
         case .failed:
-            Label("Fallido", systemImage: "xmark.circle")
-                .font(.caption2.weight(.medium))
+            Text("Fallido")
+                .font(Theme.font(11.5, weight: .semibold, relativeTo: .caption2))
                 .foregroundStyle(Theme.negative)
         case .reversed:
-            Label("Reversado", systemImage: "arrow.uturn.backward")
-                .font(.caption2.weight(.medium))
+            Text("Reversado")
+                .font(Theme.font(11.5, weight: .semibold, relativeTo: .caption2))
                 .foregroundStyle(Theme.negative)
         case .unknown:
             EmptyView()
@@ -548,7 +680,7 @@ struct TransactionRow: View {
         case .deposit: "Recibido"
         case .transfer: "Envío Bre-B"
         case .conversion: "Conversión"
-        case .cardPocket: isIncoming ? "Desde tarjeta" : "Recarga tarjeta"
+        case .cardPocket: isIncoming ? "Desde tarjeta" : "A tarjeta"
         case .cardPurchase: "Compra tarjeta"
         case .savings: isIncoming ? "Reintegro ahorro" : "Bolsillo de ahorro"
         case .loan: isIncoming ? "Desembolso crédito" : "Pago crédito"
@@ -557,55 +689,65 @@ struct TransactionRow: View {
     }
 }
 
-// MARK: - Barra inferior flotante
+// MARK: - Barra inferior flotante Neo
 
 struct BottomActionBar: View {
     let onSend: () -> Void
     let onMenu: () -> Void
     let onReceive: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                actionButton(title: "Enviar", systemImage: "arrow.up", action: onSend)
+        HStack(spacing: 12) {
+            actionPill(title: "Enviar", systemImage: "arrow.up", action: onSend)
 
-                Button(action: onMenu) {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.title3)
-                        .foregroundStyle(.primary)
-                        .frame(width: 58, height: 58)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel(Text("Más opciones"))
-
-                actionButton(title: "Recibir", systemImage: "arrow.down", action: onReceive)
+            Button(action: onMenu) {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 54, height: 54)
+                    .background(surfaceColor, in: Circle())
+                    .overlay(Circle().strokeBorder(borderColor, lineWidth: 1))
+                    .shadow(color: shadowColor, radius: 14, x: 0, y: 6)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Más opciones"))
+
+            actionPill(title: "Recibir", systemImage: "arrow.down", action: onReceive)
         }
         .padding(.horizontal, Theme.horizontalPadding)
-        .padding(.bottom, 4)
+        .padding(.bottom, 6)
     }
 
-    private func actionButton(title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
+    private var surfaceColor: Color {
+        colorScheme == .dark ? Theme.inkSurface : Color.white
+    }
+
+    private var borderColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.10) : Theme.inkDeepSolid.opacity(0.05)
+    }
+
+    private var shadowColor: Color {
+        Theme.inkDeepSolid.opacity(colorScheme == .dark ? 0.42 : 0.08)
+    }
+
+    private func actionPill(title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: systemImage)
-                    .font(.headline)
-                    .frame(width: 38, height: 38)
-                    .background(.white.opacity(0.55), in: .circle)
+                    .font(.system(size: 16, weight: .semibold))
                 Text(title)
-                    .font(.headline)
-                Spacer(minLength: 0)
+                    .font(Theme.font(15, weight: .bold, relativeTo: .body))
             }
-            .foregroundStyle(.primary)
-            .padding(.leading, 10)
-            .padding(.trailing, 16)
-            .frame(height: 58)
-            .contentShape(.capsule)
+            .foregroundStyle(Theme.ink)
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .background(surfaceColor, in: Capsule())
+            .overlay(Capsule().strokeBorder(borderColor, lineWidth: 1))
+            .shadow(color: shadowColor, radius: 14, x: 0, y: 6)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 
@@ -620,12 +762,13 @@ struct KYCBanner: View {
             HStack(spacing: 12) {
                 Image(systemName: status == .pending ? "hourglass" : "person.badge.shield.checkmark.fill")
                     .font(.title2)
-                    .foregroundStyle(Theme.spruce)
+                    .foregroundStyle(Theme.blue)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(status == .pending ? LocalizedStringKey("Verificación en revisión") : LocalizedStringKey("Verifica tu identidad"))
-                        .font(.subheadline.weight(.semibold))
+                        .font(Theme.font(14, weight: .bold, relativeTo: .subheadline))
+                        .foregroundStyle(Theme.ink)
                     Text(status == .pending ? LocalizedStringKey("Te avisaremos cuando esté lista.") : LocalizedStringKey("Actívala para enviar, convertir y crear tu llave Bre-B."))
-                        .font(.caption)
+                        .font(Theme.font(12, weight: .regular, relativeTo: .caption))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)
                 }
@@ -638,6 +781,6 @@ struct KYCBanner: View {
             .contentShape(.rect(cornerRadius: 22))
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(Theme.spruce.opacity(0.18)).interactive(), in: .rect(cornerRadius: 22))
+        .neoSurface(cornerRadius: 22)
     }
 }

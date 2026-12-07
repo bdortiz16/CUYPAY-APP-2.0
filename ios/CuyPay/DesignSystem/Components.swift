@@ -9,13 +9,21 @@ typealias NeoLogo = CuyPayLogo
 struct CuyPayLogo: View {
     var size: CGFloat = 20
     var color: Color = Theme.ink
-    /// Si se pasa un color, el isotipo se renderiza monocromático; si es `nil`, usa el bicolor oficial `#2B3BFF` + `#FF6A3D`.
+    /// Si se pasa un color, el isotipo se renderiza monocromático; si es `nil`, usa el bicolor oficial.
     var markColor: Color? = nil
+    /// Permite personalizar el semicírculo izquierdo (p. ej. `.white` sobre tarjeta azul oscura).
+    var leftMarkColor: Color? = nil
+    /// Permite personalizar el semicírculo derecho (por defecto `#FF6A3D`).
+    var rightMarkColor: Color? = nil
 
     var body: some View {
         HStack(spacing: size * 0.34) {
-            NeoIsotype(monochromeColor: markColor)
-                .frame(width: size * 1.15, height: size * 1.15)
+            NeoIsotype(
+                monochromeColor: markColor,
+                leftColor: leftMarkColor,
+                rightColor: rightMarkColor
+            )
+            .frame(width: size * 1.15, height: size * 1.15)
             Text(verbatim: "neo")
                 .font(Theme.fixedFont(size * 1.14, weight: .extrabold))
                 .tracking(-size * 0.03)
@@ -28,13 +36,17 @@ struct CuyPayLogo: View {
 
 // MARK: - Avatar
 
-/// Avatar con iniciales y degradado determinístico derivado de la paleta Neo.
+/// Avatar con iniciales y color de marca Neo (sólido `#2B3BFF` para el usuario principal o degradado determinístico).
 struct AvatarView: View {
     let initials: String
     var size: CGFloat = 44
     var seed: String = ""
+    var solidBlue: Bool = false
 
     private var gradient: LinearGradient {
+        if solidBlue {
+            return LinearGradient(colors: [Theme.blueSolid, Theme.blueSolid], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
         let palettes: [[Color]] = [
             [Theme.blueSolid, Theme.inkDeepSolid],
             [Theme.orangeSolid, Color(red: 217 / 255, green: 68 / 255, blue: 30 / 255)],
@@ -49,11 +61,11 @@ struct AvatarView: View {
 
     var body: some View {
         Text(verbatim: initials.isEmpty ? "?" : initials)
-            .font(Theme.fixedFont(size * 0.38, weight: .bold))
+            .font(Theme.fixedFont(size * 0.36, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(gradient, in: .circle)
-            .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 1.5))
+            .overlay(Circle().stroke(.white.opacity(solidBlue ? 0.9 : 0.6), lineWidth: solidBlue ? 2 : 1.5))
             .accessibilityHidden(true)
     }
 }

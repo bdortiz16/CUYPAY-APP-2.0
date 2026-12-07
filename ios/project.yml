@@ -61,6 +61,7 @@ targets:
     info:
       path: CuyPay/Resources/Info.plist
       properties:
+        CFBundleName: Neo
         CFBundleDisplayName: Neo
         CFBundleDevelopmentRegion: es
         CFBundleLocalizations: [es, pt-BR]

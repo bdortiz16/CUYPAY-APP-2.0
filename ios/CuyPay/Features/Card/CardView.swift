@@ -331,7 +331,7 @@ struct CardView: View {
         return VStack(alignment: .leading, spacing: 0) {
             // Fila superior: Marca CuyPay + Estado + Sin contacto
             HStack(alignment: .center, spacing: 10) {
-                NeoLogo(size: 16.5, color: .white)
+                NeoLogo(size: 16.5, color: .white, leftMarkColor: .white, rightMarkColor: Theme.orangeSolid)
 
                 Spacer()
 
@@ -1231,7 +1231,7 @@ struct CardView: View {
         VStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    NeoLogo(size: 16.5, color: .white)
+                    NeoLogo(size: 16.5, color: .white, leftMarkColor: .white, rightMarkColor: Theme.orangeSolid)
                     Spacer()
                     Image(systemName: "wave.3.forward")
                         .font(.system(size: 14, weight: .semibold))
