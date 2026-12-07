@@ -68,6 +68,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
+        # Siempre en modo claro: el fondo de Inicio queda blanco aunque el iPhone esté en modo oscuro.
+        UIUserInterfaceStyle: Light
         UIAppFonts:
           - PlusJakartaSans-Regular.ttf
           - PlusJakartaSans-Medium.ttf

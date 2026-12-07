@@ -12,7 +12,7 @@ struct BrandBackground: View {
             LinearGradient(
                 colors: colorScheme == .dark
                     ? [Theme.inkSurface, Theme.inkDeep]
-                    : [Color(red: 237 / 255, green: 240 / 255, blue: 253 / 255), Color(red: 247 / 255, green: 248 / 255, blue: 253 / 255)],
+                    : [Color.white, Color(red: 238 / 255, green: 241 / 255, blue: 250 / 255)],
                 startPoint: .top,
                 endPoint: .bottom
             )
