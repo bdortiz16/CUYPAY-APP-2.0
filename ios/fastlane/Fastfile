@@ -82,12 +82,26 @@ platform :ios do
     app = Spaceship::ConnectAPI::App.find("com.cuypay.app")
     UI.user_error!("App com.cuypay.app no encontrada") unless app
     UI.header("App #{app.id} · name=#{app.name} · bundle=#{app.bundle_id}")
-    builds = Spaceship::ConnectAPI::Build.all(app_id: app.id, sort: "-uploadedDate", limit: 6)
+    builds = Spaceship::ConnectAPI::Build.all(app_id: app.id, sort: "-uploadedDate", limit: 4).first(4)
     builds.each do |b|
       d = b.build_beta_detail
       UI.message("BUILD #{b.version} (v#{b.app_version}) processing=#{b.processing_state} expired=#{b.expired} " \
                  "minOS=#{b.min_os_version} nonExemptEnc=#{b.uses_non_exempt_encryption.inspect} " \
                  "internal=#{d&.internal_build_state} external=#{d&.external_build_state} uploaded=#{b.uploaded_date}")
+    end
+    begin
+      client = Spaceship::ConnectAPI.client.tunes_request_client
+      resp = client.get("buildUploads", { "filter[app]" => app.id, "sort" => "-uploadedDate", "limit" => 4 })
+      (resp.body["data"] || []).each do |u|
+        a = u["attributes"] || {}
+        st = a["state"].is_a?(Hash) ? a["state"] : { "state" => a["state"] }
+        msgs = ->(k) { (st[k] || []).map { |e| e["description"] || e["code"] } }
+        UI.message("UPLOAD #{a['cfBundleVersion']} state=#{st['state']} errors=#{msgs.call('errors').inspect} " \
+                   "warnings=#{msgs.call('warnings').inspect} uploaded=#{a['uploadedDate']}")
+      end
+      UI.message("UPLOADS raw: #{resp.body.to_s[0, 1500]}") if (resp.body["data"] || []).empty?
+    rescue => e
+      UI.important("buildUploads no disponible: #{e.message}")
     end
     begin
       app.get_beta_groups.each do |g|
