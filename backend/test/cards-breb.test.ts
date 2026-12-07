@@ -8,6 +8,35 @@ describe('Card & Bre-B lifecycle endpoints', () => {
   });
   afterEach(() => env.close());
 
+  it('keeps the previous Bre-B key when regenerating fails at the provider', async () => {
+    const c = await registerUser(env, { firstName: 'Lina', lastName: 'Gómez' });
+    const user = (await env.container.deps.repos.users.byId(c.session.userId))!;
+    user.kycStatus = 'approved';
+    await env.container.deps.repos.users.update(user);
+
+    const created = await c.signed('POST', '/v1/breb/key', {});
+    expect(created.status).toBe(200);
+
+    const coinsenda = env.container.deps.coinsenda as { createBrebKey: (...a: unknown[]) => Promise<unknown> };
+    const original = coinsenda.createBrebKey;
+    coinsenda.createBrebKey = async () => {
+      throw new Error('provider down');
+    };
+    const failed = await c.signed('PUT', '/v1/breb/key', {});
+    expect(failed.status).toBeGreaterThanOrEqual(400);
+    coinsenda.createBrebKey = original;
+
+    const after = await c.call('GET', '/v1/breb/key');
+    expect(after.status).toBe(200);
+    expect(after.body.alias).toBe(created.body.alias);
+
+    const changed = await c.signed('PUT', '/v1/breb/key', {});
+    expect(changed.status).toBe(200);
+    expect(changed.body.alias).not.toBe(created.body.alias);
+    const current = await c.call('GET', '/v1/breb/key');
+    expect(current.body.alias).toBe(changed.body.alias);
+  });
+
   it('allows user to manage Bre-B keys and cards with proper authorization', async () => {
     // 1. Registro con KYC aprobado
     const c = await registerUser(env, { firstName: 'Carlos', lastName: 'Pérez' });

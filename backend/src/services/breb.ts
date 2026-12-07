@@ -88,9 +88,11 @@ export class BrebService {
     }
   }
 
-  private async retireAllUserAliasKeys(userId: string): Promise<BrebKey[]> {
+  private async retireAllUserAliasKeys(userId: string, keep?: BrebKey): Promise<BrebKey[]> {
     const all = await this.d.repos.brebKeys.listByUser(userId);
-    const activeOrStale = all.filter((k) => k.status !== 'replaced' && k.type !== 'national_id');
+    const activeOrStale = all.filter(
+      (k) => k.status !== 'replaced' && k.type !== 'national_id' && k.id !== keep?.id,
+    );
     for (const key of activeOrStale) {
       key.status = 'replaced';
       await this.d.repos.brebKeys.update(key);
@@ -98,7 +100,7 @@ export class BrebService {
     if (this.d.coinsenda.cancelBrebKey && activeOrStale.length > 0) {
       await Promise.allSettled(
         activeOrStale
-          .filter((k) => Boolean(k.providerKeyId))
+          .filter((k) => Boolean(k.providerKeyId) && k.providerKeyId !== keep?.providerKeyId)
           .map((k) => withTimeout(this.d.coinsenda.cancelBrebKey!(k.providerKeyId), 5_000)),
       );
     }
@@ -110,7 +112,10 @@ export class BrebService {
     if (await this.d.repos.brebKeys.byUser(user.id)) {
       throw new AppError('BREB_KEY_EXISTS', 'Ya tienes una llave Bre-B activa.');
     }
+    return this.issueNewKey(user);
+  }
 
+  private async issueNewKey(user: User): Promise<BrebKey> {
     let alias: string;
     if (this.isLiveMode) {
       alias = this.generateSystemAlias();
@@ -174,8 +179,13 @@ export class BrebService {
 
   async change(user: User, _ignoredPreferredAlias?: string): Promise<BrebKey> {
     requireKycApproved(user);
-    await this.retireAllUserAliasKeys(user.id);
-    return this.create(user);
+    // Primero se crea la llave nueva; las anteriores solo se retiran si el proveedor la aceptó.
+    // Así un fallo de Coinsenda nunca deja al usuario sin llave.
+    // (No se pasan las llaves vigentes como "retiradas": el adaptador las cancelaría en Coinsenda
+    // ante un fallo y el usuario volvería a quedar sin llave.)
+    const fresh = await this.issueNewKey(user);
+    await this.retireAllUserAliasKeys(user.id, fresh);
+    return fresh;
   }
 
   async delete(user: User): Promise<void> {
