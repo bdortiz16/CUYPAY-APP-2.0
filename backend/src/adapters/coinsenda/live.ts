@@ -189,7 +189,8 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
     this.opts.logger.warn({ op: name, status: res.status, code: err?.code, data: res.data }, 'coinsenda error');
     throw new AppError(
       'PROVIDER_ERROR',
-      'No pudimos completar la operación con la red Bre-B en este momento. Inténtalo de nuevo en unos segundos.',
+      // El código del proveedor va visible para poder diagnosticar desde una captura del usuario.
+      `No pudimos completar la operación con la red Bre-B en este momento. Inténtalo de nuevo en unos segundos. (${err?.code ?? `HTTP ${res.status}`} · ${name})`,
       {
         op: name,
         status: res.status,
@@ -402,11 +403,31 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
     status: 'active' | 'pending' | 'blocked' | 'canceled';
   } | null> {
     if (!providerKeyId) return null;
-    const listed = await this.listBrebDepositProviders();
-    if (!listed.ok) return null;
-    const match = listed.items.find(
-      (p) => String(p?.id ?? p?.deposit_provider_id ?? '') === providerKeyId,
-    );
+    let match: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+    try {
+      const byId = await this.call('findBrebDepositProvider', (c) =>
+        c.request(
+          'deposit',
+          'GET',
+          '/users/{id}/depositProviders',
+          { filter: JSON.stringify({ where: { id: providerKeyId }, limit: 1 }) },
+          { rawPayload: true, timeout: 5_000 },
+        ),
+      );
+      if (sdk.isHttpSuccess(byId.status)) {
+        // Se valida el id por si el filtro fuera ignorado y llegara otra llave.
+        match = this.extractList(byId).find((p) => String(p?.id ?? p?.deposit_provider_id ?? '') === providerKeyId) ?? null;
+      }
+    } catch {
+      // cae a la lista reciente
+    }
+    if (!match) {
+      const listed = await this.listBrebDepositProviders();
+      if (!listed.ok) return null;
+      match = listed.items.find(
+        (p) => String(p?.id ?? p?.deposit_provider_id ?? '') === providerKeyId,
+      );
+    }
     if (!match) return null;
     const rawState = String(match?.state ?? '').toLowerCase();
     const status: 'active' | 'pending' | 'blocked' | 'canceled' =
@@ -1265,8 +1286,8 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
           throw new AppError(
             'PROVIDER_ERROR',
             syncErr?.message
-              ? `No se pudo registrar el titular de tu tarjeta: ${syncErr.message}`
-              : 'No se pudo registrar el titular de tu tarjeta con la información verificada.',
+              ? `No se pudo registrar el titular de tu tarjeta: ${syncErr.message} (${syncErr.code ?? `HTTP ${syncHolderRes.status}`} · titulares vistos: ${holders.length})`
+              : `No se pudo registrar el titular de tu tarjeta con la información verificada. (HTTP ${syncHolderRes.status})`,
             { provider: 'coinsenda', providerStatus: syncHolderRes.status, providerCode: syncErr?.code ?? null },
           );
         }
