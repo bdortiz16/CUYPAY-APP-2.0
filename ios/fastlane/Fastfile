@@ -72,7 +72,8 @@ platform :ios do
       configuration: "Prod",
       export_method: "app-store"
     )
-    upload_to_testflight(api_key: api_key, skip_waiting_for_build_processing: true)
+    # Espera a que Apple procese el build: si lo rechaza, el error aparece en el log de CI.
+    upload_to_testflight(api_key: api_key, skip_waiting_for_build_processing: false, wait_processing_timeout_duration: 2400)
   end
 
   desc "Diagnóstico: estado de procesamiento y TestFlight de los últimos builds en App Store Connect"
@@ -95,7 +96,7 @@ platform :ios do
         begin
           Spaceship::ConnectAPI::BetaTester.all(filter: { betaGroups: g.id }).each do |t|
             email = t.email.to_s.sub(/^(.{2}).*(@.*)$/, '\1***\2')
-            UI.message("  TESTER #{email} state=#{t.state} invite=#{t.invite_type}")
+            UI.message("  TESTER #{email} state=#{t.respond_to?(:beta_tester_state) ? t.beta_tester_state : "?"} invite=#{t.invite_type}")
           end
         rescue => e
           UI.important("  testers no disponibles: #{e.message}")
