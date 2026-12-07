@@ -211,7 +211,7 @@ struct CardView: View {
                 }
                 Button("Volver", role: .cancel) {}
             } message: {
-                Text("Si reemplazas tu tarjeta, el saldo de tu bolsillo se conserva automáticamente en la nueva. Si solo la eliminas, tu saldo disponible regresa sin costo a tu cuenta principal Bre-B.")
+                Text("Si la reemplazas, el saldo de tu bolsillo pasa a la nueva tarjeta. Para eliminar tu única tarjeta, primero pasa su saldo a tu cuenta principal con «Retirar».")
             }
             .alert("Apple Wallet", isPresented: $showApplePaySuccess) {
                 Button("Listo") {}
@@ -1544,10 +1544,11 @@ struct CardView: View {
     // MARK: - Acciones
 
     /// Emite una tarjeta igual a `template` (mismo tipo, propósito y nombre) o la tarjeta fija principal.
-    private func issueCard(like template: CardItem? = nil) async {
+    @discardableResult
+    private func issueCard(like template: CardItem? = nil) async -> Bool {
         if app.user?.hasPlaceholderContact == true {
             errorMessage = String(localized: "Confirma primero tu correo y celular mediante código de seguridad en Perfil y seguridad.")
-            return
+            return false
         }
         isIssuing = true
         errorMessage = nil
@@ -1560,8 +1561,10 @@ struct CardView: View {
             )
             store.selectedCardId = issued.id
             await store.refreshCards()
+            return true
         } catch {
             errorMessage = error.userMessage
+            return false
         }
     }
 
@@ -1670,10 +1673,23 @@ struct CardView: View {
             errorMessage = String(localized: "Primero actualiza tu correo y celular con código de seguridad en Perfil y seguridad.")
             return
         }
-        let template = activeCard
-        let canceled = await cancelCard(preservePocket: true)
-        guard canceled else { return }
-        await issueCard(like: template)
+        guard let template = activeCard else { return }
+        // Primero se emite la nueva y solo si sale bien se elimina la anterior:
+        // si la emisión falla, la tarjeta y su saldo siguen intactos.
+        let issued = await issueCard(like: template)
+        guard issued else { return }
+        guard let newSelection = store.selectedCardId else { return }
+        isCanceling = true
+        defer { isCanceling = false }
+        do {
+            _ = try await app.api.updateCardStatus(id: template.id, state: "canceled", preservePocket: true)
+            store.selectedCardId = newSelection
+            async let w: Void = store.refreshWallets()
+            async let c: Void = store.refreshCards()
+            _ = await (w, c)
+        } catch {
+            errorMessage = error.userMessage
+        }
     }
 
     private func startAppleWalletFlow(_ card: CardItem) async {

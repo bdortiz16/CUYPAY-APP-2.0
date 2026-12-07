@@ -408,7 +408,32 @@ export class CardService {
         reason: 'card_expired',
       });
     }
+    if (newState === 'canceled') {
+      await this.assertPocketEmptyBeforeLastCardDeletion(userId, card);
+    }
     return this.applyState(card, newState, { preservePocket: opts?.preservePocket, reason: 'user' });
+  }
+
+  /**
+   * Regla de negocio: el cliente no puede eliminar su última tarjeta mientras quede dinero en el
+   * bolsillo de tarjeta. Primero debe pasarlo a su cuenta principal (Retirar). Si tiene otras tarjetas
+   * activas el bolsillo sigue siendo usable por ellas, así que se permite.
+   * (Vencimiento de temporales y cancelación admin no pasan por aquí: esas devuelven el saldo solas.)
+   */
+  private async assertPocketEmptyBeforeLastCardDeletion(userId: string, card: Card): Promise<void> {
+    const others = (await this.d.repos.cards.listByUser(userId)).filter(
+      (c) => c.id !== card.id && c.status !== 'canceled' && !isCardExpired(c, this.d.clock.now()),
+    );
+    if (others.length > 0) return;
+    const pocketMinor = await this.ledger.cardPocket(userId, 'COP');
+    // Por debajo del mínimo de retiro el cliente no podría moverlo: se permite y se devuelve automáticamente.
+    if (pocketMinor < MIN_CARD_POCKET_TRANSFER_MINOR) return;
+    const pesos = (pocketMinor / 100n).toLocaleString('es-CO');
+    throw new AppError(
+      'CONFLICT',
+      `Antes de eliminar tu tarjeta pasa los $${pesos} de tu bolsillo de tarjeta a tu cuenta principal con «Retirar».`,
+      { reason: 'card_pocket_not_empty', pocketMinor: pocketMinor.toString() },
+    );
   }
 
   /** Cambia el estado en Coinsenda y localmente; si cancela, registra motivo y devuelve el bolsillo si ya no quedan tarjetas. */
