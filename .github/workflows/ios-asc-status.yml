@@ -1,0 +1,29 @@
+name: iOS → Estado en App Store Connect
+
+# Diagnóstico de solo lectura: lista los últimos builds (procesamiento, expiración, estado
+# interno/externo de TestFlight) y los grupos beta. Corre manualmente o al hacer push a `asc-status`.
+on:
+  workflow_dispatch:
+  push:
+    branches: [asc-status]
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: ios
+      - name: Estado de builds
+        # before_all ejecuta xcodegen (solo macOS); aquí lo saltamos con un shim inofensivo.
+        run: |
+          mkdir -p /tmp/bin && printf '#!/bin/sh\nexit 0\n' > /tmp/bin/xcodegen && chmod +x /tmp/bin/xcodegen
+          PATH=/tmp/bin:$PATH bundle exec fastlane asc_status
