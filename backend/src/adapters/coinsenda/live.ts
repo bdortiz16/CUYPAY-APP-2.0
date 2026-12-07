@@ -908,20 +908,44 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
     return Array.isArray(d) ? d : Array.isArray(res.data) ? res.data : [];
   }
 
+  /**
+   * Coinsenda corta cada lista en 200 registros sin avisar. Recorre todas las páginas por id
+   * ({ order: 'id DESC', limit: 200 } y luego where id < último) hasta una página incompleta.
+   */
+  private async listAllPaged(name: string, service: string, endpoint: string, maxPages = 25): Promise<any[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const PAGE = 200;
+    const all: any[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+    let lastId: string | null = null;
+    for (let page = 0; page < maxPages; page++) {
+      const filter = JSON.stringify({
+        ...(lastId ? { where: { id: { lt: lastId } } } : {}),
+        order: 'id DESC',
+        limit: PAGE,
+      });
+      const res = await this.call(name, (c) => c.request(service, 'GET', endpoint, { filter }, { rawPayload: true }));
+      if (!sdk.isHttpSuccess(res.status)) {
+        if (page === 0) {
+          // Compatibilidad: si el filtro fuera rechazado, al menos la lectura sin filtro.
+          const plain = await this.call(name, (c) => c.request(service, 'GET', endpoint, {}, { rawPayload: true }));
+          return sdk.isHttpSuccess(plain.status) ? this.extractList(plain) : [];
+        }
+        break;
+      }
+      const items = this.extractList(res);
+      all.push(...items);
+      const nextId = items.length ? String(items[items.length - 1]?.id ?? '') : '';
+      if (items.length < PAGE || !nextId || nextId === lastId) break;
+      lastId = nextId;
+    }
+    return all;
+  }
+
   private async listProviderCards(): Promise<any[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
-    const res = await this.call('listCards', (c) =>
-      c.request('farming', 'GET', '/users/{id}/cards', {}, { rawPayload: true }),
-    );
-    if (!sdk.isHttpSuccess(res.status)) return [];
-    return this.extractList(res);
+    return this.listAllPaged('listCards', 'farming', '/users/{id}/cards');
   }
 
   private async listCardHolders(): Promise<any[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
-    const res = await this.call('listCardHolders', (c) =>
-      c.request('farming', 'GET', '/users/{id}/cardHolders', {}, { rawPayload: true }),
-    );
-    if (!sdk.isHttpSuccess(res.status)) return [];
-    return this.extractList(res);
+    return this.listAllPaged('listCardHolders', 'farming', '/users/{id}/cardHolders');
   }
 
   private async resolveCoinsendaResidence(addr?: KycVerifiedAddress | null): Promise<{
@@ -1279,10 +1303,8 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
     const availableStock = stocks.find((s) => Number(s?.available ?? 0) > 0) ?? stocks[0];
 
     // 4. Obtener o crear dirección digital de entrega por correo (requerida por Marketplace)
-    const addrsRes = await this.call('listShippingAddresses', (c) =>
-      c.request('marketplace', 'GET', '/users/{id}/shippingAddresses', {}, { rawPayload: true }),
-    );
-    const existingAddrs = sdk.isHttpSuccess(addrsRes.status) ? this.extractList(addrsRes) : [];
+    // El marketplace no deduplica direcciones: se leen TODAS (paginadas) antes de crear una.
+    const existingAddrs = await this.listAllPaged('listShippingAddresses', 'marketplace', '/users/{id}/shippingAddresses');
     const digitalAddrs = existingAddrs.filter((a) => a?.address_type === 'digital' || a?.transport_type === 'email');
     let shippingAddress = digitalAddrs.find(
       (a) => String(a?.info_needed?.email ?? a?.info?.email ?? '').trim().toLowerCase() === cleanEmail,
@@ -1749,11 +1771,8 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
   }
 
   async listCardTransactions(): Promise<CoinsendaCardTransaction[]> {
-    const res = await this.call('listCardTransactions', (c) =>
-      c.request('farming', 'GET', '/users/{id}/cardTransactions', {}, { rawPayload: true }),
-    );
-    if (!sdk.isHttpSuccess(res.status)) return [];
-    const list = this.extractList(res);
+    // Las 200 más recientes (la lista sin orden llegaba cortada en las 200 más antiguas).
+    const list = await this.listAllPaged('listCardTransactions', 'farming', '/users/{id}/cardTransactions', 1);
     return list
       .filter((tx) => tx?.id != null && (tx?.card_id != null || tx?.cardId != null))
       .map((tx) => {
