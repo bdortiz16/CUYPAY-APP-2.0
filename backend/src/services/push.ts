@@ -78,15 +78,15 @@ export class PushNotificationService {
 
     let title = `¡Recibiste ${formattedAmount}!`;
     let body = hasSender
-      ? `Recibiste ${formattedAmount} de ${senderTrimmed} en tu cuenta CuyPay.`
-      : `Recibiste ${formattedAmount} por Bre-B en tu cuenta CuyPay.`;
+      ? `Recibiste ${formattedAmount} de ${senderTrimmed} en tu cuenta Neo.`
+      : `Recibiste ${formattedAmount} por Bre-B en tu cuenta Neo.`;
 
     if (isSavingsMaturity) {
       title = `¡Recibiste ${formattedAmount}!`;
-      body = `Se reintegró tu Bolsillo de Ahorro (capital + intereses) por ${formattedAmount} en tu cuenta CuyPay.`;
+      body = `Se reintegró tu Bolsillo de Ahorro (capital + intereses) por ${formattedAmount} en tu cuenta Neo.`;
     } else if (isLoanDisbursement) {
       title = `¡Crédito desembolsado: ${formattedAmount}!`;
-      body = `Aprobamos tu solicitud y acreditamos ${formattedAmount} en tu cuenta CuyPay.`;
+      body = `Aprobamos tu solicitud y acreditamos ${formattedAmount} en tu cuenta Neo.`;
     }
 
     const payload = JSON.stringify({

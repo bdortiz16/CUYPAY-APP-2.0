@@ -3,14 +3,14 @@
 }
 
 .hero {
-  background: var(--onyx);
+  background: var(--ink);
   color: var(--on-dark);
   padding: clamp(56px, 7vw, 88px) 0 clamp(40px, 5vw, 56px);
 }
 
 .hero h1 {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 800;
   font-size: clamp(36px, 5vw, 56px);
   letter-spacing: -0.03em;
   color: var(--white);
@@ -30,14 +30,14 @@
   max-width: 760px;
   padding: 14px 18px;
   border-radius: var(--radius-m);
-  background: rgba(250, 100, 101, 0.1);
+  background: rgba(255, 106, 61, 0.14);
   color: var(--on-dark);
   font-size: 14px;
   line-height: 1.55;
 }
 
 .draft strong {
-  color: var(--coral);
+  color: var(--orange);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   font-size: 12px;
@@ -83,7 +83,7 @@
 }
 
 .toc a:hover {
-  color: var(--spruce);
+  color: var(--blue);
 }
 
 .content {
@@ -125,7 +125,7 @@
 }
 
 .content a {
-  color: var(--spruce);
+  color: var(--blue);
   font-weight: 600;
 }
 
@@ -147,7 +147,7 @@
 .content th {
   color: var(--ink);
   font-weight: 700;
-  background: #f5f6f8;
+  background: var(--canvas);
 }
 
 @media (max-width: 860px) {

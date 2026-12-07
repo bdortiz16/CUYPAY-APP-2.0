@@ -131,7 +131,7 @@ export function Calculator() {
       {tooLow ? <p className={s.warn}>El monto no cubre la comisión mínima.</p> : null}
 
       <a href="#descargar" className={`btn ${s.cta}`} id="calc-cta">
-        Quiero convertir con CuyPay
+        Quiero convertir con Neo
       </a>
       <p className={s.disclaimer}>
         Tasa de referencia para demostración. En la app ves la cotización real, fija por 30 segundos, antes de confirmar con Face ID.

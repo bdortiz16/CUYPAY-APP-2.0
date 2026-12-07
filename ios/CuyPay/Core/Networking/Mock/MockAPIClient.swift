@@ -434,7 +434,7 @@ actor MockAPIClient: CuyPayAPI {
                     amountMinor: refund,
                     feeMinor: 0,
                     status: .completed,
-                    title: "Devolución de Tarjeta CuyPay",
+                    title: "Devolución de Tarjeta Neo",
                     subtitle: "Saldo devuelto a tu cuenta principal Bre-B",
                     conversion: nil,
                     createdAt: Date()
@@ -485,7 +485,7 @@ actor MockAPIClient: CuyPayAPI {
             amountMinor: amountMinor,
             feeMinor: 0,
             status: .completed,
-            title: "Recarga a Tarjeta CuyPay",
+            title: "Recarga a Tarjeta Neo",
             subtitle: "Bolsillo \(card.label) \(card.maskedPan)",
             conversion: nil,
             createdAt: Date()
@@ -530,7 +530,7 @@ actor MockAPIClient: CuyPayAPI {
             amountMinor: amountMinor,
             feeMinor: 0,
             status: .completed,
-            title: "Retiro desde Tarjeta CuyPay",
+            title: "Retiro desde Tarjeta Neo",
             subtitle: "Hacia tu saldo principal Bre-B \(card.maskedPan)",
             conversion: nil,
             createdAt: Date()
@@ -917,9 +917,9 @@ actor MockAPIClient: CuyPayAPI {
     // MARK: - Bolsillo de Ahorro
 
     private static let mockSavingsContract = """
-TÉRMINOS Y CONDICIONES DEL BOLSILLO DE AHORRO A TÉRMINO FIJO CUYPAY
+TÉRMINOS Y CONDICIONES DEL BOLSILLO DE AHORRO A TÉRMINO FIJO NEO
 
-1. OBJETO: El titular autoriza el bloqueo voluntario de fondos en pesos colombianos (COP) desde su billetera principal CuyPay por el plazo seleccionado (30, 60, 90, 180 o 360 días), bajo administración de XATECH SERVICES S.A.S. (NIT 901.799.579).
+1. OBJETO: El titular autoriza el bloqueo voluntario de fondos en pesos colombianos (COP) desde su billetera principal Neo por el plazo seleccionado (30, 60, 90, 180 o 360 días), bajo administración de XATECH SERVICES S.A.S. (NIT 901.799.579).
 2. TASA INMUTABLE GARANTIZADA: La tasa efectiva anual (E.A.) pactada al momento de constituir el bolsillo permanece fija durante todo el plazo.
 3. REINTEGRO AUTOMÁTICO A LA HORA EXACTA: Cumplido el plazo y la hora exacta de vencimiento, el capital más los intereses generados se reintegran de forma automática al saldo disponible de la billetera del titular, con respaldo en reserva bloqueada 72 horas antes del vencimiento.
 4. DISPONIBILIDAD: Durante la vigencia del bloqueo, el saldo no podrá ser retirado anticipadamente salvo liquidación extraordinaria autorizada por soporte.
@@ -1109,7 +1109,7 @@ TÉRMINOS Y CONDICIONES DEL BOLSILLO DE AHORRO A TÉRMINO FIJO CUYPAY
 ---
 
 ## I. PROMESA INCONDICIONAL DE PAGO (ART. 709 CÓDIGO DE COMERCIO)
-Yo, **\(user.fullName)**, mayor de edad, identificado(a) con **\(docType) Nº \(docNumber)**, pagaré incondicionalmente, a la orden de **\(config.creditorLegalName)** (NIT \(config.creditorNit)), en Bogotá D.C. o a través de la plataforma CuyPay, la suma de **\(principalText)** por concepto de capital más **\(interestText)** de intereses remuneratorios.
+Yo, **\(user.fullName)**, mayor de edad, identificado(a) con **\(docType) Nº \(docNumber)**, pagaré incondicionalmente, a la orden de **\(config.creditorLegalName)** (NIT \(config.creditorNit)), en Bogotá D.C. o a través de la plataforma Neo, la suma de **\(principalText)** por concepto de capital más **\(interestText)** de intereses remuneratorios.
 
 ## II. CARTA DE INSTRUCCIONES (ART. 622 CÓDIGO DE COMERCIO)
 Autorizo de manera expresa e irrevocable a **\(config.creditorLegalName)** para llenar los espacios relativos a la fecha de vencimiento y cuantía exigible en caso de incumplimiento, sin previo aviso, conforme a los libros contables de doble partida de la plataforma.
@@ -1328,7 +1328,7 @@ Autorizo la consulta y reporte de mi comportamiento crediticio ante operadores d
             amountMinor: payVal,
             feeMinor: 0,
             status: .completed,
-            title: isPaid ? "Pago Total de Crédito CuyPay" : "Abono a Crédito CuyPay",
+            title: isPaid ? "Pago Total de Crédito Neo" : "Abono a Crédito Neo",
             subtitle: "Pagaré \(loansState[idx].promissoryNoteNumber)",
             conversion: nil,
             createdAt: Date()

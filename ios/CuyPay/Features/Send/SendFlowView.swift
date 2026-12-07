@@ -370,7 +370,7 @@ private struct SendReviewView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Text(verbatim: preview.amount.formatted())
-                                .font(.system(size: 44, weight: .bold, design: .rounded))
+                                .font(Theme.font(44, weight: .extrabold, relativeTo: .largeTitle))
                                 .monospacedDigit()
                             Text("a \(model.recipientHolderName)")
                                 .font(.headline)

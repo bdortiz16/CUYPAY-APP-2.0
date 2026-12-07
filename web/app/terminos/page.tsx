@@ -4,7 +4,7 @@ import { LegalPage } from "@/components/site/LegalPage";
 
 export const metadata: Metadata = {
   title: "Términos y condiciones",
-  description: "Condiciones de uso de la app CuyPay de XATECH SERVICES S.A.S. Borrador pendiente de revisión legal.",
+  description: "Condiciones de uso de la app Neo de XATECH SERVICES S.A.S. Borrador pendiente de revisión legal.",
   alternates: { canonical: "/terminos/" },
 };
 
@@ -29,13 +29,13 @@ export default function TerminosPage() {
     <LegalPage title="Términos y condiciones" updated="8 de noviembre de 2026" toc={TOC}>
       <h2 id="aceptacion">1. Aceptación</h2>
       <p>
-        Estos términos regulan el uso de la aplicación CuyPay y los servicios ofrecidos por <strong>XATECH SERVICES S.A.S.</strong>{" "}
-        (&quot;CuyPay&quot;). Al crear una cuenta aceptas estos términos y la{" "}
+        Estos términos regulan el uso de la aplicación Neo y los servicios ofrecidos por <strong>XATECH SERVICES S.A.S.</strong>{" "}
+        (&quot;Neo&quot;). Al crear una cuenta aceptas estos términos y la{" "}
         <Link href="/privacidad/">Política de privacidad</Link>. Si no estás de acuerdo, no uses la app.
       </p>
 
       <h2 id="servicio">2. El servicio</h2>
-      <p>CuyPay es una billetera digital para iPhone que te permite:</p>
+      <p>Neo es una billetera digital para iPhone que te permite:</p>
       <ul>
         <li>Recibir pesos colombianos (COP) mediante una llave Bre-B a tu nombre.</li>
         <li>Mantener saldos en dos bolsillos: COP y reales brasileños (BRL).</li>
@@ -43,7 +43,7 @@ export default function TerminosPage() {
         <li>Enviar COP por Bre-B a beneficiarios inscritos y verificados.</li>
       </ul>
       <p>
-        CuyPay no es un banco ni una entidad vigilada como establecimiento de crédito. Los fondos y las operaciones de pago se
+        Neo no es un banco ni una entidad vigilada como establecimiento de crédito. Los fondos y las operaciones de pago se
         procesan a través de aliados autorizados (entre ellos Coinsenda para Bre-B y un aliado de pagos en Brasil). [Pendiente:
         detallar esquema regulatorio y custodia de fondos tras revisión legal.]
       </p>
@@ -109,7 +109,7 @@ export default function TerminosPage() {
 
       <h2 id="responsabilidad">11. Responsabilidad</h2>
       <p>
-        CuyPay responde por la correcta ejecución de las operaciones que confirmes, en los términos de la ley. No respondemos por
+        Neo responde por la correcta ejecución de las operaciones que confirmes, en los términos de la ley. No respondemos por
         errores en los datos que tú suministres, por interrupciones de terceros ajenos a nuestro control (por ejemplo, caída del
         sistema Bre-B) ni por el uso de tu cuenta desde tu dispositivo con tu aprobación biométrica.
       </p>

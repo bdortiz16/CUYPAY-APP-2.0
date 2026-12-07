@@ -579,7 +579,7 @@ export class SavingsService {
             amountMinor: b.totalPayoutMinor,
             feeMinor: 0n,
             status: 'completed',
-            title: 'Bolsillo de Ahorro CuyPay',
+            title: 'Bolsillo de Ahorro Neo',
             subtitle: `${b.termDays} días (Capital + Intereses)`,
             description: `Reintegro automático de capital ($${Number(b.principalMinor / 100n).toLocaleString('es-CO')}) + intereses ($${Number(b.expectedYieldMinor / 100n).toLocaleString('es-CO')})`,
             conversion: null,

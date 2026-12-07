@@ -2,7 +2,7 @@
   "sourceLanguage": "es",
   "strings": {
     "30 días": {},
-    "Activa Face ID para proteger tu cuenta CuyPay": {},
+    "Activa Face ID para proteger tu cuenta Neo": {},
     "Activar Face ID": {
       "localizations": {
         "pt-BR": {
@@ -310,7 +310,6 @@
         }
       }
     },
-    "CuyPay está bloqueado": {},
     "Cédula": {},
     "Código QR de tu llave Bre-B": {},
     "Código de verificación": {
@@ -323,7 +322,7 @@
         }
       }
     },
-    "Desbloquea CuyPay": {},
+    "Desbloquea Neo": {},
     "Desbloquear": {
       "localizations": {
         "pt-BR": {
@@ -527,8 +526,8 @@
         }
       }
     },
-    "Ingresa a CuyPay": {},
-    "Ingresa a CuyPay con Face ID. Sin contraseñas.": {},
+    "Ingresa a Neo": {},
+    "Ingresa a Neo con Face ID. Sin contraseñas.": {},
     "Ingresa la llave Bre-B": {},
     "Ingresa un monto para cotizar": {},
     "Ingresar con Face ID": {
@@ -649,6 +648,7 @@
         }
       }
     },
+    "Neo está bloqueado": {},
     "Nivel básico": {},
     "Nivel completo": {},
     "Nivel de cuenta": {
@@ -687,7 +687,7 @@
     "No es posible inscribir este beneficiario en este momento.": {},
     "No pudimos abrir la verificación. Inténtalo de nuevo.": {},
     "No pudimos completar la inscripción": {},
-    "No pudimos conectarnos con CuyPay. Inténtalo de nuevo.": {},
+    "No pudimos conectarnos con Neo. Inténtalo de nuevo.": {},
     "No pudimos crear la llave segura en este dispositivo.": {},
     "No pudimos iniciar la verificación. Inténtalo de nuevo en unos minutos.": {},
     "No pudimos usar la llave segura de este dispositivo. Si cambiaste tu Face ID, debes registrar el dispositivo de nuevo.": {},

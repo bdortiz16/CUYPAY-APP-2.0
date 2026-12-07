@@ -134,9 +134,9 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
     <div className={s.shell}>
       <aside className={cx(s.sidebar, open && s.sidebarOpen)} aria-label="Navegación del portal">
         <div className={s.brand}>
-          <Isotype size={24} color="#ADCBC8" />
+          <Isotype size={24} />
           <span>
-            CUYPAY
+            neo
             <small>Back-office</small>
           </span>
         </div>
@@ -179,22 +179,22 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
             <button
               type="button"
               className={cx(s.btn, s.btnSm)}
-              style={{ background: "#4cc79a", color: "#0B1D1B", fontWeight: 700, border: "none", cursor: "pointer", padding: "4px 12px", borderRadius: 6 }}
+              style={{ background: "#2B3BFF", color: "#FFFFFF", fontWeight: 700, border: "none", cursor: "pointer", padding: "4px 12px", borderRadius: 6 }}
               onClick={() => setMockMode(false)}
             >
               Conectar a Backend Real (api.cuypay.com)
             </button>
           </div>
         ) : (
-          <div style={{ background: "#112623", color: "#4cc79a", padding: "8px 16px", fontSize: 13, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #1c3d38", flexWrap: "wrap", gap: 10 }}>
+          <div style={{ background: "#141E52", color: "#8FA0FF", padding: "8px 16px", fontSize: 13, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid rgba(143, 160, 255, 0.22)", flexWrap: "wrap", gap: 10 }}>
             <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#4cc79a", display: "inline-block" }} />
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#FF6A3D", display: "inline-block" }} />
               <strong>Conectado en vivo:</strong> api.cuypay.com (Datos reales del backend y Coinsenda)
             </span>
             <button
               type="button"
               className={cx(s.btn, s.btnSm)}
-              style={{ background: "transparent", color: "#ADCBC8", border: "1px solid #2a5a53", fontSize: 11, padding: "2px 8px", cursor: "pointer" }}
+              style={{ background: "transparent", color: "#8FA0FF", border: "1px solid rgba(143, 160, 255, 0.35)", fontSize: 11, padding: "2px 8px", cursor: "pointer" }}
               onClick={() => setMockMode(true)}
             >
               Ver en modo demo

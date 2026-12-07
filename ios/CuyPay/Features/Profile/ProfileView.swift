@@ -87,7 +87,7 @@ struct ProfileView: View {
 
                         hubButtonRow(
                             icon: "banknote",
-                            title: "Créditos CuyPay",
+                            title: "Créditos Neo",
                             subtitle: "Solicita de 30 a 360 días con Pagaré electrónico"
                         ) {
                             if app.isKYCApproved {
@@ -140,12 +140,12 @@ struct ProfileView: View {
 
                         ShareLink(
                             item: URL(string: "https://cuypay.com")!,
-                            subject: Text("Únete a CuyPay"),
-                            message: Text("Envía y recibe al instante con Bre-B, usa tu tarjeta virtual en Apple Pay y ahorra sin 4x1000 en CuyPay: https://cuypay.com")
+                            subject: Text("Únete a Neo"),
+                            message: Text("Envía y recibe al instante con Bre-B, usa tu tarjeta virtual en Apple Pay y ahorra sin 4x1000 en Neo: https://cuypay.com")
                         ) {
                             hubRowContent(
                                 icon: "person.badge.plus",
-                                title: "Invitar a CuyPay",
+                                title: "Invitar a Neo",
                                 subtitle: "Comparte la app con amigos y familiares"
                             )
                         }
@@ -221,7 +221,7 @@ struct ProfileView: View {
             KYCFlowSheet()
                 .presentationDragIndicator(.visible)
         }
-        .confirmationDialog("¿Salir de CuyPay?", isPresented: $confirmLogout, titleVisibility: .visible) {
+        .confirmationDialog("¿Salir de Neo?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Cerrar sesión", role: .destructive) {
                 Task { await app.logout() }
             }
@@ -358,7 +358,7 @@ struct ProfileView: View {
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0"
         let modeSuffix = app.environment.isMock ? " · demo" : ""
         return VStack(spacing: 2) {
-            Text(verbatim: "CuyPay \(appVersion)\(modeSuffix) · Sin cobro de 4x1000")
+            Text(verbatim: "Neo \(appVersion)\(modeSuffix) · Sin cobro de 4x1000")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
             Text("Operado por XATECH SERVICES S.A.S. · NIT 901.799.579")
@@ -483,7 +483,7 @@ private struct AccountConfigurationView: View {
                             if app.isKYCApproved { showLoans = true } else { showKYC = true }
                         } label: {
                             HStack {
-                                Label("Créditos CuyPay", systemImage: "banknote.fill")
+                                Label("Créditos Neo", systemImage: "banknote.fill")
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.caption2)
@@ -991,7 +991,7 @@ private struct HelpSupportSheet: View {
                     VStack(alignment: .leading, spacing: 16) {
                         GlassCard {
                             VStack(alignment: .leading, spacing: 10) {
-                                Label("Atención directa CuyPay", systemImage: "headphones.circle.fill")
+                                Label("Atención directa Neo", systemImage: "headphones.circle.fill")
                                     .font(.headline)
                                     .foregroundStyle(Theme.spruce)
                                 Text("¿Tienes dudas sobre un depósito Bre-B, tu tarjeta virtual Apple Pay, tu Bolsillo de Ahorro o un Crédito? Escríbenos y nuestro equipo te acompaña.")
@@ -1031,8 +1031,8 @@ private struct HelpSupportSheet: View {
                                 Text("Preguntas rápidas")
                                     .font(.subheadline.weight(.bold))
                                 faqItem(
-                                    q: "¿CuyPay cobra 4x1000?",
-                                    a: "No. En CuyPay no te cobramos 4x1000 en tus movimientos internos, recargas de tarjeta ni bolsillos de ahorro."
+                                    q: "¿Neo cobra 4x1000?",
+                                    a: "No. En Neo no te cobramos 4x1000 en tus movimientos internos, recargas de tarjeta ni bolsillos de ahorro."
                                 )
                                 Divider()
                                 faqItem(

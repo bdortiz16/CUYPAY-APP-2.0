@@ -4,23 +4,23 @@ import s from "./landing.module.css";
 
 const FAQ: { q: string; a: string }[] = [
   {
-    q: "¿Qué es Bre-B y cómo funciona mi llave en CuyPay?",
-    a: "Bre-B es el sistema de pagos inmediatos interoperable del Banco de la República de Colombia. Con CuyPay creas tu propia llave Bre-B (por ejemplo con tu celular o alias único) para recibir dinero al instante desde cualquier banco o billetera digital de Colombia, 24/7 y sin comisiones.",
+    q: "¿Qué es Bre-B y cómo funciona mi llave en Neo?",
+    a: "Bre-B es el sistema de pagos inmediatos interoperable del Banco de la República de Colombia. Con Neo creas tu propia llave Bre-B (por ejemplo con tu celular o alias único) para recibir dinero al instante desde cualquier banco o billetera digital de Colombia, 24/7 y sin comisiones.",
   },
   {
-    q: "¿Cómo funciona la Tarjeta CuyPay?",
+    q: "¿Cómo funciona la Tarjeta Neo?",
     a: "Desde la app puedes generar tu tarjeta virtual internacional respaldada por Coinsenda. Puedes congelarla, reactivarla o agregarla directamente a Apple Pay para pagar en comercios físicos y compras por internet con el saldo de tu cuenta.",
   },
   {
     q: "¿Cómo convierto divisas sin costo Swift?",
-    a: "CuyPay te permite convertir pesos colombianos (COP) a reales brasileños (BRL) y otras divisas con cotización garantizada y transparente, utilizando redes locales inmediatas (Bre-B y PIX) sin intermediarios bancarios Swift costosos.",
+    a: "Neo te permite convertir pesos colombianos (COP) a reales brasileños (BRL) y otras divisas con cotización garantizada y transparente, utilizando redes locales inmediatas (Bre-B y PIX) sin intermediarios bancarios Swift costosos.",
   },
   {
     q: "¿Qué necesito para abrir mi cuenta?",
     a: "Solo necesitas tu celular, tu cédula de ciudadanía colombiana y unos minutos para verificar tu identidad mediante reconocimiento facial biométrico.",
   },
   {
-    q: "¿Es seguro mi dinero en CuyPay?",
+    q: "¿Es seguro mi dinero en Neo?",
     a: "Totalmente. Tus accesos y operaciones sensibles están asegurados con Face ID en el Secure Enclave de tu dispositivo, y la custodia de fondos se opera en conjunto con entidades financieras autorizadas y vigiladas.",
   },
 ];
@@ -31,7 +31,7 @@ export default function Home() {
       <SiteHeader />
 
       <main>
-        {/* HERO SECTION - REPLICA EXACTA DE LA REFERENCIA CUYPAY */}
+        {/* HERO SECTION — NEO */}
         <section className={s.heroSection}>
           <div className={s.ambientGlow} aria-hidden />
 
@@ -55,10 +55,10 @@ export default function Home() {
 
               <div className={s.heroActions}>
                 <a href={TESTFLIGHT_URL} target="_blank" rel="noopener noreferrer" className={s.btnPrimaryCta}>
-                  Crea Tu Cuenta CUYPAY
+                  Crea tu cuenta Neo
                 </a>
 
-                <a href="#como-funciona" className={s.btnVideo}>
+                <a href="#productos" className={s.btnVideo}>
                   <span className={s.playCircle}>
                     <svg width="12" height="14" viewBox="0 0 12 14" fill="none">
                       <path d="M11 7L1.25 12.6292L1.25 1.37083L11 7Z" fill="#ffffff" />
@@ -76,7 +76,7 @@ export default function Home() {
                   <span className={s.avatarFour} />
                 </div>
                 <div className={s.proofText}>
-                  <strong>+12.000 personas</strong> ya mueven su dinero con CuyPay
+                  <strong>+12.000 personas</strong> ya mueven su dinero con Neo
                 </div>
               </div>
             </div>
@@ -111,9 +111,9 @@ export default function Home() {
                   <div className={s.appHeader}>
                     <div className={s.appBrand}>
                       <span className={s.appLogoBox}>
-                        <Isotype size={14} color="#ffffff" />
+                        <Isotype size={16} />
                       </span>
-                      <span className={s.appBrandName}>CuyPay</span>
+                      <span className={s.appBrandName}>neo</span>
                     </div>
                     <div className={s.appBell}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -238,7 +238,7 @@ export default function Home() {
             <div className={s.featuresGrid}>
               <div className={s.featureCard}>
                 <div className={s.featureIcon}>💳</div>
-                <h3>Tarjeta CuyPay Internacional</h3>
+                <h3>Tarjeta Neo Internacional</h3>
                 <p>
                   Genera tu tarjeta virtual al instante, asóciala a Apple Pay y compra en cualquier comercio del mundo sin cuotas ocultas.
                 </p>
@@ -286,7 +286,7 @@ export default function Home() {
         <section id="descargar" className={s.ctaSection}>
           <div className="container">
             <div className={s.ctaBanner}>
-              <h2>Descarga CuyPay y comienza hoy</h2>
+              <h2>Descarga Neo y comienza hoy</h2>
               <p>Disponible en iPhone a través de Apple TestFlight. Regístrate en minutos.</p>
               <a href={TESTFLIGHT_URL} target="_blank" rel="noopener noreferrer" className={s.btnCtaWhite}>
                 Descargar en TestFlight

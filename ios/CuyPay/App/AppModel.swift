@@ -293,7 +293,7 @@ final class AppModel {
     }
 
     func unlock() async {
-        let ok = await BiometricAuthenticator.authenticate(reason: String(localized: "Desbloquea CuyPay"))
+        let ok = await BiometricAuthenticator.authenticate(reason: String(localized: "Desbloquea Neo"))
         if ok {
             withAnimation(.smooth) { isLocked = false }
             Task { await store.refreshAll() }

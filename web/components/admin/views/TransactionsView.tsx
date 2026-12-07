@@ -100,7 +100,7 @@ function TransactionsList() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `cuypay-transacciones-${from || "inicio"}-${to || "hoy"}.csv`;
+      a.download = `neo-transacciones-${from || "inicio"}-${to || "hoy"}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();

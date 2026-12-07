@@ -72,7 +72,7 @@ final class SecureEnclaveKeyManager: DeviceSigning {
                 throw DeviceKeyError.accessControlCreationFailed
             }
             let context = LAContext()
-            context.localizedReason = String(localized: "Activa Face ID para proteger tu cuenta CuyPay")
+            context.localizedReason = String(localized: "Activa Face ID para proteger tu cuenta Neo")
             let key = try SecureEnclave.P256.Signing.PrivateKey(
                 compactRepresentable: false,
                 accessControl: access,

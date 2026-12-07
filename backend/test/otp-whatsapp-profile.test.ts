@@ -114,7 +114,7 @@ describe('Twilio WhatsApp OTP, Resend Email OTP y confirmación de contacto en P
 
     const resend = new ResendEmailOtpSender({
       apiKey: 're_live_key_test',
-      fromEmail: 'CuyPay <no-reply@cuypay.com>',
+      fromEmail: 'Neo <no-reply@cuypay.com>',
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
 
@@ -127,9 +127,9 @@ describe('Twilio WhatsApp OTP, Resend Email OTP y confirmación de contacto en P
 
     expect(captured.auth).toBe('Bearer re_live_key_test');
     expect(captured.body).toMatchObject({
-      from: 'CuyPay <no-reply@cuypay.com>',
+      from: 'Neo <no-reply@cuypay.com>',
       to: ['cliente@gmail.com'],
-      subject: '739104 es tu código de verificación de CuyPay',
+      subject: '739104 es tu código de verificación de Neo',
     });
     expect(String(captured.body?.['html'])).toContain('739104');
   });

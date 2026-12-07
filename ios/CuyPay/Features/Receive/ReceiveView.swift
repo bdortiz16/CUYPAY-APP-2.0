@@ -99,7 +99,7 @@ struct ReceiveView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(verbatim: key.alias)
-                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                    .font(Theme.font(34, weight: .extrabold, relativeTo: .largeTitle))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                     .textSelection(.enabled)
@@ -151,7 +151,7 @@ struct ReceiveView: View {
                     ShareLink(
                         item: key.alias,
                         subject: Text("Mi llave Bre-B"),
-                        message: Text("Envíame dinero por Bre-B a mi llave \(key.alias) (CuyPay).")
+                        message: Text("Envíame dinero por Bre-B a mi llave \(key.alias) (Neo).")
                     ) {
                         Label("Compartir", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
@@ -251,7 +251,7 @@ struct ReceiveView: View {
                 .padding(.top, didDeleteKey ? 4 : 24)
 
             Text("Genera tu llave Bre-B")
-                .font(.system(.title, design: .rounded).weight(.bold))
+                .font(Theme.font(28, weight: .extrabold, relativeTo: .title))
 
             Text("El sistema te asignará automáticamente una llave única Bre-B para que recibas pesos desde cualquier banco o billetera al instante, 24/7.")
                 .multilineTextAlignment(.center)

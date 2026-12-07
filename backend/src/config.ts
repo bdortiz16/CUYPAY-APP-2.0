@@ -109,7 +109,7 @@ const EnvSchema = z
 
     // OTP Correo electrónico (Resend — dominio cuypay.com)
     RESEND_API_KEY: z.string().optional(),
-    RESEND_FROM_EMAIL: z.string().default('CuyPay <no-reply@cuypay.com>'),
+    RESEND_FROM_EMAIL: z.string().default('Neo <no-reply@cuypay.com>'),
 
     // APNs Push Notifications (iOS)
     APNS_KEY_ID: z.string().optional(),

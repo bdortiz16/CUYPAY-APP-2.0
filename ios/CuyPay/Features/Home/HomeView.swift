@@ -15,6 +15,7 @@ enum HomeSheet: Identifiable, Hashable {
     case receive
     case convert
     case card
+    case cardPocket(CardPocketTransferMode)
     case savingsVault
     case loans
     case menu
@@ -28,6 +29,7 @@ enum HomeSheet: Identifiable, Hashable {
         case .receive: "receive"
         case .convert: "convert"
         case .card: "card"
+        case .cardPocket(let mode): "cardPocket-\(mode.rawValue)"
         case .savingsVault: "savingsVault"
         case .loans: "loans"
         case .menu: "menu"
@@ -38,10 +40,11 @@ enum HomeSheet: Identifiable, Hashable {
     }
 }
 
-/// Inicio: replica el layout de la referencia Liquid Glass con actualización automática en vivo.
+/// Inicio **neo**: limpio, espacioso y enfocado en saldo, tarjeta virtual con acciones directas y movimientos.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(WalletStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppModel.hideAmountsKey) private var hideAmounts = false
 
     @State private var pocket: Currency = .cop
@@ -62,49 +65,26 @@ struct HomeView: View {
                             KYCBanner(status: user.kycStatus) { sheet = .kyc }
                         }
 
-                        VStack(spacing: 14) {
+                        VStack(spacing: 12) {
                             let available = store.wallets.map(\.currency)
                             PocketSwitcher(selection: $pocket, availableCurrencies: available.isEmpty ? [.cop] : available)
                             BalanceHeader(wallet: store.wallet(for: pocket), currency: pocket, hideAmounts: $hideAmounts)
                                 .redacted(reason: store.hasLoadedOnce ? [] : .placeholder)
                         }
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 6)
 
                         if let error = store.errorMessage, store.wallets.isEmpty {
                             ErrorBanner(message: error)
                         }
 
-                        HStack(alignment: .top, spacing: 12) {
-                            CardQuickCard(
-                                card: store.activeCard,
-                                hideAmounts: hideAmounts,
-                                isLoading: !store.cardsLoaded,
-                                onTap: { openGated(.card) }
-                            )
-                            RateChartCard(
-                                rate: store.fxRate,
-                                isLoading: !store.hasLoadedOnce,
-                                onTap: store.fxRate != nil ? { openGated(.convert) } : nil
-                            )
-                        }
-
-                        // Accesos directos delgados a Bolsillo de Ahorro y Créditos
-                        HStack(spacing: 12) {
-                            quickFinancePill(
-                                title: "Bolsillo de Ahorro",
-                                subtitle: savingsPillSubtitle,
-                                systemImage: "lock.rotation"
-                            ) {
-                                openGated(.savingsVault)
-                            }
-                            quickFinancePill(
-                                title: "Créditos",
-                                subtitle: loansPillSubtitle,
-                                systemImage: "banknote.fill"
-                            ) {
-                                openGated(.loans)
-                            }
-                        }
+                        NeoCardHomeCard(
+                            card: store.activeCard,
+                            hideAmounts: hideAmounts,
+                            isLoading: !store.cardsLoaded,
+                            onOpenCard: { openGated(.card) },
+                            onFund: { openGated(.cardPocket(.fund)) },
+                            onWithdraw: { openGated(.cardPocket(.withdraw)) }
+                        )
 
                         TransactionsSection(
                             transactions: store.transactions(for: pocket),
@@ -115,7 +95,7 @@ struct HomeView: View {
                         )
                     }
                     .padding(.horizontal, Theme.horizontalPadding)
-                    .padding(.bottom, 90)
+                    .padding(.bottom, 96)
                 }
                 .scrollIndicators(.hidden)
                 .refreshable {
@@ -170,67 +150,6 @@ struct HomeView: View {
         }
     }
 
-    private var savingsPillSubtitle: String {
-        if let summary = store.userSavings?.summary, summary.activeCount > 0 {
-            return hideAmounts ? "•••• bloqueado" : summary.totalPrincipal.formatted()
-        }
-        return "30 a 360 días"
-    }
-
-    private var loansPillSubtitle: String {
-        if let summary = store.userLoans?.summary {
-            if summary.activeCount > 0 {
-                return hideAmounts ? "•••• activo" : summary.activeRemaining.formatted()
-            }
-            if summary.pendingCount > 0 {
-                return "En estudio"
-            }
-        }
-        return "Solicita hasta 360d"
-    }
-
-    private func quickFinancePill(
-        title: LocalizedStringKey,
-        subtitle: String,
-        systemImage: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.spruce)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.spruce.opacity(0.12), in: .circle)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    Text(verbatim: subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            .contentShape(.rect(cornerRadius: 20))
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
-    }
-
     // MARK: Encabezado
 
     private var header: some View {
@@ -238,39 +157,58 @@ struct HomeView: View {
             Button {
                 path.append(.profile)
             } label: {
-                AvatarView(initials: app.user?.initials ?? "", size: 46, seed: app.user?.id ?? "")
-                    .padding(3)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                AvatarView(
+                    initials: app.user?.initials ?? "",
+                    size: 46,
+                    seed: app.user?.id ?? "",
+                    solidBlue: true
+                )
+                .shadow(color: Theme.blueSolid.opacity(0.24), radius: 8, x: 0, y: 4)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Perfil y seguridad"))
 
             Spacer()
-            CuyPayLogo(size: 20)
+            NeoLogo(size: 21)
             Spacer()
 
             ZStack(alignment: .topTrailing) {
-                GlassCircleButton(
-                    systemImage: store.unreadNotificationsCount > 0 ? "bell.badge.fill" : "bell",
-                    accessibilityLabel: "Notificaciones",
-                    size: 52
-                ) {
+                Button {
                     sheet = .notifications
+                } label: {
+                    Image(systemName: store.unreadNotificationsCount > 0 ? "bell.badge.fill" : "bell")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 46, height: 46)
+                        .background(
+                            colorScheme == .dark ? Theme.inkSurface : Color.white,
+                            in: Circle()
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    colorScheme == .dark ? Color.white.opacity(0.10) : Theme.inkDeepSolid.opacity(0.05),
+                                    lineWidth: 1
+                                )
+                        )
+                        .shadow(color: Theme.inkDeepSolid.opacity(colorScheme == .dark ? 0.34 : 0.07), radius: 10, x: 0, y: 4)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Notificaciones"))
 
                 if store.unreadNotificationsCount > 0 {
                     Circle()
-                        .fill(Theme.coral)
-                        .frame(width: 11, height: 11)
+                        .fill(Theme.orangeSolid)
+                        .frame(width: 10, height: 10)
                         .overlay {
-                            Circle().strokeBorder(.background, lineWidth: 2)
+                            Circle().strokeBorder(colorScheme == .dark ? Theme.inkDeep : Color.white, lineWidth: 2)
                         }
-                        .offset(x: -4, y: 4)
+                        .offset(x: -2, y: 2)
                         .allowsHitTesting(false)
                 }
             }
         }
-        .padding(.top, 4)
+        .padding(.top, 6)
     }
 
     // MARK: Hojas
@@ -295,6 +233,17 @@ struct HomeView: View {
                 self.sheet = nil
             })
             .presentationDragIndicator(.visible)
+        case .cardPocket(let mode):
+            if let card = store.activeCard {
+                CardPocketTransferSheet(card: card, initialMode: mode)
+                    .presentationDragIndicator(.visible)
+            } else {
+                CardView(onOpenProfile: {
+                    pendingAction = .profile
+                    self.sheet = nil
+                })
+                .presentationDragIndicator(.visible)
+            }
         case .savingsVault:
             SavingsView()
                 .presentationDragIndicator(.visible)
@@ -346,7 +295,7 @@ struct HomeView: View {
     }
 }
 
-// MARK: - Sección de movimientos (hoja de vidrio)
+// MARK: - Sección de movimientos (tarjeta limpia Neo)
 
 struct TransactionsSection: View {
     let transactions: [WalletTransaction]
@@ -355,61 +304,34 @@ struct TransactionsSection: View {
     let isLoading: Bool
     let onSeeAll: () -> Void
 
-    @State private var isSearching = false
-    @State private var query = ""
-    @State private var filter: TransactionFilter = .all
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTransaction: WalletTransaction? = nil
-    @FocusState private var searchFocused: Bool
-
-    private var filtered: [WalletTransaction] {
-        transactions
-            .filter { filter.matches($0, pocket: pocket) }
-            .filter { query.isEmpty || $0.title.localizedStandardContains(query) || ($0.subtitle?.localizedStandardContains(query) ?? false) }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 Text("Movimientos")
-                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .font(Theme.font(20, weight: .extrabold, relativeTo: .title3))
+                    .foregroundStyle(Theme.ink)
                 Spacer()
-                GlassCircleButton(systemImage: isSearching ? "xmark" : "magnifyingglass", accessibilityLabel: "Buscar", size: 38) {
-                    withAnimation(.snappy) {
-                        isSearching.toggle()
-                        if !isSearching { query = "" }
-                        searchFocused = isSearching
-                    }
-                }
-                Menu {
-                    Picker("Filtrar", selection: $filter) {
-                        ForEach(TransactionFilter.allCases) { option in
-                            Label(option.title, systemImage: option.systemImage).tag(option)
-                        }
-                    }
-                } label: {
-                    Image(systemName: filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 38, height: 38)
-                        .glassEffect(.regular.interactive(), in: .circle)
-                }
-                .accessibilityLabel(Text("Filtrar movimientos"))
                 Button("Ver todo", action: onSeeAll)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .font(Theme.font(13, weight: .bold, relativeTo: .footnote))
+                    .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14)
-                    .frame(height: 38)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-            }
-
-            if isSearching {
-                TextField("Buscar por nombre o llave", text: $query)
-                    .focused($searchFocused)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding(12)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 14))
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.vertical, 8)
+                    .background(
+                        colorScheme == .dark
+                            ? Color.white.opacity(0.08)
+                            : Color(red: 245 / 255, green: 247 / 255, blue: 254 / 255),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(
+                                colorScheme == .dark ? Color.white.opacity(0.10) : Theme.inkDeepSolid.opacity(0.05),
+                                lineWidth: 0.8
+                            )
+                    )
             }
 
             if isLoading {
@@ -417,20 +339,20 @@ struct TransactionsSection: View {
                     TransactionRow(transaction: .placeholder, pocket: pocket, hideAmounts: false)
                         .redacted(reason: .placeholder)
                 }
-            } else if filtered.isEmpty {
+            } else if transactions.isEmpty {
                 ContentUnavailableView(
-                    query.isEmpty ? LocalizedStringKey("Sin movimientos") : LocalizedStringKey("Sin resultados"),
+                    LocalizedStringKey("Sin movimientos"),
                     systemImage: "tray",
-                    description: Text("Aquí verás tus depósitos, envíos y conversiones.")
+                    description: Text("Aquí verás tus depósitos, envíos y movimientos de tarjeta.")
                 )
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
             } else {
-                ForEach(DayGrouping.sections(for: Array(filtered.prefix(12)))) { section in
+                ForEach(DayGrouping.sections(for: Array(transactions.prefix(6)))) { section in
                     Text(verbatim: section.title)
-                        .font(.footnote.weight(.medium))
+                        .font(Theme.font(13, weight: .medium, relativeTo: .footnote))
                         .foregroundStyle(.secondary)
-                        .padding(.top, 4)
+                        .padding(.top, 2)
                     ForEach(section.items) { transaction in
                         Button {
                             selectedTransaction = transaction
@@ -443,7 +365,7 @@ struct TransactionsSection: View {
             }
         }
         .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: Theme.sheetRadius))
+        .neoSurface(cornerRadius: Theme.cardRadius)
         .sheet(item: $selectedTransaction) { txn in
             TransactionDetailSheet(transaction: txn, pocket: pocket)
         }
@@ -513,21 +435,20 @@ struct MainMenuSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("¿Qué quieres hacer?")
-                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .font(Theme.font(20, weight: .bold, relativeTo: .title3))
+                    .foregroundStyle(Theme.ink)
                     .padding(.top, 24)
-                GlassEffectContainer(spacing: 12) {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        tile("Mi Tarjeta", "creditcard.fill", .card)
-                        tile("Bolsillo de Ahorro", "lock.rotation", .savingsVault)
-                        tile("Créditos", "banknote.fill", .loans)
-                        if canConvert {
-                            tile("Convertir", "arrow.left.arrow.right", .convert)
-                        }
-                        tile("Mi llave Bre-B", "key.fill", .brebKey)
-                        tile("Beneficiarios", "person.2.fill", .beneficiaries)
-                        tile("Límites", "gauge.with.dots.needle.67percent", .limits)
-                        tile("Perfil y seguridad", "lock.shield.fill", .profile)
+                LazyVGrid(columns: columns, spacing: 12) {
+                    tile("Mi Tarjeta", "creditcard.fill", .card)
+                    tile("Bolsillo de Ahorro", "lock.rotation", .savingsVault)
+                    tile("Créditos", "banknote.fill", .loans)
+                    if canConvert {
+                        tile("Convertir", "arrow.left.arrow.right", .convert)
                     }
+                    tile("Mi llave Bre-B", "key.fill", .brebKey)
+                    tile("Beneficiarios", "person.2.fill", .beneficiaries)
+                    tile("Límites", "gauge.with.dots.needle.67percent", .limits)
+                    tile("Perfil y seguridad", "lock.shield.fill", .profile)
                 }
             }
             .padding(.horizontal, 20)
@@ -543,20 +464,20 @@ struct MainMenuSheet: View {
             VStack(spacing: 8) {
                 Image(systemName: systemImage)
                     .font(.title2)
-                    .foregroundStyle(Theme.spruce)
+                    .foregroundStyle(Theme.blue)
                     .symbolRenderingMode(.hierarchical)
                 Text(title)
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.font(12, weight: .semibold, relativeTo: .caption))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
             }
             .frame(maxWidth: .infinity, minHeight: 92)
             .contentShape(.rect(cornerRadius: 22))
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+        .neoSurface(cornerRadius: 22)
     }
 }
 
@@ -646,8 +567,8 @@ struct NotificationsSheet: View {
 
         let detail: String = if isIncomingDeposit {
             hasNamedSender
-                ? "Recibiste \(amountStr) de \(sender) en tu cuenta CuyPay."
-                : "Depósito recibido por Bre-B en tu cuenta CuyPay."
+                ? "Recibiste \(amountStr) de \(sender) en tu cuenta Neo."
+                : "Depósito recibido por Bre-B en tu cuenta Neo."
         } else {
             [txn.title, txn.subtitle].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         }
@@ -662,7 +583,7 @@ struct NotificationsSheet: View {
         case .unknown: "bell.circle.fill"
         }
 
-        let iconTint: Color = isIncomingCredit ? Theme.positive : Theme.spruce
+        let iconTint: Color = isIncomingCredit ? Theme.positive : Theme.blue
 
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: iconName)
@@ -673,23 +594,23 @@ struct NotificationsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(verbatim: headline)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
+                        .font(Theme.font(14, weight: .bold, relativeTo: .subheadline))
+                        .foregroundStyle(Theme.ink)
                     Spacer()
                     Text(txn.createdAt, style: .relative)
-                        .font(.caption2)
+                        .font(Theme.font(11, weight: .medium, relativeTo: .caption2))
                         .foregroundStyle(.secondary)
                 }
 
                 Text(verbatim: detail)
-                    .font(.caption)
+                    .font(Theme.font(12, weight: .regular, relativeTo: .caption))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
+        .neoSurface(cornerRadius: 18)
     }
 }
 

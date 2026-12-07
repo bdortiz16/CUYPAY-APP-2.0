@@ -4,7 +4,7 @@ import { LegalPage } from "@/components/site/LegalPage";
 export const metadata: Metadata = {
   title: "Política de privacidad y tratamiento de datos",
   description:
-    "Cómo XATECH SERVICES S.A.S. (CuyPay) trata tus datos personales según la Ley 1581 de 2012 y el Decreto 1377 de 2013. Borrador pendiente de revisión legal.",
+    "Cómo XATECH SERVICES S.A.S. (Neo) trata tus datos personales según la Ley 1581 de 2012 y el Decreto 1377 de 2013. Borrador pendiente de revisión legal.",
   alternates: { canonical: "/privacidad/" },
 };
 
@@ -29,8 +29,8 @@ export default function PrivacidadPage() {
     <LegalPage title="Política de privacidad" updated="8 de noviembre de 2026" toc={TOC}>
       <h2 id="responsable">1. Responsable del tratamiento</h2>
       <p>
-        <strong>XATECH SERVICES S.A.S.</strong> (en adelante, &quot;CuyPay&quot;), sociedad colombiana, es la responsable del
-        tratamiento de los datos personales recolectados a través de la aplicación CuyPay para iPhone, el sitio web
+        <strong>XATECH SERVICES S.A.S.</strong> (en adelante, &quot;Neo&quot;), sociedad colombiana, es la responsable del
+        tratamiento de los datos personales recolectados a través de la aplicación Neo para iPhone, el sitio web
         www.cuypay.com y los canales de atención.
       </p>
       <ul>
@@ -91,9 +91,9 @@ export default function PrivacidadPage() {
 
       <h2 id="biometria">4. Biometría y Face ID</h2>
       <p>
-        CuyPay usa Face ID (o el código del dispositivo) para que apruebes cada operación sensible.{" "}
+        Neo usa Face ID (o el código del dispositivo) para que apruebes cada operación sensible.{" "}
         <strong>Tus datos biométricos de Face ID nunca salen de tu iPhone</strong>: Apple los procesa dentro del Secure Enclave y
-        CuyPay no tiene acceso a ellos. Lo único que recibimos es una firma criptográfica (ECDSA P-256) que demuestra que la
+        Neo no tiene acceso a ellos. Lo único que recibimos es una firma criptográfica (ECDSA P-256) que demuestra que la
         operación fue aprobada en tu dispositivo.
       </p>
       <p>
@@ -112,7 +112,7 @@ export default function PrivacidadPage() {
         </li>
         <li>Aplicar límites transaccionales y monitorear operaciones inusuales.</li>
         <li>Atender solicitudes, quejas y reclamos, y enviarte notificaciones del servicio.</li>
-        <li>Con tu autorización expresa y revocable: enviarte información comercial de CuyPay.</li>
+        <li>Con tu autorización expresa y revocable: enviarte información comercial de Neo.</li>
       </ul>
 
       <h2 id="encargados">6. Encargados y terceros</h2>
@@ -176,7 +176,7 @@ export default function PrivacidadPage() {
       </p>
 
       <h2 id="menores">12. Menores de edad</h2>
-      <p>CuyPay es solo para mayores de 18 años. No recolectamos conscientemente datos de menores.</p>
+      <p>Neo es solo para mayores de 18 años. No recolectamos conscientemente datos de menores.</p>
 
       <h2 id="cambios">13. Cambios a esta política</h2>
       <p>

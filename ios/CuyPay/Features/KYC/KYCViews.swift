@@ -117,7 +117,7 @@ struct KYCStatusView: View {
                 statusIcon
                     .frame(height: 120)
                 Text(title)
-                    .font(.system(.title, design: .rounded).weight(.bold))
+                    .font(Theme.font(28, weight: .extrabold, relativeTo: .title))
                     .multilineTextAlignment(.center)
                 Text(message)
                     .font(.body)
@@ -191,7 +191,7 @@ struct KYCStatusView: View {
         case .approved: "Ya puedes crear tu llave Bre-B, convertir a BRL y enviar dinero."
         case .rejected: "Por políticas de cumplimiento no podemos compartir más detalles. Si crees que se trata de un error, escríbenos a soporte@cuypay.com."
         case .retry: "Vuelve a intentarlo con fotos nítidas, buena luz y sin reflejos."
-        case .notStarted: "Verifícate para activar todas las funciones de CuyPay."
+        case .notStarted: "Verifícate para activar todas las funciones de Neo."
         case .pending, .unknown: "Suele tomar unos minutos. Te avisaremos cuando termine; mientras tanto puedes explorar la app."
         }
     }

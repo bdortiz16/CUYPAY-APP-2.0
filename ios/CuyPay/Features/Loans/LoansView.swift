@@ -94,7 +94,7 @@ struct LoansView: View {
                         .foregroundStyle(.secondary)
                     let activeDebt = userLoans?.summary.activeRemaining ?? Money.zero(.cop)
                     Text(verbatim: activeDebt.formatted())
-                        .font(.system(.title, design: .rounded).weight(.bold))
+                        .font(Theme.font(28, weight: .extrabold, relativeTo: .title))
                         .monospacedDigit()
                     if let cfg = config {
                         Text("Cupos desde \(cfg.minAmount.formatted()) hasta \(cfg.maxAmount.formatted())")
@@ -192,7 +192,7 @@ struct LoansView: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Solicitar Crédito CuyPay")
+                        Text("Solicitar Crédito Neo")
                             .font(.headline)
                         Text("30 · 60 · 90 · 180 · 360 días · Desembolso a tu billetera")
                             .font(.caption)
@@ -527,7 +527,7 @@ private struct ApplyLoanSheet: View {
                             .font(.title2.weight(.bold))
                             .foregroundStyle(.secondary)
                         TextField("500.000", text: $inputAmountText)
-                            .font(.system(.title2, design: .rounded).weight(.bold))
+                            .font(Theme.font(22, weight: .bold, relativeTo: .title2))
                             .keyboardType(.numberPad)
                             .focused($focusedField)
                         Text(verbatim: "COP")
@@ -740,7 +740,7 @@ private struct ApplyLoanSheet: View {
                         .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 12))
 
                         Text(verbatim: "SHA-256: \(preview.documentSha256)")
-                            .font(.system(size: 10, design: .monospaced))
+                            .font(Theme.fixedMono(10, weight: .regular))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -948,10 +948,10 @@ struct PromissoryNoteViewerSheet: View {
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     Text(verbatim: "SHA-256 Documento: \(note.documentSha256)")
-                                        .font(.system(size: 10, design: .monospaced))
+                                        .font(Theme.fixedMono(10, weight: .regular))
                                         .foregroundStyle(.secondary)
                                     Text(verbatim: "Firma ECDSA P-256: \(note.signature.ecdsaSignatureBase64.prefix(44))…")
-                                        .font(.system(size: 10, design: .monospaced))
+                                        .font(Theme.fixedMono(10, weight: .regular))
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -1078,7 +1078,7 @@ private struct PayLoanSheet: View {
                                         .font(.title3.weight(.bold))
                                         .foregroundStyle(.secondary)
                                     TextField("100.000", text: $customAmountText)
-                                        .font(.system(.title3, design: .rounded).weight(.bold))
+                                        .font(Theme.font(20, weight: .bold, relativeTo: .title3))
                                         .keyboardType(.numberPad)
                                         .focused($isFocused)
                                     Text(verbatim: "COP")

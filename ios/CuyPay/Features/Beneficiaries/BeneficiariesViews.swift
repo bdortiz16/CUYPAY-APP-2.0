@@ -201,7 +201,7 @@ private struct AddBeneficiaryContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Ingresa la llave Bre-B")
-                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .font(Theme.font(22, weight: .bold, relativeTo: .title2))
                 Text("Puede ser un celular, documento/NIT, código de comercio, correo, alias @ o un código QR Bre-B.")
                     .foregroundStyle(.secondary)
 
@@ -299,7 +299,7 @@ private struct AddBeneficiaryContent: View {
         return ScrollView {
             VStack(spacing: 18) {
                 Text(isMerchant ? "¿Es el comercio correcto?" : "¿Es la persona correcta?")
-                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .font(Theme.font(22, weight: .bold, relativeTo: .title2))
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(spacing: 14) {
@@ -360,7 +360,7 @@ private struct AddBeneficiaryContent: View {
                     .foregroundStyle(Theme.positive)
                     .symbolEffect(.bounce, value: beneficiary.id)
                 Text("¡Beneficiario inscrito!")
-                    .font(.system(.title, design: .rounded).weight(.bold))
+                    .font(Theme.font(28, weight: .extrabold, relativeTo: .title))
                 Text("Ya puedes enviarle dinero a \(beneficiary.displayName) por Bre-B.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -372,7 +372,7 @@ private struct AddBeneficiaryContent: View {
                     .font(.system(size: 80, weight: .light))
                     .foregroundStyle(Theme.warning)
                 Text("Inscripción en revisión")
-                    .font(.system(.title, design: .rounded).weight(.bold))
+                    .font(Theme.font(28, weight: .extrabold, relativeTo: .title))
                 Text("Nuestro equipo de cumplimiento revisará la información. Te avisaremos cuando el beneficiario esté activo, normalmente en menos de 24 horas hábiles.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -383,7 +383,7 @@ private struct AddBeneficiaryContent: View {
                     .font(.system(size: 80, weight: .light))
                     .foregroundStyle(.secondary)
                 Text("No pudimos completar la inscripción")
-                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .font(Theme.font(22, weight: .bold, relativeTo: .title2))
                     .multilineTextAlignment(.center)
                 Text("En este momento no es posible inscribir esta cuenta como beneficiario. Si tienes preguntas, escríbenos a soporte@cuypay.com.")
                     .multilineTextAlignment(.center)
@@ -419,7 +419,7 @@ struct AMLVerificationProgressView: View {
                 .foregroundStyle(Theme.spruce)
                 .symbolEffect(.pulse, options: .repeating)
             Text("Verificación AML")
-                .font(.system(.title2, design: .rounded).weight(.bold))
+                .font(Theme.font(22, weight: .bold, relativeTo: .title2))
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, title in
                     HStack(spacing: 12) {

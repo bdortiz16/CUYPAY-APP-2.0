@@ -39,7 +39,7 @@ struct MockFixtures: Sendable {
                 id: "crd_mock_ana",
                 cardType: "virtual",
                 status: .active,
-                label: "CuyPay Virtual",
+                label: "Neo Virtual",
                 lastFour: "4242",
                 brand: "Visa",
                 currency: .cop,
