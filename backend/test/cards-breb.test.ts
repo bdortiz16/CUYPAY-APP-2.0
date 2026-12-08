@@ -61,12 +61,12 @@ describe('Card & Bre-B lifecycle endpoints', () => {
     expect(listCardsRes.body.items).toEqual([]);
 
     // 4. Emitir tarjeta virtual
-    const issueRes = await c.signed('POST', '/v1/cards/virtual', { label: 'Mi Tarjeta CuyPay' });
+    const issueRes = await c.signed('POST', '/v1/cards/virtual', { label: 'Mi Tarjeta Neo' });
     expect(issueRes.status).toBe(201);
     const card = issueRes.body;
     expect(card.id).toBeDefined();
     expect(card.status).toBe('active');
-    expect(card.label).toBe('Mi Tarjeta CuyPay');
+    expect(card.label).toBe('Mi Tarjeta Neo');
     expect(card.lastFour).toBe('4242');
 
     // 5. Look-URL
