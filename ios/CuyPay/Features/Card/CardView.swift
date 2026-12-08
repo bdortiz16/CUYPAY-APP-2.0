@@ -855,34 +855,41 @@ struct CardView: View {
         Button {
             Task { await startAppleWalletFlow(card) }
         } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.white.opacity(0.14))
-                        .frame(width: 38, height: 38)
-                    Image(systemName: "wallet.pass.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+            HStack(spacing: 14) {
+                AppleWalletIcon(size: 42)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 42 * 0.225, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    )
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text("Agregar a Apple Wallet")
-                        .font(.subheadline.weight(.semibold))
+                        .font(Theme.font(16, weight: .bold, relativeTo: .subheadline))
                         .foregroundStyle(.white)
-                    Text("Paga sin contacto con tu iPhone o Apple Watch")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.76))
+                    HStack(spacing: 6) {
+                        Image(systemName: "iphone")
+                        Image(systemName: "applewatch")
+                        Text("Paga sin contacto")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.72))
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.7))
+                Image(systemName: "plus")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 30, height: 30)
+                    .background(.white, in: Circle())
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
-            .background(Theme.inkDeepSolid, in: .rect(cornerRadius: 20))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                LinearGradient(colors: [Color(white: 0.13), .black], startPoint: .top, endPoint: .bottom),
+                in: .rect(cornerRadius: 20, style: .continuous)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 12, x: 0, y: 6)
         }
         .buttonStyle(.plain)
     }
@@ -1131,43 +1138,28 @@ struct CardView: View {
                 BrandBackground()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        HStack(spacing: 14) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 14)
-                                    .fill(Theme.inkDeepSolid)
-                                    .frame(width: 52, height: 52)
-                                Image(systemName: "wallet.pass.fill")
-                                    .font(.title2)
-                                    .foregroundStyle(.white)
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Agregar a Apple Wallet")
-                                    .font(.title3.weight(.bold))
-                                Text("Usa tu tarjeta Neo desde tu iPhone")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.top, 8)
+                        walletHero(card)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 4)
 
-                        Text("Copia los datos de tu tarjeta virtual y toca **Abrir Apple Wallet** para agregarla en segundos.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "lock.shield.fill")
-                                .foregroundStyle(Theme.spruce)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: "Códigos enviados a: \(verificationEmailSummary) · \(app.user?.phone ?? "")")
-                                    .font(.caption.weight(.semibold))
-                                Text("Para cambiar tu correo o celular ve a Perfil y seguridad.")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
+                        VStack(spacing: 6) {
+                            Text("Agregar a Apple Wallet")
+                                .font(Theme.font(24, weight: .extrabold, relativeTo: .title2))
+                            Text("Paga sin contacto con tu iPhone o Apple Watch usando tu tarjeta Neo.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
                         }
-                        .padding(12)
+                        .frame(maxWidth: .infinity)
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            walletStep(1, "Copia el número de tu tarjeta.")
+                            walletStep(2, "En Wallet toca **+** y elige **Tarjeta de débito o crédito**.")
+                            walletStep(3, "Pega el número y completa vencimiento y CVC.")
+                        }
+                        .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
 
                         if isLoadingSecrets {
                             HStack(spacing: 12) {
@@ -1192,19 +1184,33 @@ struct CardView: View {
                                 copyToPasteboard(secrets.rawPan, id: "w_pan")
                                 AppleWalletProvisioningCoordinator.openAppleWalletSetup()
                             } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "wallet.pass.fill")
-                                        .font(.title3)
-                                    Text("Copiar número y abrir Apple Wallet")
-                                        .font(.headline)
+                                HStack(spacing: 12) {
+                                    AppleWalletIcon(size: 30)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("Agregar a Apple Wallet")
+                                            .font(.headline)
+                                        Text("Copiamos el número por ti")
+                                            .font(.caption2)
+                                            .foregroundStyle(.white.opacity(0.7))
+                                    }
                                 }
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 54)
-                                .background(Theme.inkDeepSolid, in: .capsule)
+                                .frame(height: 58)
+                                .background(.black, in: .rect(cornerRadius: 16, style: .continuous))
                             }
                             .buttonStyle(.plain)
                             .padding(.top, 4)
+
+                            Label {
+                                Text(verbatim: "Códigos de verificación a \(verificationEmailSummary)\(app.user?.phone.map { " · \($0)" } ?? "")")
+                            } icon: {
+                                Image(systemName: "lock.shield.fill")
+                                    .foregroundStyle(Theme.spruce)
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
                         } else {
                             PrimaryButton(title: "Mostrar datos para Apple Wallet", systemImage: "faceid", isLoading: isLoadingSecrets) {
                                 Task { await loadSecretsIfNeeded(card, authenticate: true) }
@@ -1222,7 +1228,55 @@ struct CardView: View {
                 }
             }
         }
-        .presentationDetents([.height(520), .large])
+        .presentationDetents([.large])
+    }
+
+    private func walletHero(_ card: CardItem) -> some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading) {
+                NeoLogo(size: 12, color: .white, leftMarkColor: .white, rightMarkColor: Theme.orangeSolid)
+                Spacer()
+                HStack {
+                    Text(verbatim: "•••• \(card.lastFour)")
+                        .font(Theme.fixedMono(11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                    Spacer()
+                    Text(verbatim: "VISA")
+                        .font(.system(size: 11, weight: .black))
+                        .italic()
+                        .foregroundStyle(.white)
+                }
+            }
+            .padding(12)
+            .frame(width: 132, height: 84)
+            .background(
+                LinearGradient(colors: [Theme.inkDeepSolid, Theme.blueSolid], startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: .rect(cornerRadius: 12, style: .continuous)
+            )
+            .shadow(color: Theme.blueSolid.opacity(0.30), radius: 12, x: 0, y: 6)
+            .rotationEffect(.degrees(-6))
+
+            Image(systemName: "arrow.right")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(.secondary)
+
+            AppleWalletIcon(size: 72)
+                .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 6)
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func walletStep(_ number: Int, _ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(verbatim: "\(number)")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(Theme.blueSolid, in: Circle())
+            Text(text)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: - Estados vacíos

@@ -55,11 +55,14 @@ export const presentBrebKey = (k: BrebKey) => ({
   createdAt: iso(k.createdAt),
 });
 
+/** Textos guardados antes del cambio de marca (CuyPay → Neo) se muestran con la marca actual. */
+const rebrand = (text: string): string => text.replace(/CuyPay/g, 'Neo').replace(/CUYPAY/g, 'NEO');
+
 export const presentCard = (c: Card, pocketBalanceMinor = 0n) => ({
   id: c.id,
   cardType: c.cardType,
   status: c.status,
-  label: c.label,
+  label: rebrand(c.label),
   holderName: c.holderName ?? null,
   lastFour: c.lastFour,
   brand: c.brand,
@@ -114,8 +117,8 @@ export const presentTransaction = (t: Transaction) => ({
   amountMinor: n(t.amountMinor),
   feeMinor: n(t.feeMinor),
   status: t.status,
-  title: t.title,
-  subtitle: t.subtitle,
+  title: rebrand(t.title),
+  subtitle: rebrand(t.subtitle),
   ...(t.conversion
     ? {
         conversion: {

@@ -2009,12 +2009,12 @@ function sleep(ms: number): Promise<void> {
 }
 
 function sanitizeCardLabel(raw?: string): string {
-  const cleaned = String(raw ?? 'CuyPay Virtual')
+  const cleaned = String(raw ?? 'Neo Virtual')
     .replace(/[^a-zA-Z\u00C0-\u00FF0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 30);
-  return cleaned.length >= 3 ? cleaned : 'CuyPay Virtual';
+  return cleaned.length >= 3 ? cleaned : 'Neo Virtual';
 }
 
 function detectCardBrand(card: any, product?: any): string { // eslint-disable-line @typescript-eslint/no-explicit-any
