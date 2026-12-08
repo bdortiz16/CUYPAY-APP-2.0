@@ -1203,7 +1203,7 @@ struct CardView: View {
                             .padding(.top, 4)
 
                             Label {
-                                Text(verbatim: "Códigos de verificación a \(verificationEmailSummary)\(app.user?.phone.map { " · \($0)" } ?? "")")
+                                Text(verbatim: "Códigos de verificación a \(verificationEmailSummary)" + ((app.user?.phone).flatMap { $0.isEmpty ? nil : " · " + $0 } ?? ""))
                             } icon: {
                                 Image(systemName: "lock.shield.fill")
                                     .foregroundStyle(Theme.spruce)
