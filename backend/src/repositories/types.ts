@@ -17,6 +17,7 @@ import type {
   Loan,
   LoanConfig,
   Otp,
+  PixKey,
   ProcessedDeposit,
   PromissoryNote,
   Quote,
@@ -102,6 +103,16 @@ export interface BrebKeyRepo {
   byProviderKeyId(providerKeyId: string): Promise<BrebKey | null>;
   byAlias(alias: string): Promise<BrebKey | null>;
   byId(id: string): Promise<BrebKey | null>;
+}
+
+export interface PixKeyRepo {
+  create(k: PixKey): Promise<void>;
+  update(k: PixKey): Promise<void>;
+  byId(id: string): Promise<PixKey | null>;
+  /** Registro más reciente del usuario (por requestedAt DESC, id DESC). */
+  latestByUser(userId: string): Promise<PixKey | null>;
+  /** Todas las llaves (portal admin), requestedAt DESC. */
+  listAll(): Promise<PixKey[]>;
 }
 
 export interface CardRepo {
@@ -279,6 +290,7 @@ export interface Repositories {
   nonces: NonceRepo;
   kyc: KycRepo;
   brebKeys: BrebKeyRepo;
+  pixKeys: PixKeyRepo;
   cards: CardRepo;
   resolutions: ResolutionRepo;
   beneficiaries: BeneficiaryRepo;

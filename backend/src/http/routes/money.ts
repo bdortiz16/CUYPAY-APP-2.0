@@ -91,6 +91,11 @@ export function registerMoneyRoutes(app: FastifyInstance, { deps, services }: Co
     return reply.status(204).send();
   });
 
+  // ── Llave Pix (recibir BRL; asignación manual desde el portal admin) ──
+  app.get('/pix/key', auth, async (req) => services.pix.get(req.auth!.userId));
+
+  app.post('/pix/key/request', auth, async (req) => services.pix.request(await h.currentUser(req)));
+
   // ── Tarjetas (Coinsenda Farming & Marketplace) ──
   app.get('/cards', auth, async (req) => {
     const [cards, pocketMinor] = await Promise.all([

@@ -14,6 +14,7 @@ export type Permission =
   | "treasury:read"
   | "treasury:write"
   | "limits:write"
+  | "pix:manage"
   | "providers:check"
   | "admins:manage"
   | "audit:read";
@@ -29,6 +30,7 @@ const MATRIX: Record<Permission, Role[]> = {
   "treasury:read": ["owner", "compliance", "treasury", "viewer"],
   "treasury:write": ["owner", "treasury"],
   "limits:write": ["owner", "compliance"],
+  "pix:manage": ["owner", "compliance", "treasury"],
   "providers:check": ["owner", "compliance", "treasury"],
   "admins:manage": ["owner"],
   "audit:read": ["owner", "compliance"],

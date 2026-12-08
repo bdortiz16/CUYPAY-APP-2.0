@@ -2,6 +2,8 @@ import type {
   Admin,
   AdminCard,
   AdminCardsPage,
+  AdminPixKey,
+  AdminPixKeysPage,
   AdminBeneficiary,
   AdminCustomerDetail,
   AdminCustomerSummary,
@@ -25,6 +27,10 @@ import type {
   LoanRateTierDto,
   LoanStatus,
   Page,
+  PixAssignInput,
+  PixDepositQuote,
+  PixDepositResult,
+  PixKeyStatus,
   PromissoryNoteDto,
   ProviderStatus,
   ReverseResult,
@@ -64,6 +70,13 @@ export interface AdminApi {
 
   cards(q: CardQuery): Promise<AdminCardsPage>;
   cancelCard(id: string, reason: string): Promise<AdminCard>;
+
+  pixKeys(status?: PixKeyStatus): Promise<AdminPixKeysPage>;
+  assignPixKey(id: string, input: PixAssignInput): Promise<AdminPixKey>;
+  rejectPixKey(id: string, reason: string): Promise<AdminPixKey>;
+  revokePixKey(id: string, reason?: string): Promise<AdminPixKey>;
+  previewPixDeposit(id: string, amountBrlMinor: number): Promise<PixDepositQuote>;
+  registerPixDeposit(id: string, body: { amountBrlMinor: number; payerName?: string; reference: string }): Promise<PixDepositResult>;
 
   transactions(q: TransactionQuery): Promise<Page<AdminTransaction>>;
   transaction(id: string): Promise<AdminTransactionDetail>;
@@ -233,6 +246,13 @@ export function createHttpApi(baseUrl: string): AdminApi {
     addNote: (id, text) => req("POST", `/admin/customers/${encodeURIComponent(id)}/notes`, { text }),
     cards: (q) => req("GET", `/admin/cards${qs(q)}`),
     cancelCard: (id, reason) => req("POST", `/admin/cards/${encodeURIComponent(id)}/cancel`, { reason }),
+    pixKeys: (status) => req("GET", `/admin/pix-keys${qs({ status })}`),
+    assignPixKey: (id, input) => req("POST", `/admin/pix-keys/${encodeURIComponent(id)}/assign`, input),
+    rejectPixKey: (id, reason) => req("POST", `/admin/pix-keys/${encodeURIComponent(id)}/reject`, { reason }),
+    revokePixKey: (id, reason) => req("POST", `/admin/pix-keys/${encodeURIComponent(id)}/revoke`, reason ? { reason } : {}),
+    previewPixDeposit: (id, amountBrlMinor) =>
+      req("GET", `/admin/pix-keys/${encodeURIComponent(id)}/deposits/preview${qs({ amountBrlMinor })}`),
+    registerPixDeposit: (id, body) => req("POST", `/admin/pix-keys/${encodeURIComponent(id)}/deposits`, body),
     transactions: (q) => req("GET", `/admin/transactions${qs(q)}`),
     transaction: (id) => req("GET", `/admin/transactions/${encodeURIComponent(id)}`),
     reverse: (id, reason) => req("POST", `/admin/transactions/${encodeURIComponent(id)}/reverse`, { reason }),

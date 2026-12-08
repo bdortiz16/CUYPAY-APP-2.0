@@ -13,6 +13,8 @@ CREATE TYPE currency_code    AS ENUM ('COP', 'BRL');
 CREATE TYPE kyc_status       AS ENUM ('not_started', 'pending', 'approved', 'rejected', 'retry');
 CREATE TYPE user_tier        AS ENUM ('basic', 'full');
 CREATE TYPE breb_key_status  AS ENUM ('active', 'blocked', 'pending', 'replaced');
+CREATE TYPE pix_key_status   AS ENUM ('requested', 'active', 'rejected', 'revoked');
+CREATE TYPE pix_key_type     AS ENUM ('cpf', 'cnpj', 'email', 'phone', 'random');
 CREATE TYPE aml_result       AS ENUM ('clear', 'hit', 'review');
 CREATE TYPE beneficiary_status AS ENUM ('active', 'pending_review', 'rejected');
 CREATE TYPE txn_type         AS ENUM ('deposit', 'transfer', 'conversion', 'card_pocket', 'card_purchase');
@@ -132,6 +134,29 @@ CREATE UNIQUE INDEX breb_keys_user_live_idx
   ON breb_keys(user_id) WHERE status <> 'replaced' AND type <> 'national_id';
 CREATE UNIQUE INDEX breb_keys_alias_live_idx
   ON breb_keys(lower(alias)) WHERE status <> 'replaced';
+
+-- Llaves Pix (recibir BRL). Fase 1: el cliente solicita y un admin asigna manualmente una llave de la
+-- cuenta del negocio en Brasil. Los depósitos se registran desde el portal (processed_deposits con
+-- provider_deposit_id = 'pix:<referencia>') y se acreditan en COP tras convertir BRL→COP.
+CREATE TABLE pix_keys (
+  id               TEXT PRIMARY KEY,                           -- 'pix_…'
+  user_id          TEXT NOT NULL REFERENCES users(id),
+  status           pix_key_status NOT NULL,
+  key_value        TEXT,                                       -- NULL hasta que un admin la asigna
+  key_type         pix_key_type,
+  holder_name      TEXT,
+  bank_name        TEXT,
+  rejection_reason TEXT,
+  requested_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  assigned_at      TIMESTAMPTZ,
+  assigned_by      TEXT,                                       -- correo del admin
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX pix_keys_user_idx ON pix_keys(user_id, requested_at DESC);
+CREATE INDEX pix_keys_status_idx ON pix_keys(status, requested_at DESC);
+-- Una llave abierta (solicitada o activa) por cliente y una llave activa no se comparte entre clientes.
+CREATE UNIQUE INDEX pix_keys_user_open_idx ON pix_keys(user_id) WHERE status IN ('requested', 'active');
+CREATE UNIQUE INDEX pix_keys_value_active_idx ON pix_keys(lower(key_value)) WHERE status = 'active';
 
 CREATE TABLE breb_resolutions (
   id               TEXT PRIMARY KEY,

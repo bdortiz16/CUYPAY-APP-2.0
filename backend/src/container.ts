@@ -37,6 +37,7 @@ import { ComplianceService } from './services/admin/compliance.js';
 import { ProviderHealthService } from './services/admin/providers.js';
 import { SavingsService } from './services/savings.js';
 import { LoansService } from './services/loans.js';
+import { PixService } from './services/pix.js';
 import { LimitsConfigService, TreasuryService } from './services/admin/treasury.js';
 import { DashboardService } from './services/admin/dashboard.js';
 import { StreamService } from './services/admin/stream.js';
@@ -174,6 +175,7 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
   const savings = new SavingsService(deps, ledger, audit);
   const loans = new LoansService(deps, ledger, mutex, audit);
   const cards = new CardService(deps, ledger, idempotency, mutex);
+  const pix = new PixService(deps, ledger, limits, audit, mutex);
   const admin = {
     audit,
     cards: new AdminCardService(deps, audit, cards),
@@ -185,6 +187,7 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
     treasury,
     savings,
     loans,
+    pix,
     limitsConfig: new LimitsConfigService(deps, audit),
     dashboard: new DashboardService(deps, treasury, providers),
     stream: new StreamService(deps),
@@ -202,6 +205,7 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
     cards,
     savings,
     loans,
+    pix,
     beneficiaries,
     transfers: new TransferService(deps, ledger, limits, beneficiaries, idempotency, mutex),
     fx: new FxService(deps, ledger, limits, idempotency, mutex),
