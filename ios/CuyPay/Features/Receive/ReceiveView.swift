@@ -76,11 +76,21 @@ struct ReceiveView: View {
             }
             .task {
                 await store.refreshBrebKey()
-                await loadPix()
             }
             .sensoryFeedback(.success, trigger: copied) { _, newValue in newValue }
             .sensoryFeedback(.success, trigger: pixCopied) { _, newValue in newValue }
             .sensoryFeedback(.selection, trigger: currency)
+            .task(id: currency) {
+                // La llave Pix se carga por separado para no depender de Bre-B.
+                guard currency == .brl else { return }
+                await loadPix()
+                // Mientras la solicitud está en revisión, se consulta cada 10 s para mostrar la llave apenas el admin la asigne.
+                while !Task.isCancelled, pix?.status == .requested {
+                    try? await Task.sleep(for: .seconds(10))
+                    guard !Task.isCancelled else { break }
+                    await loadPix()
+                }
+            }
             .sensoryFeedback(.success, trigger: createdCount)
             .sensoryFeedback(.success, trigger: deletedCount)
             .sheet(isPresented: $showKYCSheet) {
@@ -485,7 +495,8 @@ struct ReceiveView: View {
 
     private func loadPix() async {
         do {
-            pix = try await app.api.pixKey()
+            let latest = try await app.api.pixKey()
+            withAnimation(.snappy) { pix = latest }
         } catch {
             if pix == nil { pix = .none }
             if currency == .brl { errorMessage = error.userMessage }
@@ -500,6 +511,13 @@ struct ReceiveView: View {
             let result = try await app.api.requestPixKey()
             withAnimation(.snappy) { pix = result }
             createdCount += 1
+            // Reinicia la consulta periódica mientras espera la asignación.
+            Task {
+                while pix?.status == .requested, currency == .brl {
+                    try? await Task.sleep(for: .seconds(10))
+                    await loadPix()
+                }
+            }
         } catch {
             errorMessage = error.userMessage
         }
