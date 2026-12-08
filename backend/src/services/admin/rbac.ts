@@ -12,6 +12,7 @@ export type Permission =
   | 'treasury:read'
   | 'treasury:write' // FX, conciliación, reversos
   | 'limits:write'
+  | 'pix:manage' // asignar / rechazar / revocar llaves Pix y registrar depósitos Pix (BRL→COP)
   | 'providers:check'
   | 'admins:manage'
   | 'audit:read';
@@ -29,6 +30,7 @@ export const PERMISSIONS: Record<Permission, readonly AdminRole[]> = {
   'treasury:read': ['owner', 'compliance', 'treasury', 'viewer'],
   'treasury:write': ['owner', 'treasury'],
   'limits:write': ['owner', 'compliance'],
+  'pix:manage': ['owner', 'compliance', 'treasury'],
   'providers:check': ['owner', 'compliance', 'treasury'],
   'admins:manage': ['owner'],
   'audit:read': ['owner', 'compliance'],

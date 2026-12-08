@@ -61,12 +61,12 @@ describe('Card & Bre-B lifecycle endpoints', () => {
     expect(listCardsRes.body.items).toEqual([]);
 
     // 4. Emitir tarjeta virtual
-    const issueRes = await c.signed('POST', '/v1/cards/virtual', { label: 'Mi Tarjeta CuyPay' });
+    const issueRes = await c.signed('POST', '/v1/cards/virtual', { label: 'Mi Tarjeta Neo' });
     expect(issueRes.status).toBe(201);
     const card = issueRes.body;
     expect(card.id).toBeDefined();
     expect(card.status).toBe('active');
-    expect(card.label).toBe('Mi Tarjeta CuyPay');
+    expect(card.label).toBe('Mi Tarjeta Neo');
     expect(card.lastFour).toBe('4242');
 
     // 5. Look-URL
@@ -342,29 +342,35 @@ describe('Card & Bre-B lifecycle endpoints', () => {
     expect(recon.status).toBe('ok');
     expect(recon.breaks).toEqual([]);
 
-    // 6. Reemplazar tarjeta preservando el bolsillo (`preservePocket: true`) mantiene los $18.000 COP
+    // 6. Reemplazar: primero se emite la nueva y luego se elimina la anterior conservando el bolsillo
+    const card2Res = await c.signed('POST', '/v1/cards/virtual', { label: 'Neo Nueva' });
+    expect(card2Res.status).toBe(201);
+    expect(card2Res.body.availableMinor).toBe(1_800_000);
     const cancelKeepRes = await c.signed('PUT', `/v1/cards/${card1.id}/status`, {
       state: 'canceled',
       preservePocket: true,
     });
     expect(cancelKeepRes.status).toBe(200);
-    expect(cancelKeepRes.body.availableMinor).toBe(0);
     expect((await c.call('GET', '/v1/cards/pocket')).body.availableMinor).toBe(1_800_000);
 
-    const card2Res = await c.signed('POST', '/v1/cards/virtual', { label: 'CuyPay Nueva' });
-    expect(card2Res.status).toBe(201);
-    expect(card2Res.body.availableMinor).toBe(1_800_000);
+    // 7. Regla: no se puede eliminar la ÚLTIMA tarjeta con saldo en el bolsillo
+    const blocked = await c.signed('PUT', `/v1/cards/${card2Res.body.id}/status`, { state: 'canceled' });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.details.reason).toBe('card_pocket_not_empty');
+    expect((await c.call('GET', '/v1/cards')).body.items.some((x: any) => x.id === card2Res.body.id && x.status !== 'canceled')).toBe(true); // eslint-disable-line @typescript-eslint/no-explicit-any
 
-    // 7. Eliminar definitivamente la última tarjeta (`preservePocket` omitido/false) devuelve los $18.000 COP al saldo principal Bre-B
-    const cancelRefundRes = await c.signed('PUT', `/v1/cards/${card2Res.body.id}/status`, {
-      state: 'canceled',
+    // Pasa el saldo a la cuenta principal y ahora sí puede eliminarla
+    const drain = await c.signed('POST', `/v1/cards/${card2Res.body.id}/withdraw`, {
+      amountMinor: 1_800_000,
+      idempotencyKey: 'idem_withdraw_all_before_delete',
     });
+    expect(drain.status).toBe(200);
+    const cancelRefundRes = await c.signed('PUT', `/v1/cards/${card2Res.body.id}/status`, { state: 'canceled' });
     expect(cancelRefundRes.status).toBe(200);
-    expect(cancelRefundRes.body.availableMinor).toBe(0);
 
     const finalWallets = await c.call('GET', '/v1/wallets');
     const copWallet = finalWallets.body.items.find((w: any) => w.currency === 'COP'); // eslint-disable-line @typescript-eslint/no-explicit-any
-    expect(copWallet.availableMinor).toBe(8_800_000); // $70.000 + $18.000 devueltos = $88.000 COP
+    expect(copWallet.availableMinor).toBe(8_800_000); // $70.000 + $18.000 retirados = $88.000 COP
   });
 
   it('retira llaves Bre-B previas, genera siempre llaves genéricas por el sistema (ignorando personalizadas) y sincroniza depósitos', async () => {

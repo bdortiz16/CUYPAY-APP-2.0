@@ -17,6 +17,7 @@ actor MockAPIClient: CuyPayAPI {
     private var user: User
     private var walletsState: [Wallet]
     private var brebKeyState: BrebKey?
+    private var pixKeyState: PixKeyInfo = .none
     private var cardsState: [CardItem]
     private var beneficiariesState: [Beneficiary]
     private var transactionsState: [WalletTransaction]
@@ -334,6 +335,21 @@ actor MockAPIClient: CuyPayAPI {
         try await requireSignature(SignReason.deleteBrebKey)
         await simulateLatency(1)
         brebKeyState = nil
+    }
+
+    // MARK: - Pix
+
+    func pixKey() async throws -> PixKeyInfo {
+        await simulateLatency(0.4)
+        return pixKeyState
+    }
+
+    func requestPixKey() async throws -> PixKeyInfo {
+        try requireKYC()
+        await simulateLatency(0.8)
+        if pixKeyState.status == .requested || pixKeyState.status == .active { return pixKeyState }
+        pixKeyState = PixKeyInfo(status: .requested, id: Self.newId("pix"), requestedAt: Date())
+        return pixKeyState
     }
 
     // MARK: - Tarjetas (Cards & Apple Pay)

@@ -19,6 +19,7 @@ import type {
   Loan,
   LoanConfig,
   Otp,
+  PixKey,
   ProcessedDeposit,
   PromissoryNote,
   Quote,
@@ -77,6 +78,7 @@ export function createMemoryRepositories(): Repositories {
   const recons: ReconciliationRun[] = [];
   const settings = new Map<string, SettingRecord>();
   const savingsBlocks = new Map<string, SavingsBlock>();
+  const pixKeys = new Map<string, PixKey>();
   let savingsConfig: SavingsConfig = {
     rates: [
       { termDays: 30, ratePercent: 3.0, enabled: true },
@@ -116,6 +118,8 @@ export function createMemoryRepositories(): Repositories {
 
   const byCreatedDesc = <T extends { createdAt: Date; id: string }>(a: T, b: T) =>
     b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+  const byRequestedDesc = <T extends { requestedAt: Date; id: string }>(a: T, b: T) =>
+    b.requestedAt.getTime() - a.requestedAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
   // Copia profunda simple para objetos con arrays / JSON anidado (Date se preserva con structuredClone).
   const deep = <T,>(v: T): T => structuredClone(v);
 
@@ -147,6 +151,7 @@ export function createMemoryRepositories(): Repositories {
         refreshTokens: Array.from(refresh.entries()),
         audit: audit.slice(-1000),
         savingsBlocks: Array.from(savingsBlocks.entries()),
+        pixKeys: Array.from(pixKeys.entries()),
         savingsConfig,
         loans: Array.from(loans.entries()),
         promissoryNotes: Array.from(promissoryNotes.entries()),
@@ -197,6 +202,7 @@ export function createMemoryRepositories(): Repositories {
       if (data.refreshTokens) for (const [k, v] of data.refreshTokens) refresh.set(k, v);
       if (data.audit) for (const e of data.audit) audit.push(e);
       if (data.savingsBlocks) for (const [k, v] of data.savingsBlocks) savingsBlocks.set(k, v);
+      if (data.pixKeys) for (const [k, v] of data.pixKeys) pixKeys.set(k, v);
       if (data.savingsConfig) savingsConfig = { ...savingsConfig, ...data.savingsConfig };
       if (data.loans) for (const [k, v] of data.loans) loans.set(k, v);
       if (data.promissoryNotes) for (const [k, v] of data.promissoryNotes) promissoryNotes.set(k, v);
@@ -642,6 +648,27 @@ export function createMemoryRepositories(): Repositories {
       },
       async set(rec) {
         settings.set(rec.key, deep(rec));
+      },
+    },
+    pixKeys: {
+      async create(k) {
+        pixKeys.set(k.id, deep(k));
+        save();
+      },
+      async update(k) {
+        pixKeys.set(k.id, deep(k));
+        save();
+      },
+      async byId(id) {
+        const k = pixKeys.get(id);
+        return k ? deep(k) : null;
+      },
+      async latestByUser(userId) {
+        const rows = [...pixKeys.values()].filter((k) => k.userId === userId).sort(byRequestedDesc);
+        return rows[0] ? deep(rows[0]) : null;
+      },
+      async listAll() {
+        return [...pixKeys.values()].sort(byRequestedDesc).map(deep);
       },
     },
     savingsBlocks: {

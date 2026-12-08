@@ -100,6 +100,29 @@ export interface BrebKey {
   createdAt: Date;
 }
 
+/**
+ * Llave Pix para recibir BRL. Fase 1 (sin API de socio Pix): el cliente la solicita y un admin
+ * asigna manualmente una llave de la cuenta del negocio en Brasil. Los depósitos que llegan se
+ * registran desde el portal y se convierten automáticamente a COP.
+ */
+export type PixKeyStatus = 'requested' | 'active' | 'rejected' | 'revoked';
+export type PixKeyType = 'cpf' | 'cnpj' | 'email' | 'phone' | 'random';
+export const PIX_KEY_TYPES: readonly PixKeyType[] = ['cpf', 'cnpj', 'email', 'phone', 'random'];
+export interface PixKey {
+  id: string;
+  userId: string;
+  status: PixKeyStatus;
+  keyValue: string | null;
+  keyType: PixKeyType | null;
+  holderName: string | null;
+  bankName: string | null;
+  rejectionReason: string | null;
+  requestedAt: Date;
+  assignedAt: Date | null;
+  assignedBy: string | null;
+  updatedAt: Date;
+}
+
 export type CardType = 'virtual' | 'physical';
 export type CardStatus = 'active' | 'frozen' | 'canceled';
 /** FIJA: permanece hasta que el cliente la elimine. TEMPORAL: vence sola 24 h después de crearse (estilo Nubank). */

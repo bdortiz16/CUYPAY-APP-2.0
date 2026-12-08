@@ -300,6 +300,17 @@ actor APIClient: CuyPayAPI {
         }
     }
 
+
+    // MARK: - Pix
+
+    func pixKey() async throws -> PixKeyInfo {
+        try await send(.get("/pix/key"))
+    }
+
+    func requestPixKey() async throws -> PixKeyInfo {
+        try await send(.post("/pix/key/request", body: EmptyPixRequest()))
+    }
+
     // MARK: - Tarjetas (Cards & Apple Pay)
 
     func cards() async throws -> [CardItem] {
@@ -494,3 +505,5 @@ actor APIClient: CuyPayAPI {
         return try await send(.post("/loans/\(id)/pay", body: body, signReason: SignReason.payLoan))
     }
 }
+
+private struct EmptyPixRequest: Encodable {}

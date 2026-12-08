@@ -5,6 +5,7 @@ import { customerRateFrom, quote } from "../fx";
 import type {
   Admin,
   AdminCard,
+  AdminPixKey,
   AdminBeneficiary,
   AdminCustomerDetail,
   AdminCustomerSummary,
@@ -515,6 +516,68 @@ export function createMockApi(): AdminApi {
     });
   };
   const emit = (e: StreamEvent) => listeners.forEach((l) => l(e));
+
+  // ── Llaves Pix (demo) ──
+  type PixRec = Omit<AdminPixKey, "customerName" | "customerEmail" | "customerPhone" | "kycStatus">;
+  let pixStore: PixRec[] | null = null;
+  const pixRefs = new Set<string>();
+  const mockPix = (): PixRec[] => {
+    if (pixStore) return pixStore;
+    const approved = s.customers.filter((c) => c.kycStatus === "approved").slice(0, 6);
+    const base = Date.now();
+    pixStore = approved.map((c, i): PixRec => {
+      const status: PixRec["status"] = i < 3 ? "requested" : i < 5 ? "active" : "rejected";
+      const requestedAt = new Date(base - (i + 1) * 5 * 3_600_000).toISOString();
+      const active = status === "active";
+      return {
+        id: `pix_demo${i}`,
+        customerId: c.id,
+        status,
+        key: active ? `neo.recebe+${i}@neo.com.br` : null,
+        keyType: active ? "email" : null,
+        holderName: active ? "Neo Pagamentos Ltda" : null,
+        bankName: active ? "Banco Inter" : null,
+        rejectionReason: status === "rejected" ? "Documento de identidad ilegible" : null,
+        requestedAt,
+        assignedAt: active ? new Date(base - i * 3_600_000).toISOString() : null,
+        assignedBy: active ? "tesoreria@cuypay.com" : null,
+        updatedAt: requestedAt,
+      };
+    });
+    return pixStore;
+  };
+  const findPix = (pid: string): PixRec => {
+    const k = mockPix().find((x) => x.id === pid);
+    if (!k) throw new ApiError(404, "NOT_FOUND", "Llave Pix no encontrada");
+    return k;
+  };
+  const presentPix = (k: PixRec): AdminPixKey => {
+    const c = s.customers.find((x) => x.id === k.customerId);
+    const pii = can(restore()?.role, "pii:read");
+    return {
+      ...k,
+      customerName: c ? `${c.firstName} ${c.lastName}` : null,
+      customerEmail: c?.email ?? null,
+      customerPhone: c ? (pii ? c.phoneFull : c.phoneFull.replace(/\s/g, "").replace(/^(\+57\d{3})\d+(\d{4})$/, "$1***$2")) : null,
+      kycStatus: c?.kycStatus ?? null,
+    };
+  };
+  /** BRL→COP en contra del cliente: inversa de la tasa media COP→BRL menos el spread (igual que el backend). */
+  const pixQuote = (amountBrlMinor: number) => {
+    const scale = 10_000_000_000n;
+    const midCopBrl = BigInt(Math.round(s.fx.midRate * 1e10));
+    const midCopPerBrl = (scale * scale) / midCopBrl;
+    const rate = (midCopPerBrl * (10_000n - BigInt(s.fx.spreadBps))) / 10_000n;
+    const cop = (BigInt(Math.trunc(amountBrlMinor)) * rate) / scale;
+    return {
+      amountBrlMinor,
+      amountCopMinor: Number(cop),
+      rate: Number(rate) / 1e10,
+      midRate: Number(midCopPerBrl) / 1e10,
+      spreadBps: s.fx.spreadBps,
+      rateUpdatedAt: new Date().toISOString(),
+    };
+  };
 
   const maskPhone = (p: string) => p.replace(/\s/g, "").replace(/^(\+57\d{3})\d+(\d{4})$/, "$1***$2");
   const maskDoc = (d: string) => `****${d.slice(-4)}`;
@@ -1192,6 +1255,97 @@ export function createMockApi(): AdminApi {
       card.updatedAt = card.canceledAt;
       audit("card.cancel", "card", cardId, reason, before, { status: "canceled", canceledReason: "admin" });
       return clone(card);
+    },
+    async pixKeys(status) {
+      await latency();
+      requirePerm("dashboard:read");
+      const all = mockPix();
+      const counts = { requested: 0, active: 0, rejected: 0, revoked: 0 };
+      for (const k of all) counts[k.status]++;
+      return { items: clone(all.filter((k) => !status || k.status === status).map(presentPix)), counts };
+    },
+    async assignPixKey(pid, input) {
+      await latency();
+      requirePerm("pix:manage");
+      const k = findPix(pid);
+      if (k.status !== "requested" && k.status !== "active")
+        throw new ApiError(409, "CONFLICT", "Solo se puede asignar una llave a solicitudes pendientes o llaves activas");
+      const clash = mockPix().find((x) => x.id !== k.id && x.status === "active" && x.key?.toLowerCase() === input.key.trim().toLowerCase());
+      if (clash) throw new ApiError(409, "CONFLICT", "Esa llave Pix ya está asignada a otro cliente");
+      const before = { status: k.status, key: k.key };
+      const nowIso = new Date().toISOString();
+      Object.assign(k, {
+        status: "active",
+        key: input.key.trim(),
+        keyType: input.keyType,
+        holderName: input.holderName.trim(),
+        bankName: input.bankName?.trim() || null,
+        rejectionReason: null,
+        assignedAt: nowIso,
+        assignedBy: requireAuth().email,
+        updatedAt: nowIso,
+      });
+      audit(before.status === "active" ? "pix_key.update" : "pix_key.assign", "pix_key", k.id, null, before, { status: "active", key: k.key });
+      return clone(presentPix(k));
+    },
+    async rejectPixKey(pid, reason) {
+      await latency();
+      requirePerm("pix:manage");
+      requireReason(reason);
+      const k = findPix(pid);
+      if (k.status !== "requested") throw new ApiError(409, "CONFLICT", "Solo se pueden rechazar solicitudes pendientes");
+      k.status = "rejected";
+      k.rejectionReason = reason;
+      k.updatedAt = new Date().toISOString();
+      audit("pix_key.reject", "pix_key", k.id, reason, { status: "requested" }, { status: "rejected" });
+      return clone(presentPix(k));
+    },
+    async revokePixKey(pid, reason) {
+      await latency();
+      requirePerm("pix:manage");
+      const k = findPix(pid);
+      if (k.status !== "active" && k.status !== "requested") throw new ApiError(409, "CONFLICT", "Solo se pueden revocar llaves activas o solicitudes pendientes");
+      const before = { status: k.status };
+      k.status = "revoked";
+      k.updatedAt = new Date().toISOString();
+      audit("pix_key.revoke", "pix_key", k.id, reason ?? null, before, { status: "revoked" });
+      return clone(presentPix(k));
+    },
+    async previewPixDeposit(pid, amountBrlMinor) {
+      await latency();
+      requirePerm("dashboard:read");
+      const k = findPix(pid);
+      if (k.status !== "active") throw new ApiError(409, "CONFLICT", "La llave Pix no está activa");
+      return pixQuote(amountBrlMinor);
+    },
+    async registerPixDeposit(pid, body) {
+      await latency();
+      requirePerm("pix:manage");
+      const k = findPix(pid);
+      if (k.status !== "active" || !k.key) throw new ApiError(409, "CONFLICT", "La llave Pix no está activa");
+      const reference = body.reference.trim();
+      if (!reference) throw new ApiError(400, "VALIDATION_ERROR", "La referencia es obligatoria");
+      if (pixRefs.has(reference)) throw new ApiError(409, "CONFLICT", "Ya se registró un depósito Pix con esa referencia");
+      pixRefs.add(reference);
+      const q = pixQuote(body.amountBrlMinor);
+      const txId = id("txn");
+      const createdAt = new Date().toISOString();
+      audit("pix_deposit.register", "transaction", txId, `Depósito Pix ref. ${reference}`, null, { pixKeyId: k.id, ...q });
+      return {
+        transaction: {
+          id: txId,
+          type: "deposit",
+          direction: "in" as const,
+          currency: "COP" as const,
+          amountMinor: q.amountCopMinor,
+          title: body.payerName?.trim() || "Depósito Pix",
+          subtitle: `Pix · ${k.key}`,
+          flagged: false,
+          providerRef: `pix:${reference}`,
+          createdAt,
+        },
+        quote: q,
+      };
     },
     async freeze(cid, reason) {
       await latency();

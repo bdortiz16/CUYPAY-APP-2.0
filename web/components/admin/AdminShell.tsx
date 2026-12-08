@@ -25,6 +25,7 @@ const NAV: { group: string; items: { href: string; label: string; perm: Permissi
     group: "Finanzas",
     items: [
       { href: "/admin-portal/treasury/", label: "Tesorería", perm: "treasury:read" },
+      { href: "/admin-portal/pix/", label: "Pix (BRL)", perm: "dashboard:read" },
       { href: "/admin-portal/savings/", label: "Bolsillo de Ahorros", perm: "treasury:read", countKey: "savings" },
       { href: "/admin-portal/loans/", label: "Préstamos y Pagarés", perm: "treasury:read", countKey: "loans" },
       { href: "/admin-portal/limits/", label: "Límites", perm: "dashboard:read" },

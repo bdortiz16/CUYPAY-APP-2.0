@@ -43,6 +43,10 @@ protocol CuyPayAPI: Sendable {
     /// 🔐
     func deleteBrebKey() async throws
 
+    // MARK: Llave Pix (la asigna el equipo Neo; lo que entra en BRL se convierte a COP)
+    func pixKey() async throws -> PixKeyInfo
+    func requestPixKey() async throws -> PixKeyInfo
+
     // MARK: Tarjetas (Coinsenda Farming & Marketplace)
     func cards() async throws -> [CardItem]
     func card(id: String) async throws -> CardItem

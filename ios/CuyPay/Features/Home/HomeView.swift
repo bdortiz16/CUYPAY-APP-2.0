@@ -47,7 +47,8 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppModel.hideAmountsKey) private var hideAmounts = false
 
-    @State private var pocket: Currency = .cop
+    /// Inicio muestra solo el bolsillo COP; el selector COP/BRL vive en «Recibir».
+    private let pocket: Currency = .cop
     @State private var path: [HomeDestination] = []
     @State private var sheet: HomeSheet?
     /// Acción a ejecutar cuando se cierre la hoja actual (p. ej. menú → otra hoja).
@@ -66,8 +67,6 @@ struct HomeView: View {
                         }
 
                         VStack(spacing: 12) {
-                            let available = store.wallets.map(\.currency)
-                            PocketSwitcher(selection: $pocket, availableCurrencies: available.isEmpty ? [.cop] : available)
                             BalanceHeader(wallet: store.wallet(for: pocket), currency: pocket, hideAmounts: $hideAmounts)
                                 .redacted(reason: store.hasLoadedOnce ? [] : .placeholder)
                         }

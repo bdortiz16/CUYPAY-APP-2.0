@@ -254,6 +254,60 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
     return admin.cards.cancel(ctx(req), id, reason, presenter(req));
   });
 
+  // ───────────── Llaves Pix (BRL) ─────────────
+  const PixStatus = z.enum(['requested', 'active', 'rejected', 'revoked']);
+  const PixAmount = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+
+  app.get('/admin/pix-keys', guard('dashboard:read'), async (req) => {
+    const q = parse(z.object({ status: PixStatus.optional() }), req.query);
+    return admin.pix.adminList(q.status, presenter(req));
+  });
+
+  app.post('/admin/pix-keys/:id/assign', guard('pix:manage'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const b = parse(
+      z.object({
+        key: z.string().trim().min(3).max(140),
+        keyType: z.enum(['cpf', 'cnpj', 'email', 'phone', 'random']),
+        holderName: z.string().trim().min(2).max(140),
+        bankName: z.string().trim().max(140).nullable().optional(),
+      }),
+      req.body,
+    );
+    return admin.pix.assign(ctx(req), id, b, presenter(req));
+  });
+
+  app.post('/admin/pix-keys/:id/reject', guard('pix:manage'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const { reason } = parse(z.object({ reason: Reason }), req.body);
+    return admin.pix.reject(ctx(req), id, reason, presenter(req));
+  });
+
+  app.post('/admin/pix-keys/:id/revoke', guard('pix:manage'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const { reason } = parse(z.object({ reason: Reason.optional() }), req.body ?? {});
+    return admin.pix.revoke(ctx(req), id, reason ?? null, presenter(req));
+  });
+
+  app.get('/admin/pix-keys/:id/deposits/preview', guard('dashboard:read'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const q = parse(z.object({ amountBrlMinor: PixAmount }), req.query);
+    return admin.pix.previewDeposit(id, q.amountBrlMinor);
+  });
+
+  app.post('/admin/pix-keys/:id/deposits', guard('pix:manage'), async (req, reply) => {
+    const { id } = parse(IdParam, req.params);
+    const b = parse(
+      z.object({
+        amountBrlMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+        payerName: z.string().trim().max(140).nullable().optional(),
+        reference: z.string().trim().min(1).max(120),
+      }),
+      req.body,
+    );
+    return reply.status(201).send(await admin.pix.registerDeposit(ctx(req), id, b));
+  });
+
   // ───────────── Transacciones ─────────────
   app.get('/admin/transactions', guard('dashboard:read'), async (req) => admin.transactions.list(parse(TxnQuery, req.query), presenter(req)));
 

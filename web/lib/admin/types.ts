@@ -601,6 +601,67 @@ export interface AuditQuery {
   cursor?: string | null;
 }
 
+// ---------- Llaves Pix (recibir BRL) ----------
+export type PixKeyStatus = "requested" | "active" | "rejected" | "revoked";
+export type PixKeyType = "cpf" | "cnpj" | "email" | "phone" | "random";
+
+export interface AdminPixKey {
+  id: string;
+  customerId: string;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  kycStatus: KycStatus | null;
+  status: PixKeyStatus;
+  key: string | null;
+  keyType: PixKeyType | null;
+  holderName: string | null;
+  bankName: string | null;
+  rejectionReason: string | null;
+  requestedAt: string;
+  assignedAt: string | null;
+  assignedBy: string | null;
+  updatedAt: string;
+}
+
+export interface AdminPixKeysPage {
+  items: AdminPixKey[];
+  counts: Record<PixKeyStatus, number>;
+}
+
+export interface PixAssignInput {
+  key: string;
+  keyType: PixKeyType;
+  holderName: string;
+  bankName?: string | null;
+}
+
+export interface PixDepositQuote {
+  amountBrlMinor: number;
+  amountCopMinor: number;
+  /** COP por 1 BRL aplicado al cliente (después del spread). */
+  rate: number;
+  midRate: number;
+  spreadBps: number;
+  rateUpdatedAt: string;
+}
+
+export interface PixDepositResult {
+  transaction: {
+    id: string;
+    type: string;
+    direction: "in" | "out";
+    currency: Currency;
+    amountMinor: number;
+    title: string;
+    subtitle: string;
+    flagged: boolean;
+    providerRef: string;
+    createdAt: string;
+  };
+  quote: PixDepositQuote;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
