@@ -222,6 +222,46 @@ struct CreateBrebKeyRequest: Codable, Hashable, Sendable {
     var preferredAlias: String?
 }
 
+// MARK: - Llave Pix (recibir reales; se convierten automáticamente a COP)
+
+struct PixKeyInfo: Codable, Hashable, Sendable {
+    var status: PixKeyStatus
+    var id: String?
+    var key: String?
+    var keyType: String?
+    var holderName: String?
+    var bankName: String?
+    var requestedAt: Date?
+    var assignedAt: Date?
+    var rejectionReason: String?
+
+    static let none = PixKeyInfo(status: .none)
+
+    /// Nombre legible del tipo de llave Pix.
+    var keyTypeLabel: String? {
+        switch keyType {
+        case "cpf": "CPF"
+        case "cnpj": "CNPJ"
+        case "email": String(localized: "Correo")
+        case "phone": String(localized: "Teléfono")
+        case "random": String(localized: "Llave aleatoria")
+        default: nil
+        }
+    }
+}
+
+enum PixKeyStatus: String, Codable, Hashable, Sendable {
+    case none
+    case requested
+    case active
+    case rejected
+
+    init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PixKeyStatus(rawValue: raw) ?? .none
+    }
+}
+
 // MARK: - Tarjetas (Cards & Apple Pay)
 
 struct CardItem: Codable, Hashable, Sendable, Identifiable {

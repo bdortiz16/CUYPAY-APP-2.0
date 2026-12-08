@@ -1,7 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Recibir COP: muestra la llave Bre-B propia (grande, copiar/compartir, QR) o permite generarla automáticamente por el sistema (🔐).
+/// Recibir: selector COP / BRL.
+/// - COP: llave Bre-B propia (grande, copiar/compartir, QR) o generarla automáticamente por el sistema (🔐).
+/// - BRL: llave Pix asignada por el equipo Neo a solicitud del cliente; lo que entra en reales se convierte a COP.
 struct ReceiveView: View {
     @Environment(AppModel.self) private var app
     @Environment(WalletStore.self) private var store
@@ -18,6 +20,10 @@ struct ReceiveView: View {
     @State private var didDeleteKey = false
     @State private var createdCount = 0
     @State private var deletedCount = 0
+    @State private var currency: Currency = .cop
+    @State private var pix: PixKeyInfo?
+    @State private var isRequestingPix = false
+    @State private var pixCopied = false
 
     var body: some View {
         NavigationStack {
@@ -25,19 +31,31 @@ struct ReceiveView: View {
                 BrandBackground()
                 ScrollView {
                     VStack(spacing: 20) {
-                        Group {
-                            if !store.brebKeyLoaded {
-                                ProgressView("Cargando tu llave…")
-                                    .padding(.top, 80)
-                            } else if let key = store.brebKey {
-                                keyContent(key)
-                            } else if !app.isKYCApproved {
-                                kycRequired
-                            } else {
-                                createContent
-                            }
+                        Picker("Moneda", selection: $currency) {
+                            Text(verbatim: "COP · Bre-B").tag(Currency.cop)
+                            Text(verbatim: "BRL · Pix").tag(Currency.brl)
                         }
-                        .id(store.brebKey?.id ?? "create-breb-key")
+                        .pickerStyle(.segmented)
+                        .padding(.top, 8)
+                        .onChange(of: currency) { _, _ in errorMessage = nil }
+
+                        if currency == .brl {
+                            pixContent
+                        } else {
+                            Group {
+                                if !store.brebKeyLoaded {
+                                    ProgressView("Cargando tu llave…")
+                                        .padding(.top, 80)
+                                } else if let key = store.brebKey {
+                                    keyContent(key)
+                                } else if !app.isKYCApproved {
+                                    kycRequired
+                                } else {
+                                    createContent
+                                }
+                            }
+                            .id(store.brebKey?.id ?? "create-breb-key")
+                        }
 
                         if let errorMessage {
                             ErrorBanner(message: errorMessage)
@@ -58,8 +76,11 @@ struct ReceiveView: View {
             }
             .task {
                 await store.refreshBrebKey()
+                await loadPix()
             }
             .sensoryFeedback(.success, trigger: copied) { _, newValue in newValue }
+            .sensoryFeedback(.success, trigger: pixCopied) { _, newValue in newValue }
+            .sensoryFeedback(.selection, trigger: currency)
             .sensoryFeedback(.success, trigger: createdCount)
             .sensoryFeedback(.success, trigger: deletedCount)
             .sheet(isPresented: $showKYCSheet) {
@@ -283,7 +304,7 @@ struct ReceiveView: View {
         ContentUnavailableView {
             Label("Verifica tu identidad", systemImage: "person.badge.shield.checkmark")
         } description: {
-            Text("Para generar tu llave Bre-B necesitamos verificar tu identidad.")
+            Text("Para recibir dinero necesitamos verificar tu identidad.")
         } actions: {
             PrimaryButton(title: "Verificar identidad", systemImage: "person.badge.shield.checkmark.fill") {
                 showKYCSheet = true
@@ -291,6 +312,197 @@ struct ReceiveView: View {
             .frame(maxWidth: 260)
         }
         .padding(.top, 40)
+    }
+
+    // MARK: Pix (BRL)
+
+    @ViewBuilder
+    private var pixContent: some View {
+        if pix == nil {
+            ProgressView("Cargando tu llave Pix…")
+                .padding(.top, 80)
+        } else if let pix, pix.status == .active, let key = pix.key {
+            pixActive(pix, key: key)
+        } else if !app.isKYCApproved {
+            kycRequired
+        } else if let pix, pix.status == .requested {
+            pixRequested(pix)
+        } else {
+            pixRequest(rejected: pix?.status == .rejected ? pix : nil)
+        }
+    }
+
+    private func pixActive(_ pix: PixKeyInfo, key: String) -> some View {
+        VStack(spacing: 20) {
+            VStack(spacing: 8) {
+                Text("Tu llave Pix")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(verbatim: key)
+                    .font(Theme.font(30, weight: .extrabold, relativeTo: .largeTitle))
+                    .minimumScaleFactor(0.4)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+                    .accessibilityLabel(Text("Llave Pix \(key)"))
+                if let label = pix.keyTypeLabel {
+                    StatusBadge(text: LocalizedStringKey(label), color: Theme.blueSolid, systemImage: "key.fill")
+                }
+                if let holder = pix.holderName, !holder.isEmpty {
+                    Text(verbatim: holder)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let bank = pix.bankName, !bank.isEmpty {
+                    Text(verbatim: bank)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 12)
+
+            GlassEffectContainer(spacing: 12) {
+                HStack(spacing: 12) {
+                    Button {
+                        UIPasteboard.general.string = key
+                        pixCopied = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(2))
+                            pixCopied = false
+                        }
+                    } label: {
+                        Label(pixCopied ? LocalizedStringKey("¡Copiada!") : LocalizedStringKey("Copiar"), systemImage: pixCopied ? "checkmark" : "doc.on.doc")
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+
+                    ShareLink(
+                        item: key,
+                        subject: Text("Mi llave Pix"),
+                        message: Text("Envíame reales por Pix a la llave \(key) (Neo).")
+                    ) {
+                        Label("Compartir", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                }
+            }
+
+            GlassCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Recibe reales (BRL) desde cualquier banco de Brasil por Pix.", systemImage: "building.columns")
+                    Label("Todo lo que llegue se convierte automáticamente a pesos (COP) y entra a tu cuenta.", systemImage: "arrow.left.arrow.right")
+                    Label("Comparte solo tu llave: nunca pidas claves ni códigos.", systemImage: "hand.raised.fill")
+                }
+                .font(.subheadline)
+                .symbolRenderingMode(.hierarchical)
+            }
+        }
+    }
+
+    private func pixRequested(_ pix: PixKeyInfo) -> some View {
+        VStack(spacing: 20) {
+            Image(systemName: "clock.badge.checkmark")
+                .font(.system(size: 64, weight: .light))
+                .foregroundStyle(Theme.blueSolid)
+                .padding(.top, 24)
+            Text("Solicitud enviada")
+                .font(Theme.font(28, weight: .extrabold, relativeTo: .title))
+            Text("Nuestro equipo está asignando tu llave Pix. Aparecerá aquí en cuanto esté lista.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let requestedAt = pix.requestedAt {
+                Text("Solicitada el \(requestedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Button {
+                Task { await loadPix() }
+            } label: {
+                Label("Actualizar", systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.glass)
+        }
+    }
+
+    private func pixRequest(rejected: PixKeyInfo?) -> some View {
+        VStack(spacing: 20) {
+            if let rejected {
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Tu solicitud anterior no fue aprobada", systemImage: "exclamationmark.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.negative)
+                        if let reason = rejected.rejectionReason, !reason.isEmpty {
+                            Text(verbatim: reason)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.top, 8)
+            }
+
+            Image(systemName: "brazilianrealsign.circle")
+                .font(.system(size: 68, weight: .light))
+                .foregroundStyle(Theme.blueSolid)
+                .padding(.top, rejected == nil ? 24 : 4)
+
+            Text("Recibe reales con Pix")
+                .font(Theme.font(28, weight: .extrabold, relativeTo: .title))
+
+            Text("Solicita tu llave Pix y te la asignamos. Todo lo que recibas en reales se convierte automáticamente a pesos (COP).")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            GlassCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Nuestro equipo revisa y asigna tu llave.", systemImage: "checkmark.seal.fill")
+                    Label("Recibe desde cualquier banco de Brasil.", systemImage: "bolt.fill")
+                    Label("Conversión automática BRL → COP con la tasa del día.", systemImage: "arrow.left.arrow.right")
+                }
+                .font(.subheadline)
+                .symbolRenderingMode(.hierarchical)
+            }
+
+            PrimaryButton(title: "Solicitar llave Pix", systemImage: "paperplane.fill", isLoading: isRequestingPix) {
+                Task { await requestPix() }
+            }
+            .disabled(isRequestingPix)
+        }
+    }
+
+    private func loadPix() async {
+        do {
+            pix = try await app.api.pixKey()
+        } catch {
+            if pix == nil { pix = .none }
+            if currency == .brl { errorMessage = error.userMessage }
+        }
+    }
+
+    private func requestPix() async {
+        isRequestingPix = true
+        errorMessage = nil
+        defer { isRequestingPix = false }
+        do {
+            let result = try await app.api.requestPixKey()
+            withAnimation(.snappy) { pix = result }
+            createdCount += 1
+        } catch {
+            errorMessage = error.userMessage
+        }
     }
 
     private func createKey() async {
