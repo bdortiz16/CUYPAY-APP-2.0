@@ -1,0 +1,32 @@
+name: iOS → Renombrar app en App Store Connect
+
+# Cambia el nombre de la app (TestFlight / App Store). Corre manualmente o al hacer push a `asc-rename`.
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: 'Nombres a probar en orden, separados por |'
+        default: 'Neo'
+  push:
+    branches: [asc-rename]
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+      ASC_APP_NAMES: ${{ github.event.inputs.names || 'Neo|Neo Pagos|Neo Bre-B' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: ios
+      - name: Renombrar
+        run: |
+          mkdir -p /tmp/bin && printf '#!/bin/sh\nexit 0\n' > /tmp/bin/xcodegen && chmod +x /tmp/bin/xcodegen
+          PATH=/tmp/bin:$PATH bundle exec fastlane asc_rename

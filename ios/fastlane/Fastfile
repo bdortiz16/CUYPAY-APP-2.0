@@ -77,6 +77,33 @@ platform :ios do
   end
 
   desc "Diagnóstico: estado de procesamiento y TestFlight de los últimos builds en App Store Connect"
+  # Renombra la app en App Store Connect (nombre que se ve en TestFlight / App Store).
+  # Prueba los nombres de ASC_APP_NAMES (separados por "|") en orden hasta que uno sea aceptado.
+  lane :asc_rename do
+    api_key = asc_key
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+    app = Spaceship::ConnectAPI::App.find("com.cuypay.app")
+    UI.user_error!("App com.cuypay.app no encontrada") unless app
+    UI.header("Nombre actual: #{app.name}")
+    info = app.fetch_edit_app_info || app.fetch_live_app_info
+    UI.user_error!("No hay AppInfo editable") unless info
+    locs = info.get_app_info_localizations
+    UI.message("Localizaciones: #{locs.map { |l| "#{l.locale}=#{l.name}" }.join(', ')}")
+    candidates = (ENV["ASC_APP_NAMES"] || "Neo").split("|").map(&:strip).reject(&:empty?)
+    done = nil
+    candidates.each do |name|
+      begin
+        locs.each { |l| l.update(attributes: { name: name }) }
+        done = name
+        break
+      rescue => e
+        UI.important("«#{name}» rechazado: #{e.message.to_s[0, 300]}")
+      end
+    end
+    UI.user_error!("Ningún nombre fue aceptado") unless done
+    UI.success("RENAMED_TO=#{done}")
+  end
+
   lane :asc_status do
     api_key = asc_key
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
