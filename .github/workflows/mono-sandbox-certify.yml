@@ -3,6 +3,14 @@ name: Mono Sandbox Certify
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "sandbox_certify (pruebas en sandbox) o prod_check (solo lectura OAuth + cuenta origen en producción)"
+        required: true
+        default: "sandbox_certify"
+        type: choice
+        options:
+          - sandbox_certify
+          - prod_check
       target_key:
         description: "Llave Bre-B de prueba en Mono Sandbox"
         required: true
@@ -22,7 +30,44 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
+      - name: Check Mono Production OAuth & Tenant Account (Read-Only)
+        if: github.event.inputs.mode == 'prod_check'
+        env:
+          MONO_CLIENT_ID: ${{ secrets.MONO_CLIENT_ID }}
+          MONO_CLIENT_SECRET: ${{ secrets.MONO_CLIENT_SECRET }}
+        run: |
+          node -e '
+            (async () => {
+              const baseUrl = "https://breb-participant.mono.la";
+              const authRes = await fetch(`${baseUrl}/api/v1/oauth/token`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  grant_type: "client_credentials",
+                  client_id: process.env.MONO_CLIENT_ID,
+                  client_secret: process.env.MONO_CLIENT_SECRET,
+                  scope: "outgoing_transfers target_resolutions tenant_accounts",
+                }),
+              });
+              const authText = await authRes.text();
+              let authJson = null;
+              try { authJson = JSON.parse(authText); } catch {}
+              console.log("PROD OAuth status:", authRes.status);
+              if (!authRes.ok || !authJson?.access_token) {
+                console.log("PROD OAuth response:", authText.slice(0, 300));
+                process.exit(1);
+              }
+              const accRes = await fetch(`${baseUrl}/api/v1/tenant/accounts`, {
+                headers: { Authorization: `Bearer ${authJson.access_token}` },
+              });
+              const accText = await accRes.text();
+              console.log("PROD Tenant accounts status:", accRes.status, accText.slice(0, 300));
+              if (!accRes.ok) process.exit(1);
+            })().catch((e) => { console.error(e); process.exit(1); });
+          '
+
       - name: Run Mono Sandbox Certification Checklist
+        if: github.event.inputs.mode == 'sandbox_certify'
         env:
           MONO_BASE_URL: ${{ vars.MONO_BASE_URL || 'https://breb-participant.sandbox.mono.la' }}
           MONO_CLIENT_ID: ${{ secrets.MONO_CLIENT_ID }}
@@ -33,6 +78,7 @@ jobs:
         run: npm run mono:certify
 
       - name: Verify Live Webhook Endpoint on www.neolatam.com/Webhook
+        if: github.event.inputs.mode == 'sandbox_certify'
         env:
           MONO_WEBHOOK_SECRET: ${{ secrets.MONO_WEBHOOK_SECRET }}
         run: |
