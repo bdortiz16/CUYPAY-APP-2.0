@@ -276,6 +276,8 @@ describe('Identidad bancaria: nombre bloqueado y rostro para acciones sensibles'
     const me = await c.call('GET', '/v1/me');
     expect(me.body.firstName).toBe('Bryan David');
     expect(me.body.lastName).toBe('Ortiz Ospina');
+    expect(me.body.documentType).toBe('cedula_ciudadania');
+    expect(me.body.documentNumberMasked).toBe('•••• 4050');
     const rec = await env.container.deps.repos.kyc.byUser(c.session.userId);
     expect(rec).toMatchObject({ documentType: 'cedula_ciudadania', documentNumber: '1020304050', dateOfBirth: '1990-05-17' });
   });
@@ -284,7 +286,9 @@ describe('Identidad bancaria: nombre bloqueado y rostro para acciones sensibles'
     env = await makeEnv({ SUMSUB_FACE_LEVEL_NAME: FACE_LEVEL });
     const c = await registerUser(env);
     await setPassword(c);
-    expect((await c.call('GET', '/v1/me/security')).body.faceRequired).toBe(false);
+    const secBefore = (await c.call('GET', '/v1/me/security')).body;
+    expect(secBefore.faceRequired).toBe(false);
+    expect(secBefore.emailOtpAvailable).toBe(true);
     await approveKyc(env, c);
     expect((await c.call('GET', '/v1/me/security')).body.faceRequired).toBe(true);
 

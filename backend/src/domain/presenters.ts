@@ -1,7 +1,7 @@
 import { rateToNumber, toSafeNumber } from '../lib/money.js';
 import type { LimitsSnapshot } from '../services/limits.js';
 import type { WalletBalance } from '../services/ledger.js';
-import type { AmlCheck, Beneficiary, BrebKey, BrebResolution, Card, Device, Quote, Transaction, User } from './types.js';
+import type { AmlCheck, Beneficiary, BrebKey, BrebResolution, Card, Device, KycApplicant, Quote, Transaction, User } from './types.js';
 import { maskDocument, maskHolderName } from '../services/beneficiaries.js';
 
 /** Serialización a los JSON del contrato (camelCase, ISO-8601, enteros en unidades menores). */
@@ -9,7 +9,7 @@ import { maskDocument, maskHolderName } from '../services/beneficiaries.js';
 const iso = (d: Date) => d.toISOString();
 const n = toSafeNumber;
 
-export const presentUser = (u: User) => ({
+export const presentUser = (u: User, kyc?: KycApplicant | null) => ({
   id: u.id,
   firstName: u.firstName,
   lastName: u.lastName,
@@ -22,6 +22,8 @@ export const presentUser = (u: User) => ({
   tier: u.tier,
   /** Nombre verificado con el documento (KYC aprobado en Sumsub): la app no permite editarlo. */
   identityLocked: u.kycStatus === 'approved',
+  documentType: kyc?.documentType ?? null,
+  documentNumberMasked: kyc?.documentNumber ? `•••• ${kyc.documentNumber.slice(-4)}` : null,
   createdAt: iso(u.createdAt),
 });
 
@@ -33,12 +35,13 @@ export const presentSession = (s: { accessToken: string; refreshToken: string; e
   user: presentUser(s.user),
 });
 
-export const presentDevice = (d: Device, currentDeviceId: string) => ({
+export const presentDevice = (d: Device, currentDeviceId: string, cooldownEndsAt?: Date | null) => ({
   id: d.id,
   name: d.name,
   createdAt: iso(d.createdAt),
   lastUsedAt: d.lastUsedAt ? iso(d.lastUsedAt) : null,
   current: d.id === currentDeviceId,
+  cooldownEndsAt: cooldownEndsAt ? iso(cooldownEndsAt) : null,
 });
 
 export const presentWallet = (w: WalletBalance) => ({

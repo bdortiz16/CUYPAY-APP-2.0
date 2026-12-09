@@ -20,8 +20,48 @@ struct User: Codable, Hashable, Sendable, Identifiable {
     var createdAt: Date
     /// Nombre verificado con el documento (Sumsub): no se puede editar en la app.
     var identityLocked: Bool? = nil
+    /// Metadatos enmascarados del documento verificado en Sumsub (solo lectura).
+    var documentType: String? = nil
+    var documentNumberMasked: String? = nil
 
     var fullName: String { "\(firstName) \(lastName)" }
+
+    /// Nombre con inicial en mayúscula por palabra (evita "bryan David" sin alterar apellidos compuestos).
+    var displayFullName: String {
+        let words = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: " ", omittingEmptySubsequences: true)
+        return words.map { word in
+            let s = String(word)
+            if s.count > 1 && (s == s.lowercased() || s == s.uppercased()) {
+                return s.localizedCapitalized
+            }
+            guard let first = s.first else { return s }
+            return String(first).uppercased() + s.dropFirst()
+        }.joined(separator: " ")
+    }
+
+    /// Celular formateado para lectura bancaria (`+57 315 410 3792`).
+    var formattedPhone: String {
+        let digits = phone.filter(\.isASCIIDigit)
+        if digits.count == 12, digits.hasPrefix("57") {
+            let local = Array(digits.dropFirst(2))
+            return "+57 \(String(local[0..<3])) \(String(local[3..<6])) \(String(local[6..<10]))"
+        }
+        return phone
+    }
+
+    var documentSummary: String? {
+        guard let masked = documentNumberMasked, !masked.isEmpty else { return nil }
+        let label: String
+        switch documentType {
+        case "cedula_ciudadania": label = "C.C."
+        case "cedula_extranjeria": label = "C.E."
+        case "pasaporte": label = "Pasaporte"
+        default: label = "Documento"
+        }
+        return "\(label) \(masked)"
+    }
+
     var initials: String {
         let first = firstName.first.map(String.init) ?? ""
         let last = lastName.first.map(String.init) ?? ""
@@ -526,6 +566,8 @@ struct SecuritySettingsResponse: Codable, Hashable, Sendable {
     var allowedIdleOptions: [Int]
     /// Si es `true`, cambiar contraseña o celular/correo pide validación facial.
     var faceRequired: Bool? = nil
+    /// Indica si el envío de códigos OTP por correo está activo.
+    var emailOtpAvailable: Bool? = nil
 }
 
 struct ChangePasswordRequest: Codable, Hashable, Sendable {
@@ -781,6 +823,7 @@ struct Device: Codable, Hashable, Sendable, Identifiable {
     var createdAt: Date
     var lastUsedAt: Date?
     var current: Bool
+    var cooldownEndsAt: Date? = nil
 }
 
 // MARK: - Requests auxiliares

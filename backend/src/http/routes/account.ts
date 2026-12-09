@@ -62,7 +62,8 @@ export function registerAccountRoutes(app: FastifyInstance, { deps, services }: 
     if (process.env.AUTO_APPROVE_KYC === 'true' && user.kycStatus !== 'approved') {
       await services.kyc.applyStatus(user, 'approved', { applicantId: null, reviewAnswer: 'GREEN', rejectLabels: [], rejectType: null });
     }
-    return presentUser(user);
+    const kyc = await deps.repos.kyc.byUser(user.id);
+    return presentUser(user, kyc);
   });
 
   app.put('/me', auth, async (req) => {
@@ -75,7 +76,8 @@ export function registerAccountRoutes(app: FastifyInstance, { deps, services }: 
     const proof = contactChanging ? await services.identity.checkFaceProof(user, 'contact_change', faceProof) : null;
     const updated = await services.auth.updateProfile(req.auth!.userId, body);
     await services.identity.consumeFaceProof(proof);
-    return presentUser(updated);
+    const kyc = await deps.repos.kyc.byUser(updated.id);
+    return presentUser(updated, kyc);
   });
 
   app.post('/me/contact/otp/request', authRl, async (req) => {
@@ -95,7 +97,8 @@ export function registerAccountRoutes(app: FastifyInstance, { deps, services }: 
     const proof = await services.identity.checkFaceProof(await h.currentUser(req), 'contact_change', faceProof);
     const updated = await services.auth.confirmContactUpdate(req.auth!.userId, body);
     await services.identity.consumeFaceProof(proof);
-    return presentUser(updated);
+    const kyc = await deps.repos.kyc.byUser(updated.id);
+    return presentUser(updated, kyc);
   });
 
   // ── Verificación con rostro (Sumsub face authentication) para acciones sensibles ──
@@ -164,6 +167,7 @@ export function registerAccountRoutes(app: FastifyInstance, { deps, services }: 
       hasPassword: Boolean(user.passwordHash),
       allowedIdleOptions: [0, 60, 300, 900],
       faceRequired: await services.identity.faceRequired(user),
+      emailOtpAvailable: Boolean(deps.emailOtp?.isConfigured),
     };
   });
 
