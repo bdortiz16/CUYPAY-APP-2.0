@@ -76,6 +76,7 @@ export class MockMonoGateway implements MonoGateway {
     seed('0012345678', 'Café San Alberto', '', 'NIT', '900123456', 'Redeban Bre-B');
     seed('@panaderialapaz', 'Panadería La Paz SAS', '', 'NIT', '901654321', 'Credibanco Bre-B');
     seed('@joe123', 'Joe', 'Tester', 'CC', '1023711432', 'Bancoomeva');
+    seed('@boo062', 'Boo', 'Sandbox', 'CC', '1023711499', 'Bancoomeva');
     seed('sandbox@key_target_creditor_mismatch.err', 'Otro', 'Titular', 'CC', '99999999', 'Bancoomeva');
   }
 
