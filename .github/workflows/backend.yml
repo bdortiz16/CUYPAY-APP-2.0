@@ -58,6 +58,7 @@ jobs:
           TWILIO_WHATSAPP_CONTENT_SID: ${{ secrets.TWILIO_WHATSAPP_CONTENT_SID }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          SUMSUB_FACE_LEVEL_NAME: ${{ vars.SUMSUB_FACE_LEVEL_NAME }}
         run: |
           npm ci
           npm run build
@@ -83,6 +84,9 @@ jobs:
           fi
           if [ -n "$RESEND_FROM_EMAIL" ]; then
             echo "RESEND_FROM_EMAIL=$RESEND_FROM_EMAIL" >> .env.runtime
+          fi
+          if [ -n "$SUMSUB_FACE_LEVEL_NAME" ]; then
+            echo "SUMSUB_FACE_LEVEL_NAME=$SUMSUB_FACE_LEVEL_NAME" >> .env.runtime
           fi
           tar -czf /tmp/backend-dist.tar.gz dist .env.runtime
           rm -f .env.runtime

@@ -174,7 +174,6 @@ final class KYCService {
             // Enviado o aprobado → el backend confirma; cerrado al inicio → cancelado.
             let finished = sdk.status == .approved || sdk.status == .pending
                 || sdk.status == .temporarilyDeclined || sdk.status == .finallyRejected
-                || sdk.status == .actionCompleted
             continuation.resume(returning: finished)
         }
     }
