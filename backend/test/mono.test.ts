@@ -407,4 +407,78 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
     const providers = await env.container.services.admin.providers.check('mono');
     expect(providers).toMatchObject({ id: 'mono', status: 'operational' });
   });
+
+  it('procesa webhooks target_resolution y estados intermedios antes de outgoing_transfer.failed liberando fondos', async () => {
+    const mono = env.container.deps.mono as MockMonoGateway;
+    mono.defaultCreateState = 'created';
+    const c = await fundedUser(env, 25_000_000n);
+
+    const r = await c.call('POST', '/v1/beneficiaries/resolve', { alias: '3001234567' });
+    const tr = await c.signed('POST', '/v1/transfers', {
+      resolutionId: r.body.resolutionId,
+      amountMinor: 7_500_000,
+      idempotencyKey: 'mono-states-1',
+    });
+    expect(tr.status).toBe(201);
+    const txnId = tr.body.id as string;
+    const providerRef = (await env.container.deps.repos.transactions.byId(txnId))!.providerRef!;
+
+    const postWh = async (payloadObj: Record<string, unknown>) => {
+      const raw = JSON.stringify(payloadObj);
+      return env.app.inject({
+        method: 'POST',
+        url: '/v1/webhooks/mono',
+        headers: { 'content-type': 'application/json', 'mono-signature': mono.signWebhookPayload(raw) },
+        payload: raw,
+      });
+    };
+
+    // Target resolution webhooks (Created, Resolved, Failed)
+    for (const ev of ['target_resolution.created', 'target_resolution.resolved', 'target_resolution.failed']) {
+      const res = await postWh({ event: ev, data: { target_id: 'bbtgt_test_1', state: ev.split('.')[1] } });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ ok: true, kind: 'target_resolution' });
+    }
+
+    // Estados intermedios no liberan ni liquidan todavía (permanece pending con retención activa)
+    for (const st of ['created', 'processing', 'target_resolved', 'held', 'sent_to_breb_provider']) {
+      const res = await postWh({ event: `outgoing_transfer.${st}`, data: { id: providerRef, external_id: txnId, state: st } });
+      expect(res.statusCode).toBe(200);
+      const list = (await c.call('GET', '/v1/transactions')).body.items as Array<{ id: string; status: string }>;
+      expect(list.find((x) => x.id === txnId)?.status).toBe('pending');
+    }
+
+    // Webhook final failed -> libera retención completa
+    const failWh = await postWh({
+      event: 'outgoing_transfer.failed',
+      data: { id: providerRef, external_id: txnId, state: 'failed', failure_reason: 'breb_participant_timeout' },
+    });
+    expect(failWh.statusCode).toBe(200);
+
+    const list = (await c.call('GET', '/v1/transactions')).body.items as Array<{ id: string; status: string }>;
+    expect(list.find((x) => x.id === txnId)?.status).toBe('failed');
+    const wallets = (await c.call('GET', '/v1/wallets')).body.items;
+    expect(wallets[0]).toMatchObject({ balanceMinor: 25_000_000, availableMinor: 25_000_000, heldMinor: 0 });
+  });
+
+  it('revierte retención y límites cuando Mono rechaza el batch síncronamente', async () => {
+    const mono = env.container.deps.mono as MockMonoGateway;
+    const c = await fundedUser(env, 12_000_000n);
+
+    const r = await c.call('POST', '/v1/beneficiaries/resolve', { alias: '3001234567' });
+    // Simular que el target_id expiró antes de crear la transferencia -> batchStatus: 'rejected'
+    mono.targetsById.clear();
+
+    const tr = await c.signed('POST', '/v1/transfers', {
+      resolutionId: r.body.resolutionId,
+      amountMinor: 5_000_000,
+      idempotencyKey: 'mono-sync-rej-1',
+    });
+    expect(tr.status).toBe(424);
+    expect(tr.body.error.code).toBe('PROVIDER_ERROR');
+    expect(tr.body.error.details.code).toBe('target_not_found');
+
+    const wallets = (await c.call('GET', '/v1/wallets')).body.items;
+    expect(wallets[0]).toMatchObject({ balanceMinor: 12_000_000, availableMinor: 12_000_000, heldMinor: 0 });
+  });
 });
