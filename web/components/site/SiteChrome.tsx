@@ -32,18 +32,6 @@ export function SiteHeader() {
 
   return (
     <div className={s.chromeWrap} onMouseLeave={() => setOpenMenu(null)}>
-      {/* Barra superior de anuncio Neo */}
-      <div className={s.announcementBar}>
-        <div className={s.announcementInner}>
-          <span>
-            Pagos inmediatos COP ↔ BRL con llave Bre-B, PIX directo y tarjetas virtuales Apple Pay
-          </span>
-          <Link href="/#contacto" className={s.announcementCta} onClick={closeAll}>
-            Agenda una reunión
-          </Link>
-        </div>
-      </div>
-
       {/* Navegación principal Neo */}
       <header className={s.siteHeader}>
         <div className={`container ${s.headerInner}`}>

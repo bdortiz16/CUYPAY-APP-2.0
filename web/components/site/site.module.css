@@ -6,45 +6,6 @@
   width: 100%;
 }
 
-.announcementBar {
-  background: var(--canvas);
-  color: var(--ink);
-  border-bottom: 1px solid rgba(11, 18, 56, 0.08);
-  font-size: 13px;
-  line-height: 1.4;
-  padding: 9px 16px;
-}
-
-.announcementInner {
-  max-width: var(--container);
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  text-align: center;
-}
-
-.announcementCta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--blue);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 5px 14px;
-  border-radius: 9999px;
-  text-decoration: none;
-  transition: background-color 0.2s ease, transform 0.15s ease;
-}
-
-.announcementCta:hover {
-  background: var(--blue-hover);
-  transform: translateY(-1px);
-}
-
 .siteHeader {
   position: relative;
   background: var(--white);
