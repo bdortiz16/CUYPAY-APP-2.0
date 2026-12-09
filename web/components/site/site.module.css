@@ -154,31 +154,6 @@
   gap: 12px;
 }
 
-.regionsGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-right: 6px;
-}
-
-.regionsLabel {
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-
-.regionChip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 9999px;
-  background: var(--canvas);
-  border: 1px solid rgba(11, 18, 56, 0.08);
-  font-size: 14px;
-  line-height: 1;
-}
-
 .btnHeaderOutline {
   display: inline-flex;
   align-items: center;
@@ -617,7 +592,6 @@
 
 @media (max-width: 1024px) {
   .nav,
-  .regionsGroup,
   .megaMenuWrap {
     display: none;
   }

@@ -128,12 +128,6 @@ export function SiteHeader() {
           </div>
 
           <div className={s.headerRight}>
-            <div className={s.regionsGroup} aria-label="Corredores activos">
-              <span className={s.regionsLabel}>Regiones</span>
-              <span className={s.regionChip} title="Colombia · COP / Bre-B">🇨🇴</span>
-              <span className={s.regionChip} title="Brasil · BRL / PIX">🇧🇷</span>
-            </div>
-
             <Link href="/admin-portal/" className={s.btnHeaderOutline} onClick={closeAll}>
               Iniciar sesión
             </Link>
