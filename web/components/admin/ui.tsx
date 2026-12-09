@@ -137,6 +137,7 @@ export const ALERT_TYPE: Record<string, string> = {
   multiple_devices: "Múltiples dispositivos",
   structuring: "Fraccionamiento",
   face_mismatch: "Rostro no coincide",
+  reapplied_overdraft: "Desajuste Bre-B (reapplied)",
 };
 export const RESOLUTION: Record<string, string> = {
   false_positive: "Falso positivo",

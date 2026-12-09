@@ -280,6 +280,7 @@ export class TransferService {
     }
 
     if (state === 'reversed') {
+      // Estado FINAL en Mono: llega sobre una dispersión `successful` o `reapplied` (nunca hay `reapplied` después).
       if (txn.status === 'completed') {
         await this.ledger.reverseTransaction(txn.id);
         await this.limits.voidFor(txn.id);
@@ -288,7 +289,7 @@ export class TransferService {
         txn.updatedAt = now;
         await this.d.repos.transactions.update(txn);
         await this.d.events.publish({ type: 'transaction.updated', txn: { ...txn } });
-        this.d.logger.warn({ txnId: txn.id, providerRef: txn.providerRef }, 'mono transfer reversed by reconciliation webhook');
+        this.d.logger.warn({ txnId: txn.id, providerRef: txn.providerRef }, 'mono transfer reversed by reconciliation webhook (final)');
       } else if (txn.status === 'pending') {
         await this.fail(txn, reason ?? 'mono_reversed');
       }
@@ -296,16 +297,62 @@ export class TransferService {
     }
 
     if (state === 'reapplied') {
-      if (txn.status === 'reversed') {
-        await this.ledger.hold(txn.userId, txn.currency, txn.amountMinor + txn.feeMinor, txn.id);
+      // Llega sobre una dispersión que había quedado en `failed` cuando Bre-B confirma tardíamente que sí liquidó.
+      if (txn.status === 'failed') {
+        const total = txn.amountMinor + txn.feeMinor;
+        const wallet = await this.ledger.wallet(txn.userId, txn.currency);
+        const covered = wallet.availableMinor >= total;
+        const shortfallMinor = covered ? 0n : total - wallet.availableMinor;
+
+        // Se vuelve a debitar contablemente (hold + settleHold) para mantener el libro cuadrado contra breb_settlement.
+        await this.ledger.hold(txn.userId, txn.currency, total, txn.id);
         await this.ledger.settleHold(txn.userId, txn.currency, txn.amountMinor, txn.feeMinor, txn.id);
         await this.limits.record(txn.userId, 'transfer_out', txn.amountMinor, txn.id);
+
         txn.status = 'completed';
-        txn.failureReason = null;
+        txn.failureReason = reason ? `reapplied:${reason}` : null;
+        if (!covered) txn.flagged = true;
         txn.updatedAt = now;
         await this.d.repos.transactions.update(txn);
         await this.d.events.publish({ type: 'transaction.updated', txn: { ...txn } });
-        this.d.logger.info({ txnId: txn.id, providerRef: txn.providerRef }, 'mono transfer reapplied by reconciliation webhook');
+
+        if (!covered) {
+          // El usuario ya usó parcial o totalmente el saldo devuelto: congelar retiros/operaciones y escalar a Riesgo/Cobranza.
+          const { getCustomerControl } = await import('./runtime-config.js');
+          const control = await getCustomerControl(this.d, txn.userId);
+          if (control.status !== 'frozen') {
+            control.status = 'frozen';
+            control.frozenAt = now;
+            control.frozenReason = `Saldo en descubierto (${Number(shortfallMinor)} minor COP) por reaplicación Bre-B (${txn.id})`;
+            control.updatedAt = now;
+            await this.d.repos.customerControls.upsert(control);
+          }
+
+          const alert = {
+            id: newId('alr', now),
+            type: 'reapplied_overdraft' as const,
+            severity: 'high' as const,
+            customerId: txn.userId,
+            transactionId: txn.id,
+            description: `Dispersión ${txn.id} reaplicada por Bre-B tras failed previo sin saldo suficiente (descubierto ${Number(shortfallMinor)} minor COP). Cuenta congelada para cobro/compensación.`,
+            uiafSuggested: false,
+            status: 'open' as const,
+            resolution: null,
+            resolutionNote: null,
+            reportToUiaf: false,
+            createdAt: now,
+            resolvedAt: null,
+            resolvedBy: null,
+          };
+          await this.d.repos.alerts.create(alert);
+          await this.d.events.publish({ type: 'compliance.alert', alert });
+          this.d.logger.error(
+            { txnId: txn.id, userId: txn.userId, providerRef: txn.providerRef, shortfallMinor: Number(shortfallMinor) },
+            'mono transfer reapplied with insufficient balance: ledger debited, account frozen, alert created',
+          );
+        } else {
+          this.d.logger.info({ txnId: txn.id, providerRef: txn.providerRef }, 'mono transfer reapplied from failed: balance debited and completed');
+        }
       } else if (txn.status === 'pending') {
         await this.ledger.settleHold(txn.userId, txn.currency, txn.amountMinor, txn.feeMinor, txn.id);
         txn.status = 'completed';
@@ -314,6 +361,7 @@ export class TransferService {
         await this.d.repos.transactions.update(txn);
         await this.d.events.publish({ type: 'transaction.updated', txn: { ...txn } });
       }
+      // Si ya estaba `reversed` (final) o `completed`, no se vuelve a debitar.
     }
   }
 

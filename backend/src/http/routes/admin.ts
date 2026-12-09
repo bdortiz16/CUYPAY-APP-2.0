@@ -359,7 +359,18 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
     const q = parse(
       z.object({
         status: z.enum(['open', 'resolved']).optional(),
-        type: z.enum(['deposit_over_limit', 'aml_hit', 'velocity', 'large_transaction', 'multiple_devices', 'structuring', 'face_mismatch']).optional(),
+        type: z
+          .enum([
+            'deposit_over_limit',
+            'aml_hit',
+            'velocity',
+            'large_transaction',
+            'multiple_devices',
+            'structuring',
+            'face_mismatch',
+            'reapplied_overdraft',
+          ])
+          .optional(),
         customerId: Id.optional(),
       }),
       req.query,

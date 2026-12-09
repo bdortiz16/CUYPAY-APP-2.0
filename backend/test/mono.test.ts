@@ -254,7 +254,7 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
 
   afterEach(() => env.close());
 
-  it('resuelve llave, crea envío con target_id, procesa webhook successful → reversed → reapplied y mantiene libro cuadrado', async () => {
+  it('resuelve llave, crea envío con target_id, procesa successful → reversed (final) y mantiene libro cuadrado', async () => {
     const mono = env.container.deps.mono as MockMonoGateway;
     expect(mono).toBeTruthy();
     mono.defaultCreateState = 'sent_to_breb_provider';
@@ -294,7 +294,6 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
     });
     expect(badWh.statusCode).toBe(401);
 
-    // 4) Webhook successful válido -> liquida retención y marca completed
     const sendWebhook = async (payloadObj: Record<string, unknown>) => {
       const raw = JSON.stringify(payloadObj);
       const sig = mono.signWebhookPayload(raw);
@@ -306,6 +305,7 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
       });
     };
 
+    // 4) Webhook successful válido -> liquida retención y marca completed
     const whOk = await sendWebhook({
       event: 'outgoing_transfer.successful',
       data: { id: providerRef, external_id: txnId, state: 'successful' },
@@ -322,10 +322,10 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
     expect(wallets[0]).toMatchObject({ balanceMinor: 20_000_000, availableMinor: 20_000_000, heldMinor: 0 });
     expect(await getTxnStatus(txnId)).toBe('completed');
 
-    // 5) Webhook de reconciliación tardía: outgoing_transfer.reversed -> devuelve dinero al cliente
+    // 5) Webhook de reconciliación tardía: outgoing_transfer.reversed -> devuelve dinero al cliente y es FINAL
     const whRev = await sendWebhook({
       event: 'outgoing_transfer.reversed',
-      data: { id: providerRef, external_id: txnId, state: 'reversed', failure_reason: 'banrep_settlement_reversed' },
+      data: { id: providerRef, external_id: txnId, state: 'reversed', state_reason: 'banrep_settlement_reversed' },
     });
     expect(whRev.statusCode).toBe(200);
     mono.setTransferState(providerRef, 'reversed');
@@ -334,22 +334,84 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
     expect(wallets[0]).toMatchObject({ balanceMinor: 30_000_000, availableMinor: 30_000_000, heldMinor: 0 });
     expect(await getTxnStatus(txnId)).toBe('reversed');
 
-    // 6) Webhook outgoing_transfer.reapplied -> vuelve a debitar y marcar completed
-    const whReapp = await sendWebhook({
-      event: 'outgoing_transfer.reapplied',
-      data: { id: providerRef, external_id: txnId, state: 'reapplied' },
-    });
-    expect(whReapp.statusCode).toBe(200);
-    mono.setTransferState(providerRef, 'reapplied');
-
-    wallets = (await c.call('GET', '/v1/wallets')).body.items;
-    expect(wallets[0]).toMatchObject({ balanceMinor: 20_000_000, availableMinor: 20_000_000, heldMinor: 0 });
-    expect(await getTxnStatus(txnId)).toBe('completed');
-
     // Conciliación de tesorería no marca quiebre falso sobre envíos Mono
     const recon = await env.container.services.admin.treasury.reconcile(null, 'mono recon check');
     const transferBreaks = recon.breaks.filter((b: { reference: string }) => b.reference === providerRef);
     expect(transferBreaks).toHaveLength(0);
+  });
+
+  it('procesa failed → outgoing_transfer.reapplied cuando hay saldo y también cuando el usuario ya lo gastó (congelamiento + alerta)', async () => {
+    const mono = env.container.deps.mono as MockMonoGateway;
+    mono.defaultCreateState = 'sent_to_breb_provider';
+
+    const sendWebhook = async (payloadObj: Record<string, unknown>) => {
+      const raw = JSON.stringify(payloadObj);
+      return env.app.inject({
+        method: 'POST',
+        url: '/v1/webhooks/mono',
+        headers: { 'content-type': 'application/json', 'mono-signature': mono.signWebhookPayload(raw) },
+        payload: raw,
+      });
+    };
+
+    // Caso A: failed -> reapplied con saldo suficiente (vuelve a debitar y queda completed sin congelar)
+    const c1 = await fundedUser(env, 30_000_000n, { phone: '+573001112201', email: 'cliente1@neolatam.com' });
+    const r1 = await c1.call('POST', '/v1/beneficiaries/resolve', { alias: '3001234567' });
+    const tr1 = await c1.signed('POST', '/v1/transfers', {
+      resolutionId: r1.body.resolutionId,
+      amountMinor: 10_000_000,
+      idempotencyKey: 'mono-reapp-ok-1',
+    });
+    const txn1 = tr1.body.id as string;
+    const ref1 = (await env.container.deps.repos.transactions.byId(txn1))!.providerRef!;
+
+    expect((await sendWebhook({ event: 'outgoing_transfer.failed', data: { id: ref1, external_id: txn1, state: 'failed', state_reason: 'tx_breb_timeout' } })).statusCode).toBe(200);
+    let w1 = (await c1.call('GET', '/v1/wallets')).body.items;
+    expect(w1[0]).toMatchObject({ balanceMinor: 30_000_000, availableMinor: 30_000_000, heldMinor: 0 });
+
+    expect((await sendWebhook({ event: 'outgoing_transfer.reapplied', data: { id: ref1, external_id: txn1, state: 'reapplied' } })).statusCode).toBe(200);
+    mono.setTransferState(ref1, 'reapplied');
+    w1 = (await c1.call('GET', '/v1/wallets')).body.items;
+    expect(w1[0]).toMatchObject({ balanceMinor: 20_000_000, availableMinor: 20_000_000, heldMinor: 0 });
+    const list1 = (await c1.call('GET', '/v1/transactions')).body.items as Array<{ id: string; status: string }>;
+    expect(list1.find((x) => x.id === txn1)?.status).toBe('completed');
+    const recon = await env.container.services.admin.treasury.reconcile(null, 'mono reapplied check');
+    expect(recon.breaks.filter((b: { reference: string }) => b.reference === ref1)).toHaveLength(0);
+
+    // Caso B: failed -> usuario gasta 8M de 10M -> reapplied debita igual, deja saldo negativo, congela cuenta y levanta alerta
+    const c2 = await fundedUser(env, 10_000_000n, { phone: '+573001112202', email: 'cliente2@neolatam.com' });
+    const r2 = await c2.call('POST', '/v1/beneficiaries/resolve', { alias: '3001234567' });
+    const tr2 = await c2.signed('POST', '/v1/transfers', {
+      resolutionId: r2.body.resolutionId,
+      amountMinor: 10_000_000,
+      idempotencyKey: 'mono-reapp-over-1',
+    });
+    const txn2 = tr2.body.id as string;
+    const ref2 = (await env.container.deps.repos.transactions.byId(txn2))!.providerRef!;
+
+    // Llega failed -> recupera sus 10M
+    expect((await sendWebhook({ event: 'outgoing_transfer.failed', data: { id: ref2, external_id: txn2, state: 'failed', state_reason: 'tx_breb_timeout' } })).statusCode).toBe(200);
+    // Usuario gasta 8M antes del webhook reapplied -> solo le quedan 2M
+    const rSpend = await c2.call('POST', '/v1/beneficiaries/resolve', { alias: '3109876543' });
+    const trSpend = await c2.signed('POST', '/v1/transfers', {
+      resolutionId: rSpend.body.resolutionId,
+      amountMinor: 8_000_000,
+      idempotencyKey: 'mono-reapp-spend-1',
+    });
+    const spendRef = (await env.container.deps.repos.transactions.byId(trSpend.body.id))!.providerRef!;
+    await sendWebhook({ event: 'outgoing_transfer.successful', data: { id: spendRef, external_id: trSpend.body.id, state: 'successful' } });
+
+    // Ahora llega reapplied por los 10M -> debita 10M sobre 2M disponibles = -8M, marca completed/flagged, congela y alerta
+    expect((await sendWebhook({ event: 'outgoing_transfer.reapplied', data: { id: ref2, external_id: txn2, state: 'reapplied' } })).statusCode).toBe(200);
+    const w2 = (await c2.call('GET', '/v1/wallets')).body.items;
+    expect(w2[0]).toMatchObject({ balanceMinor: -8_000_000, availableMinor: -8_000_000, heldMinor: 0 });
+    const stored2 = await env.container.deps.repos.transactions.byId(txn2);
+    expect(stored2).toMatchObject({ status: 'completed', flagged: true });
+
+    const control = await env.container.deps.repos.customerControls.get(stored2!.userId);
+    expect(control?.status).toBe('frozen');
+    const alerts = (await env.container.deps.repos.alerts.list()).filter((a) => a.transactionId === txn2);
+    expect(alerts[0]).toMatchObject({ type: 'reapplied_overdraft', severity: 'high', status: 'open' });
   });
 
   it('protege envíos a beneficiarios guardados con expected_creditor si la llave cambió de titular y libera retención', async () => {

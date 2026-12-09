@@ -416,7 +416,8 @@ export type AlertType =
   | "large_transaction"
   | "multiple_devices"
   | "structuring"
-  | "face_mismatch";
+  | "face_mismatch"
+  | "reapplied_overdraft";
 
 export type AlertResolution = "false_positive" | "customer_contacted" | "frozen" | "reported";
 
