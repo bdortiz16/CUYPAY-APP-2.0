@@ -1446,7 +1446,7 @@ struct EditContactProfileSheet: View {
     @State private var errorMessage: String?
     @State private var didInitialize = false
     @State private var faceRequired = false
-    @State private var emailOtpAvailable = false
+    @State private var emailOtpAvailable = true
     @State private var faceProof: String?
     @State private var preferredEmailChannel = "email"
     @State private var showHelpSheet = false
@@ -1514,10 +1514,11 @@ struct EditContactProfileSheet: View {
         }
     }
 
-    /// Para cambios de correo sin cambio de celular se prefiere enviar el código al correo si está disponible.
+    /// Verificar o cambiar correo envía el código al correo; cambiar celular lo envía al nuevo WhatsApp.
     private var activeOtpChannel: String {
+        if target == .verifyEmail { return "email" }
         if phoneChanged { return "whatsapp" }
-        if (emailChanged || target == .verifyEmail) && emailOtpAvailable {
+        if emailChanged && emailOtpAvailable {
             return preferredEmailChannel
         }
         return "whatsapp"
@@ -1646,9 +1647,11 @@ struct EditContactProfileSheet: View {
             .task {
                 if let sec = try? await app.api.securitySettings() {
                     faceRequired = sec.faceRequired == true
-                    emailOtpAvailable = sec.emailOtpAvailable ?? false
-                    if !emailOtpAvailable {
-                        preferredEmailChannel = "whatsapp"
+                    if let available = sec.emailOtpAvailable {
+                        emailOtpAvailable = available
+                        if !available {
+                            preferredEmailChannel = "whatsapp"
+                        }
                     }
                 }
             }
