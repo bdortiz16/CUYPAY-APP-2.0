@@ -301,6 +301,7 @@ describe('Validación de existencia de correo (typos, temporales y DNS MX)', () 
     await expect(assertDeliverableEmail('juan@gmial.com', { isLive: true })).rejects.toThrow(/gmail\.com/i);
     await expect(assertDeliverableEmail('pepe@yopmail.com', { isLive: true })).rejects.toThrow(/temporales ni genéricos/i);
     await expect(assertDeliverableEmail('cliente@cuypay.com', { isLive: true })).rejects.toThrow(/genérico/i);
+    await expect(assertDeliverableEmail('cliente@neolatam.com', { isLive: true })).rejects.toThrow(/genérico/i);
 
     const notFoundMx = async () => {
       const err = new Error('queryMx ENOTFOUND dominio-falso-inexistente.com') as NodeJS.ErrnoException;

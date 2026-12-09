@@ -14,6 +14,7 @@ import type {
   AlertType,
   AuditEntry,
   ComplianceAlert,
+  KycMigrationReport,
   Device,
   FxConfig,
   KycStatus,
@@ -245,17 +246,17 @@ function seed(): State {
     maxAmountMinor: 2_000_000_000,
     enabled: true,
     updatedAt: iso(now - 2 * DAY),
-    updatedBy: "tesoreria@cuypay.com",
+    updatedBy: "tesoreria@neolatam.com",
   };
 
   const admins: State["admins"] = [
-    { id: "adm_dev", email: "admin@cuypay.com", name: "Admin (dev)", role: "owner", status: "active", lastLoginAt: iso(now - 2 * DAY), createdAt: iso(now - 130 * DAY) },
-    { id: "adm_owner", email: "owner@cuypay.com", name: "Brayan Ortiz", role: "owner", status: "active", lastLoginAt: iso(now - 3_600_000), createdAt: iso(now - 120 * DAY) },
-    { id: "adm_comp", email: "cumplimiento@cuypay.com", name: "Laura Restrepo", role: "compliance", status: "active", lastLoginAt: iso(now - 5 * 3_600_000), createdAt: iso(now - 90 * DAY) },
-    { id: "adm_treas", email: "tesoreria@cuypay.com", name: "Andrés Mejía", role: "treasury", status: "active", lastLoginAt: iso(now - DAY), createdAt: iso(now - 80 * DAY) },
-    { id: "adm_supp", email: "soporte@cuypay.com", name: "Camila Ospina", role: "support", status: "active", lastLoginAt: iso(now - 2 * 3_600_000), createdAt: iso(now - 60 * DAY) },
-    { id: "adm_view", email: "lectura@cuypay.com", name: "Auditor externo", role: "viewer", status: "active", lastLoginAt: null, createdAt: iso(now - 10 * DAY) },
-    { id: "adm_old", email: "exempleado@cuypay.com", name: "Pedro Salazar", role: "support", status: "disabled", lastLoginAt: iso(now - 45 * DAY), createdAt: iso(now - 200 * DAY) },
+    { id: "adm_dev", email: "admin@neolatam.com", name: "Admin (dev)", role: "owner", status: "active", lastLoginAt: iso(now - 2 * DAY), createdAt: iso(now - 130 * DAY) },
+    { id: "adm_owner", email: "owner@neolatam.com", name: "Brayan Ortiz", role: "owner", status: "active", lastLoginAt: iso(now - 3_600_000), createdAt: iso(now - 120 * DAY) },
+    { id: "adm_comp", email: "cumplimiento@neolatam.com", name: "Laura Restrepo", role: "compliance", status: "active", lastLoginAt: iso(now - 5 * 3_600_000), createdAt: iso(now - 90 * DAY) },
+    { id: "adm_treas", email: "tesoreria@neolatam.com", name: "Andrés Mejía", role: "treasury", status: "active", lastLoginAt: iso(now - DAY), createdAt: iso(now - 80 * DAY) },
+    { id: "adm_supp", email: "soporte@neolatam.com", name: "Camila Ospina", role: "support", status: "active", lastLoginAt: iso(now - 2 * 3_600_000), createdAt: iso(now - 60 * DAY) },
+    { id: "adm_view", email: "lectura@neolatam.com", name: "Auditor externo", role: "viewer", status: "active", lastLoginAt: null, createdAt: iso(now - 10 * DAY) },
+    { id: "adm_old", email: "exempleado@neolatam.com", name: "Pedro Salazar", role: "support", status: "disabled", lastLoginAt: iso(now - 45 * DAY), createdAt: iso(now - 200 * DAY) },
   ];
 
   const customers: CustomerRec[] = [];
@@ -1412,6 +1413,60 @@ export function createMockApi(): AdminApi {
       c.notes.unshift(n);
       audit("customer.note", "customer", cid, n.text, null, { text: n.text });
     },
+    async resyncCustomerKyc(cid) {
+      await latency();
+      requirePerm("compliance:decide");
+      const c = findCustomer(cid);
+      if (!c.kyc.applicantId) throw new ApiError(404, "NOT_FOUND", "El cliente no tiene un applicant en Sumsub");
+      const title = (v: string) => v.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_m, p: string, l: string) => p + l.toUpperCase());
+      const before = { firstName: c.firstName, lastName: c.lastName };
+      c.firstName = title(c.firstName);
+      c.lastName = title(c.lastName);
+      const changed = before.firstName !== c.firstName || before.lastName !== c.lastName;
+      audit("customer.kyc_resync", "customer", cid, "Re-sincronización con Sumsub", before, { firstName: c.firstName, lastName: c.lastName });
+      emit({ type: "customer.updated", data: summary(c) });
+      return {
+        id: c.id,
+        firstName: c.firstName,
+        lastName: c.lastName,
+        documentType: "cedula_ciudadania",
+        documentNumberLast4: c.documentFull.slice(-4),
+        dateOfBirth: null,
+        reviewAnswer: c.kyc.reviewAnswer,
+        isSandboxMockDocument: false,
+        changed,
+      };
+    },
+    async migrateKyc(dryRun) {
+      await latency();
+      requirePerm("compliance:decide");
+      const report: KycMigrationReport = { dryRun, synced: [], reverify: [], errors: [] };
+      s.customers
+        .filter((c) => c.kycStatus === "approved")
+        .forEach((c, i) => {
+          const name = `${c.firstName} ${c.lastName}`;
+          // Simulación determinista: 1 de cada 6 aprobados no tiene documento de identidad en Sumsub.
+          if (i % 6 === 5) {
+            report.reverify.push({ id: c.id, name, reason: i % 12 === 5 ? "NO_APPLICANT" : "NO_ID_DOCUMENT" });
+            if (!dryRun) {
+              c.kycStatus = "retry";
+              c.tier = "basic";
+              c.kyc.status = "retry";
+              c.kyc.rejectLabels = ["REVERIFICATION_REQUIRED"];
+              c.kyc.updatedAt = new Date().toISOString();
+              emit({ type: "customer.updated", data: summary(c) });
+            }
+          } else {
+            report.synced.push({ id: c.id, name });
+          }
+        });
+      audit(dryRun ? "kyc.migrate.dry_run" : "kyc.migrate", "kyc", "-", "Migración KYC a Sumsub como fuente de verdad", null, {
+        synced: report.synced.length,
+        reverify: report.reverify.length,
+        errors: report.errors.length,
+      });
+      return report;
+    },
 
     async transactions(q) {
       await latency();
@@ -1646,7 +1701,7 @@ export function createMockApi(): AdminApi {
       await latency();
       requirePerm("admins:manage");
       requireReason(reason);
-      if (!/^[^@\s]+@cuypay\.com$/i.test(body.email)) throw new ApiError(400, "VALIDATION_ERROR", "Solo se permiten correos @cuypay.com.");
+      if (!/^[^@\s]+@(neolatam|cuypay)\.com$/i.test(body.email)) throw new ApiError(400, "VALIDATION_ERROR", "Solo se permiten correos @neolatam.com.");
       if (s.admins.some((a) => a.email.toLowerCase() === body.email.toLowerCase()))
         throw new ApiError(409, "CONFLICT", "Ya existe un usuario con ese correo.");
       const a: Admin = { id: id("adm"), email: body.email.toLowerCase(), name: body.name, role: body.role, status: "active", lastLoginAt: null, createdAt: new Date().toISOString() };

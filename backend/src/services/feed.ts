@@ -34,10 +34,18 @@ export class DeviceService {
   constructor(private readonly d: ServiceDeps) {}
 
   async list(userId: string, currentDeviceId: string) {
+    const nowMs = this.d.clock.now().getTime();
+    const hours = this.d.config.NEW_DEVICE_COOLDOWN_HOURS;
     const devices = (await this.d.repos.devices.listByUser(userId))
       .filter((x) => !x.revokedAt)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    return { items: devices.map((x) => presentDevice(x, currentDeviceId)) };
+    return {
+      items: devices.map((x) => {
+        const endsAtMs = x.cooldownFrom && hours > 0 ? new Date(x.cooldownFrom).getTime() + hours * 3_600_000 : 0;
+        const cooldownEndsAt = endsAtMs > nowMs ? new Date(endsAtMs) : null;
+        return presentDevice(x, currentDeviceId, cooldownEndsAt);
+      }),
+    };
   }
 
   async revoke(userId: string, deviceId: string) {

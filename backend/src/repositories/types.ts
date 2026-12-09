@@ -26,6 +26,7 @@ import type {
   SavingsConfig,
   Transaction,
   User,
+  SecurityTicket,
 } from '../domain/types.js';
 import type {
   AdminSession,
@@ -80,6 +81,7 @@ export interface RefreshTokenRepo {
   markUsed(id: string, at: Date): Promise<boolean>;
   revokeFamily(familyId: string, at: Date): Promise<void>;
   revokeByDevice(deviceId: string, at: Date): Promise<void>;
+  revokeByUser(userId: string, at: Date): Promise<void>;
 }
 
 export interface NonceRepo {
@@ -281,6 +283,12 @@ export interface PromissoryNoteRepo {
   nextSequence(): Promise<number>;
 }
 
+export interface SecurityTicketRepo {
+  create(t: SecurityTicket): Promise<void>;
+  update(t: SecurityTicket): Promise<void>;
+  byId(id: string): Promise<SecurityTicket | null>;
+}
+
 export interface Repositories {
   users: UserRepo;
   devices: DeviceRepo;
@@ -314,6 +322,7 @@ export interface Repositories {
   loans: LoanRepo;
   loanConfig: LoanConfigRepo;
   promissoryNotes: PromissoryNoteRepo;
+  securityTickets: SecurityTicketRepo;
 }
 
 

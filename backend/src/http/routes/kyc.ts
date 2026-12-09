@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { Container } from '../../container.js';
+import { AppError } from '../../lib/errors.js';
 import type { RouteHelpers } from '../app.js';
 
-export function registerKycRoutes(app: FastifyInstance, { services }: Container, h: RouteHelpers) {
+export function registerKycRoutes(app: FastifyInstance, { services, deps }: Container, h: RouteHelpers) {
   const auth = { preHandler: [h.authenticate] };
 
   app.post('/kyc/sumsub/token', auth, async (req) => {
@@ -22,7 +23,11 @@ export function registerKycRoutes(app: FastifyInstance, { services }: Container,
     return services.kyc.status(user);
   });
 
+  // Solo permitido en modo mock o con AUTO_APPROVE_KYC=true; en producción real no existe.
   app.post('/kyc/approve', auth, async (req) => {
+    if (deps.config.PROVIDERS_MODE === 'live' && process.env.AUTO_APPROVE_KYC !== 'true') {
+      throw new AppError('NOT_FOUND', 'Ruta no encontrada');
+    }
     const user = await h.currentUser(req);
     await services.kyc.applyStatus(user, 'approved', { applicantId: null, reviewAnswer: 'GREEN', rejectLabels: [], rejectType: null });
     return services.kyc.status(user);

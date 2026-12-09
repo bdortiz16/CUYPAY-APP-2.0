@@ -74,7 +74,7 @@ const EnvSchema = z
     CORS_ORIGINS: z.string().optional(), // vacío = CORS desactivado
     ADMIN_API_KEY: z.string().min(24).optional(),
 
-    // Coinsenda
+    // Coinsenda (recaudo Bre-B + tarjetas virtuales + fallback envíos)
     COINSENDA_DOMAIN: z.string().default('bitsenda.com'),
     COINSENDA_EMAIL: z.string().email().optional(),
     COINSENDA_PRIVATE_KEY_PEM: z.string().optional(),
@@ -83,6 +83,15 @@ const EnvSchema = z
     COINSENDA_BREB_WITHDRAW_PROVIDER_ID: z.string().optional(),
     DEPOSIT_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5_000),
 
+    // Mono directo (Bre-B Participant · Resolución de llaves y dispersiones COP)
+    BREB_PAYOUT_PROVIDER: z.enum(['coinsenda', 'mono']).optional(),
+    MONO_BASE_URL: z.string().url().default('https://breb-participant.sandbox.mono.la'),
+    MONO_CLIENT_ID: z.string().optional(),
+    MONO_CLIENT_SECRET: z.string().optional(),
+    MONO_TENANT_ACCOUNT_ID: z.string().optional(),
+    MONO_WEBHOOK_SECRET: z.string().optional(),
+    MONO_SCOPE: z.string().default('outgoing_transfers target_resolutions tenant_accounts'),
+
     // Sumsub
     SUMSUB_APP_TOKEN: z.string().optional(),
     SUMSUB_SECRET_KEY: z.string().optional(),
@@ -90,6 +99,11 @@ const EnvSchema = z
     SUMSUB_LEVEL_NAME: z.string().default('idv-and-phone-verification'),
     SUMSUB_BASE_URL: z.string().url().default('https://api.sumsub.com'),
     SUMSUB_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(1200),
+    // Nivel Sumsub de tipo "Applicant actions" con Selfie/Liveness (face authentication). Vacío = sin rostro.
+    SUMSUB_FACE_LEVEL_NAME: z.string().optional(),
+    // Enfriamiento de dispositivo nuevo: tope por envío (minor COP) durante N horas tras un step-up.
+    NEW_DEVICE_COOLDOWN_HOURS: z.coerce.number().int().min(0).default(24),
+    NEW_DEVICE_COOLDOWN_MAX_MINOR: z.coerce.number().int().min(0).default(50_000_000),
 
     // Sartblock (AML)
     SARTBLOCK_BASE_URL: z.string().url().optional(),
@@ -107,9 +121,9 @@ const EnvSchema = z
     TWILIO_WHATSAPP_CONTENT_SID: z.string().optional(),
     TWILIO_SMS_FROM: z.string().optional(),
 
-    // OTP Correo electrónico (Resend — dominio cuypay.com)
+    // OTP Correo electrónico (Resend — dominio verificado neolatam.com)
     RESEND_API_KEY: z.string().optional(),
-    RESEND_FROM_EMAIL: z.string().default('Neo <no-reply@cuypay.com>'),
+    RESEND_FROM_EMAIL: z.string().default('Neo <no-reply@neolatam.com>'),
 
     // APNs Push Notifications (iOS)
     APNS_KEY_ID: z.string().optional(),
@@ -159,6 +173,14 @@ const EnvSchema = z
       ] as const;
       for (const key of required) {
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} es obligatorio con PROVIDERS_MODE=live` });
+      }
+      if (env.BREB_PAYOUT_PROVIDER === 'mono') {
+        if (!env.MONO_CLIENT_ID) {
+          ctx.addIssue({ code: 'custom', path: ['MONO_CLIENT_ID'], message: 'MONO_CLIENT_ID es obligatorio con BREB_PAYOUT_PROVIDER=mono' });
+        }
+        if (!env.MONO_CLIENT_SECRET) {
+          ctx.addIssue({ code: 'custom', path: ['MONO_CLIENT_SECRET'], message: 'MONO_CLIENT_SECRET es obligatorio con BREB_PAYOUT_PROVIDER=mono' });
+        }
       }
     }
   });

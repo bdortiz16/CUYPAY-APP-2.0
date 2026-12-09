@@ -105,7 +105,7 @@ struct ProfileView: View {
                             hubRowContent(
                                 icon: "gearshape",
                                 title: "Configurar",
-                                subtitle: "Tarjeta, Cuenta, Llaves, Límites, Perfil"
+                                subtitle: "Mis datos, tarjeta, llaves y límites"
                             )
                         }
                         .buttonStyle(.plain)
@@ -118,7 +118,7 @@ struct ProfileView: View {
                             hubRowContent(
                                 icon: "shield",
                                 title: "Centro de Seguridad",
-                                subtitle: "Face ID, contraseña, bloqueo automático y dispositivos"
+                                subtitle: "Rostro, Face ID, contraseña y dispositivos"
                             )
                         }
                         .buttonStyle(.plain)
@@ -139,9 +139,9 @@ struct ProfileView: View {
                         Divider().padding(.leading, 56)
 
                         ShareLink(
-                            item: URL(string: "https://cuypay.com")!,
+                            item: URL(string: "https://neolatam.com")!,
                             subject: Text("Únete a Neo"),
-                            message: Text("Envía y recibe al instante con Bre-B, usa tu tarjeta virtual en Apple Pay y ahorra sin 4x1000 en Neo: https://cuypay.com")
+                            message: Text("Envía y recibe al instante con Bre-B, usa tu tarjeta virtual en Apple Pay y ahorra sin 4x1000 en Neo: https://neolatam.com")
                         ) {
                             hubRowContent(
                                 icon: "person.badge.plus",
@@ -221,12 +221,17 @@ struct ProfileView: View {
             KYCFlowSheet()
                 .presentationDragIndicator(.visible)
         }
-        .confirmationDialog("¿Salir de Neo?", isPresented: $confirmLogout, titleVisibility: .visible) {
-            Button("Cerrar sesión", role: .destructive) {
-                Task { await app.logout() }
+        .sheet(isPresented: $confirmLogout) {
+            BankingConfirmationSheet(
+                icon: "rectangle.portrait.and.arrow.right",
+                tint: Theme.negative,
+                title: "¿Quieres cerrar tu sesión?",
+                message: "Tu cuenta y la llave segura seguirán vinculadas a este iPhone. Podrás volver a entrar rápido con Face ID o tu contraseña.",
+                confirmTitle: "Cerrar sesión",
+                cancelTitle: "Seguir en Neo"
+            ) {
+                await app.logout()
             }
-        } message: {
-            Text("Podrás volver a entrar rápidamente con Face ID o tu contraseña.")
         }
         .task {
             await app.refreshUser()
@@ -239,15 +244,15 @@ struct ProfileView: View {
     // MARK: - Subvistas del Hub
 
     private func userHeaderButton(for user: User) -> some View {
-        Button {
-            editContactTarget = .all
+        NavigationLink {
+            MyPersonalDataView()
         } label: {
             HStack(spacing: 14) {
                 AvatarView(initials: user.initials, size: 58, seed: user.id)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(verbatim: user.fullName)
+                        Text(verbatim: user.displayFullName)
                             .font(.title3.weight(.bold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
@@ -255,16 +260,23 @@ struct ProfileView: View {
                     }
 
                     let keyPart = store.brebKey.map { "Llave \($0.alias)" } ?? "Cuenta COP"
-                    Text(verbatim: "\(keyPart) · \(user.phone)")
+                    Text(verbatim: "\(keyPart) · \(user.formattedPhone)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
 
                     if !user.hasPlaceholderEmail {
-                        Text(verbatim: user.email)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(verbatim: user.email)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            if user.emailVerified == true {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.positive)
+                            }
+                        }
                     }
                 }
 
@@ -282,7 +294,11 @@ struct ProfileView: View {
 
     private var contactWarningCard: some View {
         Button {
-            editContactTarget = .all
+            if let user = app.user, user.hasPlaceholderEmail && (!user.hasPlaceholderName || user.identityLocked == true || user.kycStatus == .approved) {
+                editContactTarget = .email
+            } else {
+                editContactTarget = .all
+            }
         } label: {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -370,6 +386,240 @@ struct ProfileView: View {
     }
 }
 
+// MARK: - Subvista: Mis datos (identidad verificada + contacto estilo bancario)
+
+private struct MyPersonalDataView: View {
+    @Environment(AppModel.self) private var app
+    @State private var editTarget: EditContactProfileSheet.Target?
+    @State private var showHelp = false
+    @State private var showKYC = false
+    @State private var faceRequired = false
+
+    private var nameLocked: Bool {
+        app.user?.identityLocked == true || app.user?.kycStatus == .approved
+    }
+
+    var body: some View {
+        ZStack {
+            BrandBackground()
+            ScrollView {
+                if let user = app.user {
+                    VStack(alignment: .leading, spacing: 18) {
+                        // Tarjeta de identidad (titular + documento verificado)
+                        GlassCard(cornerRadius: 24, padding: 18) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                HStack(spacing: 14) {
+                                    AvatarView(initials: user.initials, size: 54, seed: user.id, solidBlue: true)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(verbatim: user.displayFullName)
+                                            .font(.headline.weight(.bold))
+                                        StatusBadge(text: user.kycStatus.badgeText, color: user.kycStatus.badgeColor)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+
+                                Divider()
+
+                                if user.kycStatus == .approved {
+                                    DetailRow(
+                                        title: "Documento",
+                                        value: user.documentSummary ?? String(localized: "Verificado con Sumsub"),
+                                        systemImage: "person.text.rectangle"
+                                    )
+                                    DetailRow(
+                                        title: "Nivel de cuenta",
+                                        value: user.tier == .full ? String(localized: "Completa · Sin 4x1000") : String(localized: "Básica"),
+                                        systemImage: "rosette"
+                                    )
+
+                                    HStack(alignment: .top, spacing: 10) {
+                                        Image(systemName: "lock.fill")
+                                            .font(.footnote.weight(.semibold))
+                                            .foregroundStyle(Theme.blueSolid)
+                                            .padding(.top, 2)
+                                        Text("Tu nombre y documento provienen de tu verificación oficial y no se editan desde la app.")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    Button {
+                                        showHelp = true
+                                    } label: {
+                                        Label("¿Hay un error en tu nombre? Contactar soporte", systemImage: "headphones")
+                                            .font(.footnote.weight(.semibold))
+                                            .foregroundStyle(Theme.blueSolid)
+                                    }
+                                    .padding(.top, 2)
+                                } else {
+                                    DetailRow(
+                                        title: "Nombre del titular",
+                                        value: user.hasPlaceholderName ? String(localized: "Sin completar") : user.displayFullName,
+                                        systemImage: "person.fill"
+                                    )
+
+                                    HStack(spacing: 12) {
+                                        Button {
+                                            editTarget = .name
+                                        } label: {
+                                            Label("Editar nombre", systemImage: "pencil")
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(Theme.blueSolid)
+                                        }
+
+                                        Spacer()
+
+                                        if user.kycStatus != .pending {
+                                            Button {
+                                                showKYC = true
+                                            } label: {
+                                                Label("Verificar identidad", systemImage: "person.badge.shield.checkmark")
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(Theme.spruce)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Sección de contacto (cada dato independiente)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Datos de contacto")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+
+                            GlassCard(cornerRadius: 24, padding: 18) {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    contactRow(
+                                        icon: "envelope.fill",
+                                        label: "Correo electrónico",
+                                        value: user.hasPlaceholderEmail ? String(localized: "Sin registrar") : user.email,
+                                        badgeText: user.hasPlaceholderEmail ? "Pendiente" : (user.emailVerified == true ? "Verificado" : "Sin verificar"),
+                                        badgeColor: user.hasPlaceholderEmail ? Theme.warning : (user.emailVerified == true ? Theme.positive : Theme.warning),
+                                        actionTitle: user.hasPlaceholderEmail ? "Agregar" : "Cambiar"
+                                    ) {
+                                        editTarget = .email
+                                    }
+
+                                    if !user.hasPlaceholderEmail && user.emailVerified != true {
+                                        Button {
+                                            editTarget = .verifyEmail
+                                        } label: {
+                                            Label("Verificar este correo con un código", systemImage: "checkmark.shield")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(Theme.blueSolid)
+                                        }
+                                        .padding(.leading, 38)
+                                    }
+
+                                    Divider()
+
+                                    contactRow(
+                                        icon: "phone.fill",
+                                        label: "Celular (WhatsApp)",
+                                        value: user.formattedPhone,
+                                        badgeText: "Verificado",
+                                        badgeColor: Theme.positive,
+                                        actionTitle: "Cambiar"
+                                    ) {
+                                        editTarget = .phone
+                                    }
+                                }
+                            }
+                        }
+
+                        // Cómo protegemos los cambios
+                        GlassCard(cornerRadius: 20, padding: 16) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label("Protección bancaria en tus cambios", systemImage: "shield.lefthalf.filled")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(Theme.spruce)
+                                if faceRequired {
+                                    Label("Validamos tu rostro primero antes de cambiar tu celular o correo.", systemImage: "faceid")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Label("Confirmamos el nuevo dato con un código de 6 dígitos.", systemImage: "number.circle")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Label("A estos canales llegan alertas de movimientos, tarjeta virtual y Apple Wallet.", systemImage: "bell.badge")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 32)
+                }
+            }
+        }
+        .navigationTitle("Mis datos")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editTarget) { target in
+            EditContactProfileSheet(target: target)
+        }
+        .sheet(isPresented: $showHelp) {
+            HelpSupportSheet()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showKYC) {
+            KYCFlowSheet()
+                .presentationDragIndicator(.visible)
+        }
+        .task {
+            await app.refreshUser()
+            if let sec = try? await app.api.securitySettings() {
+                faceRequired = sec.faceRequired == true
+            }
+        }
+    }
+
+    private func contactRow(
+        icon: String,
+        label: LocalizedStringKey,
+        value: String,
+        badgeText: LocalizedStringKey,
+        badgeColor: Color,
+        actionTitle: LocalizedStringKey,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.blueSolid)
+                .frame(width: 26)
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(label)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    StatusBadge(text: badgeText, color: badgeColor)
+                }
+                Text(verbatim: value)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            Button(action: action) {
+                Text(actionTitle)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.blueSolid)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Theme.blueSolid.opacity(0.1), in: .capsule)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
 // MARK: - Subvista 1: Configurar (Tarjeta, Cuenta, Llaves, Límites, Perfil)
 
 private struct AccountConfigurationView: View {
@@ -381,19 +631,23 @@ private struct AccountConfigurationView: View {
     @State private var showLoans = false
     @State private var showKYC = false
 
+    private var nameLocked: Bool {
+        app.user?.identityLocked == true || app.user?.kycStatus == .approved
+    }
+
     var body: some View {
         ZStack {
             BrandBackground()
             List {
                 if let user = app.user {
-                    Section("Datos verificados por WhatsApp") {
+                    Section("Mis datos") {
                         Button {
                             editTarget = .phone
                         } label: {
                             HStack {
-                                Label("Cambiar celular", systemImage: "phone.badge.checkmark")
+                                Label("Celular", systemImage: "phone.badge.checkmark")
                                 Spacer()
-                                Text(verbatim: user.phone)
+                                Text(verbatim: user.formattedPhone)
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                 Image(systemName: "chevron.right")
@@ -407,7 +661,7 @@ private struct AccountConfigurationView: View {
                             editTarget = .email
                         } label: {
                             HStack {
-                                Label("Cambiar correo electrónico", systemImage: "envelope.badge.shield.half.filled")
+                                Label("Correo electrónico", systemImage: "envelope.badge.shield.half.filled")
                                 Spacer()
                                 Text(verbatim: user.hasPlaceholderEmail ? "Pendiente" : user.email)
                                     .font(.footnote)
@@ -420,22 +674,40 @@ private struct AccountConfigurationView: View {
                         }
                         .foregroundStyle(.primary)
 
-                        Button {
-                            editTarget = .name
-                        } label: {
-                            HStack {
-                                Label("Nombre del titular", systemImage: "person.text.rectangle")
-                                Spacer()
-                                Text(verbatim: user.fullName)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                        if nameLocked {
+                            NavigationLink {
+                                MyPersonalDataView()
+                            } label: {
+                                HStack {
+                                    Label("Titular y documento", systemImage: "person.text.rectangle")
+                                    Spacer()
+                                    Text(verbatim: user.displayFullName)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                    Image(systemName: "lock.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(Theme.blueSolid)
+                                }
                             }
+                        } else {
+                            Button {
+                                editTarget = .name
+                            } label: {
+                                HStack {
+                                    Label("Nombre del titular", systemImage: "person.text.rectangle")
+                                    Spacer()
+                                    Text(verbatim: user.displayFullName)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            .foregroundStyle(.primary)
                         }
-                        .foregroundStyle(.primary)
                     }
                     .listRowBackground(Rectangle().fill(.thinMaterial))
 
@@ -518,6 +790,15 @@ private struct AccountConfigurationView: View {
                         }
                         .foregroundStyle(.primary)
 
+                        if let doc = user.documentSummary {
+                            HStack {
+                                Label("Documento", systemImage: "doc.plaintext")
+                                Spacer()
+                                Text(verbatim: doc)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+
                         HStack {
                             Label("Nivel de cuenta", systemImage: "rosette")
                             Spacer()
@@ -558,7 +839,7 @@ private struct AccountConfigurationView: View {
     }
 }
 
-// MARK: - Subvista 2: Centro de Seguridad (Biometría, Contraseña, Bloqueo automático, Dispositivos)
+// MARK: - Subvista 2: Centro de Seguridad (Biometría, Validación Facial, Contraseña, Bloqueo automático, Dispositivos)
 
 private struct SecurityCenterView: View {
     @Environment(AppModel.self) private var app
@@ -567,6 +848,7 @@ private struct SecurityCenterView: View {
     @State private var devices: [Device] = []
     @State private var devicesLoaded = false
     @State private var hasPassword = true
+    @State private var faceRequired = false
     @State private var showChangePassword = false
     @State private var deviceToRemove: Device?
     @State private var confirmForget = false
@@ -598,17 +880,30 @@ private struct SecurityCenterView: View {
 
                 Section {
                     HStack {
-                        Label("Biometría activa", systemImage: "faceid")
+                        Label("Validación facial (Sumsub)", systemImage: "person.badge.shield.checkmark")
+                        Spacer()
+                        if faceRequired {
+                            StatusBadge(text: "Activa", color: Theme.positive, systemImage: "checkmark.seal.fill")
+                        } else {
+                            StatusBadge(
+                                text: app.isKYCApproved ? "Pendiente de activar" : "Requiere KYC",
+                                color: .secondary
+                            )
+                        }
+                    }
+
+                    HStack {
+                        Label("Biometría del teléfono", systemImage: "faceid")
                         Spacer()
                         Text(verbatim: biometryName)
                             .foregroundStyle(.secondary)
                     }
 
                     HStack {
-                        Label("Criptografía del dispositivo", systemImage: "cpu")
+                        Label("Llave de seguridad", systemImage: "lock.shield")
                         Spacer()
-                        Text(usesSoftwareKey ? LocalizedStringKey("Software (desarrollo)") : LocalizedStringKey("Secure Enclave P-256"))
-                            .foregroundStyle(usesSoftwareKey ? Theme.warning : .secondary)
+                        Text(usesSoftwareKey ? LocalizedStringKey("Modo desarrollo") : LocalizedStringKey("Secure Enclave activo"))
+                            .foregroundStyle(usesSoftwareKey ? Theme.warning : Theme.positive)
                     }
 
                     Button {
@@ -633,9 +928,13 @@ private struct SecurityCenterView: View {
                         Label("Bloqueo automático", systemImage: "timer")
                     }
                 } header: {
-                    Text("Protección de acceso")
+                    Text("Protección bancaria")
                 } footer: {
-                    Text("Tu clave privada vive dentro del Secure Enclave de este iPhone. Cada envío, retiro, bloqueo de ahorro o firma de Pagaré se autoriza con Face ID.")
+                    Text(
+                        faceRequired
+                            ? "La validación facial protege el ingreso en dispositivos nuevos y cambios de contraseña, celular o correo. Cada operación se firma con Face ID desde el Secure Enclave."
+                            : "Cada envío, retiro, bloqueo de ahorro o firma de Pagaré se autoriza con Face ID desde la llave protegida en tu iPhone."
+                    )
                 }
                 .listRowBackground(Rectangle().fill(.thinMaterial))
 
@@ -649,7 +948,7 @@ private struct SecurityCenterView: View {
                                 .font(.title3)
                                 .foregroundStyle(Theme.spruce)
                                 .frame(width: 28)
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {
                                     Text(verbatim: device.name)
                                         .font(.body.weight(.medium))
@@ -661,6 +960,13 @@ private struct SecurityCenterView: View {
                                     Text("Último uso: \(lastUsed.formatted(.relative(presentation: .named)))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
+                                }
+                                if let endsAt = device.cooldownEndsAt, endsAt > Date() {
+                                    StatusBadge(
+                                        text: "Límite 24 h · hasta $500 mil por envío",
+                                        color: Theme.warning,
+                                        systemImage: "clock.badge.exclamationmark"
+                                    )
                                 }
                             }
                             Spacer()
@@ -708,12 +1014,17 @@ private struct SecurityCenterView: View {
         } message: { _ in
             Text("Ese dispositivo perderá acceso inmediato a tu cuenta. Confirmaremos con Face ID.")
         }
-        .confirmationDialog("¿Desvincular este iPhone?", isPresented: $confirmForget, titleVisibility: .visible) {
-            Button("Desvincular dispositivo", role: .destructive) {
-                Task { await app.forgetDevice() }
+        .sheet(isPresented: $confirmForget) {
+            BankingConfirmationSheet(
+                icon: "iphone.slash",
+                tint: Theme.negative,
+                title: "¿Desvincular este iPhone?",
+                message: "Se eliminará la llave segura de este dispositivo y deberás volver a iniciar sesión para usarlo.",
+                confirmTitle: "Desvincular dispositivo",
+                cancelTitle: "Cancelar"
+            ) {
+                await app.forgetDevice()
             }
-        } message: {
-            Text("Se eliminará la llave criptográfica de este dispositivo y deberás volver a iniciar sesión.")
         }
         .task {
             if ![0, 60, 300, 900].contains(autoLockInterval) {
@@ -721,8 +1032,9 @@ private struct SecurityCenterView: View {
             }
             async let secTask = app.api.securitySettings()
             async let devTask: Void = loadDevices()
-            if let sec = try? await secTask, let hasPwd = sec.hasPassword {
-                hasPassword = hasPwd
+            if let sec = try? await secTask {
+                if let hasPwd = sec.hasPassword { hasPassword = hasPwd }
+                faceRequired = sec.faceRequired == true
             }
             _ = await devTask
         }
@@ -759,6 +1071,7 @@ private struct ChangePasswordSheet: View {
     @State private var newPassword = ""
     @State private var confirmPassword = ""
     @State private var isSaving = false
+    @State private var faceRequired = false
     @State private var errorMessage: String?
 
     private var canSubmit: Bool {
@@ -776,6 +1089,19 @@ private struct ChangePasswordSheet: View {
                     VStack(alignment: .leading, spacing: 16) {
                         if let errorMessage {
                             ErrorBanner(message: errorMessage)
+                        }
+
+                        if faceRequired {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "faceid")
+                                    .foregroundStyle(Theme.blueSolid)
+                                Text("Al guardar validaremos tu rostro para proteger tu cuenta.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 16))
                         }
 
                         if hasExistingPassword {
@@ -814,8 +1140,8 @@ private struct ChangePasswordSheet: View {
                         }
 
                         PrimaryButton(
-                            title: "Guardar contraseña",
-                            systemImage: "checkmark.shield.fill",
+                            title: faceRequired ? "Validar rostro y guardar" : "Guardar contraseña",
+                            systemImage: faceRequired ? "faceid" : "checkmark.shield.fill",
                             isLoading: isSaving,
                             isEnabled: canSubmit
                         ) {
@@ -833,6 +1159,11 @@ private struct ChangePasswordSheet: View {
                     CloseToolbarButton { dismiss() }
                 }
             }
+            .task {
+                if let sec = try? await app.api.securitySettings() {
+                    faceRequired = sec.faceRequired == true
+                }
+            }
         }
         .presentationDetents([.medium, .large])
     }
@@ -841,9 +1172,19 @@ private struct ChangePasswordSheet: View {
         isSaving = true
         errorMessage = nil
         do {
+            var faceProof: String?
+            if (try? await app.api.securitySettings())?.faceRequired == true {
+                guard let proof = try await app.obtainFaceProof(purpose: "password_change") else {
+                    errorMessage = String(localized: "Necesitamos tu validación facial para cambiar tu contraseña.")
+                    isSaving = false
+                    return
+                }
+                faceProof = proof
+            }
             try await app.api.changePassword(
                 currentPassword: hasExistingPassword ? currentPassword : nil,
-                newPassword: newPassword
+                newPassword: newPassword,
+                faceProof: faceProof
             )
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onUpdated()
@@ -934,7 +1275,7 @@ private struct LegalDocumentsHubView: View {
                 .listRowBackground(Rectangle().fill(.thinMaterial))
 
                 Section("Marco Legal y Privacidad") {
-                    Link(destination: URL(string: "https://cuypay.com/terminos")!) {
+                    Link(destination: URL(string: "https://neolatam.com/terminos")!) {
                         HStack {
                             Label("Términos y Condiciones de Uso", systemImage: "book.closed")
                             Spacer()
@@ -945,7 +1286,7 @@ private struct LegalDocumentsHubView: View {
                     }
                     .foregroundStyle(.primary)
 
-                    Link(destination: URL(string: "https://cuypay.com/privacidad")!) {
+                    Link(destination: URL(string: "https://neolatam.com/privacidad")!) {
                         HStack {
                             Label("Política de Tratamiento de Datos (Habeas Data)", systemImage: "hand.raised")
                             Spacer()
@@ -1000,9 +1341,9 @@ private struct HelpSupportSheet: View {
 
                                 Divider()
 
-                                Link(destination: URL(string: "mailto:soporte@cuypay.com")!) {
+                                Link(destination: URL(string: "mailto:soporte@neolatam.com")!) {
                                     HStack {
-                                        Label("soporte@cuypay.com", systemImage: "envelope.fill")
+                                        Label("soporte@neolatam.com", systemImage: "envelope.fill")
                                             .font(.subheadline.weight(.semibold))
                                         Spacer()
                                         Image(systemName: "arrow.up.right")
@@ -1012,9 +1353,9 @@ private struct HelpSupportSheet: View {
                                 }
                                 .foregroundStyle(Theme.spruce)
 
-                                Link(destination: URL(string: "https://cuypay.com")!) {
+                                Link(destination: URL(string: "https://neolatam.com")!) {
                                     HStack {
-                                        Label("Centro web cuypay.com", systemImage: "globe")
+                                        Label("Centro web neolatam.com", systemImage: "globe")
                                             .font(.subheadline.weight(.semibold))
                                         Spacer()
                                         Image(systemName: "arrow.up.right")
@@ -1071,13 +1412,14 @@ private struct HelpSupportSheet: View {
     }
 }
 
-// MARK: - Hoja reutilizable para actualizar nombre, correo y celular con confirmación OTP por WhatsApp (o correo)
+// MARK: - Hoja reutilizable para actualizar nombre, correo y celular (rostro primero como en Lulo Bank + OTP)
 
 struct EditContactProfileSheet: View {
     enum Target: String, Identifiable {
         case all
         case phone
         case email
+        case verifyEmail
         case name
 
         var id: String { rawValue }
@@ -1113,6 +1455,11 @@ struct EditContactProfileSheet: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var didInitialize = false
+    @State private var faceRequired = false
+    @State private var emailOtpAvailable = true
+    @State private var faceProof: String?
+    @State private var preferredEmailChannel = "email"
+    @State private var showHelpSheet = false
     @FocusState private var focusedField: FocusField?
     @FocusState private var otpFocused: Bool
 
@@ -1150,9 +1497,25 @@ struct EditContactProfileSheet: View {
         return isEmailValid && cleanEmail != user.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// Con KYC aprobado el nombre viene del documento (Sumsub) y no se edita.
+    private var nameLocked: Bool {
+        app.user?.identityLocked == true || app.user?.kycStatus == .approved
+    }
+
+    private var sendsName: Bool {
+        (target == .all || target == .name) && !nameLocked
+    }
+
+    private var nameChanged: Bool {
+        guard sendsName, let user = app.user else { return false }
+        let origFirst = user.hasPlaceholderName ? "" : user.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let origLast = user.hasPlaceholderName ? "" : user.lastName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleanFirstName != origFirst || cleanLastName != origLast
+    }
+
     private var requiresOTPConfirmation: Bool {
         switch target {
-        case .phone, .email:
+        case .phone, .email, .verifyEmail:
             return true
         case .name:
             return false
@@ -1161,13 +1524,31 @@ struct EditContactProfileSheet: View {
         }
     }
 
+    /// Verificar o cambiar correo envía el código al correo; cambiar celular lo envía al nuevo WhatsApp.
+    private var activeOtpChannel: String {
+        if target == .verifyEmail { return "email" }
+        if phoneChanged { return "whatsapp" }
+        if emailChanged && emailOtpAvailable {
+            return preferredEmailChannel
+        }
+        return "whatsapp"
+    }
+
+    private var needsFaceBeforeOtp: Bool {
+        faceRequired && requiresOTPConfirmation && faceProof == nil
+    }
+
     private var isNameValid: Bool {
+        if nameLocked { return target != .name }
         let isPlaceholderName = cleanFirstName.lowercased() == "usuario" && cleanLastName.lowercased() == "cuypay"
         return cleanFirstName.count >= 2 && cleanLastName.count >= 2 && !isPlaceholderName
     }
 
     private var isEmailValid: Bool {
-        guard cleanEmail != "usuario@cuypay.com", !cleanEmail.hasSuffix("@pendiente.cuypay.com") else {
+        guard cleanEmail != "usuario@cuypay.com",
+              cleanEmail != "usuario@neolatam.com",
+              !cleanEmail.hasSuffix("@pendiente.cuypay.com"),
+              !cleanEmail.hasSuffix("@pendiente.neolatam.com") else {
             return false
         }
         let parts = cleanEmail.split(separator: "@")
@@ -1184,20 +1565,27 @@ struct EditContactProfileSheet: View {
             return isPhoneValid && phoneChanged
         case .email:
             return isEmailValid && emailChanged
+        case .verifyEmail:
+            return isEmailValid
         case .name:
-            return isNameValid
+            return !nameLocked && isNameValid && nameChanged
         case .all:
-            return isNameValid && isEmailValid && isPhoneValid
+            if nameLocked {
+                guard phoneChanged || emailChanged else { return false }
+                return (!phoneChanged || isPhoneValid) && (!emailChanged || isEmailValid)
+            }
+            return isNameValid && isEmailValid && isPhoneValid && (nameChanged || phoneChanged || emailChanged)
         }
     }
 
     private var navigationHeading: LocalizedStringKey {
         if step == .otp {
-            return "Confirmar código WhatsApp"
+            return otpResponse?.channel == .email ? "Confirmar código de correo" : "Confirmar código WhatsApp"
         }
         switch target {
         case .phone: return "Cambiar celular"
         case .email: return "Cambiar correo"
+        case .verifyEmail: return "Verificar correo"
         case .name: return "Nombre del titular"
         case .all: return "Datos de contacto"
         }
@@ -1208,7 +1596,9 @@ struct EditContactProfileSheet: View {
             ZStack {
                 BrandBackground()
                 ScrollView {
-                    if step == .form {
+                    if target == .name && nameLocked {
+                        lockedIdentityOnlyContent
+                    } else if step == .form {
                         formContent
                     } else {
                         otpContent
@@ -1234,6 +1624,11 @@ struct EditContactProfileSheet: View {
                     CloseToolbarButton { dismiss() }
                 }
             }
+            .sheet(isPresented: $showHelpSheet) {
+                HelpSupportSheet()
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .onAppear {
                 guard !didInitialize else { return }
                 didInitialize = true
@@ -1256,24 +1651,99 @@ struct EditContactProfileSheet: View {
                     switch target {
                     case .phone: focusedField = .phone
                     case .email: focusedField = .email
-                    case .name, .all: focusedField = .firstName
+                    case .verifyEmail: break
+                    case .name, .all:
+                        focusedField = nameLocked ? .email : .firstName
+                    }
+                }
+            }
+            .task {
+                if let sec = try? await app.api.securitySettings() {
+                    faceRequired = sec.faceRequired == true
+                    if let available = sec.emailOtpAvailable {
+                        emailOtpAvailable = available
+                        if !available {
+                            preferredEmailChannel = "whatsapp"
+                        }
                     }
                 }
             }
         }
     }
 
+    private var lockedIdentityOnlyContent: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let user = app.user {
+                GlassCard(cornerRadius: 22, padding: 18) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "lock.fill")
+                                .font(.title3)
+                                .foregroundStyle(Theme.blueSolid)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: user.displayFullName)
+                                    .font(.headline.weight(.bold))
+                                Text("Verificado con tu documento de identidad")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        if let doc = user.documentSummary {
+                            Divider()
+                            DetailRow(title: "Documento", value: doc, systemImage: "person.text.rectangle")
+                        }
+                    }
+                }
+
+                Text("Tu nombre proviene de tu verificación en Sumsub y no puede cambiarse directamente desde la app. Si hay un error de digitación o cambio legal, escríbenos a soporte.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                PrimaryButton(title: "Contactar soporte", systemImage: "headphones") {
+                    showHelpSheet = true
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 28)
+    }
+
     private var defaultSubtitle: String {
         switch target {
         case .phone:
-            return "Ingresa tu nuevo número de celular. Te enviaremos un código de verificación de 6 dígitos por WhatsApp para confirmar el cambio."
+            return faceRequired
+                ? "Validaremos tu rostro y luego enviaremos un código de 6 dígitos por WhatsApp a tu nuevo número."
+                : "Ingresa tu nuevo número de celular. Enviaremos un código de 6 dígitos por WhatsApp para confirmar que te pertenece."
         case .email:
-            return "Ingresa tu nuevo correo electrónico. Confirmaremos el cambio enviando un código de verificación a tu WhatsApp registrado."
+            return faceRequired
+                ? "Validaremos tu rostro y luego confirmaremos tu nuevo correo con un código de 6 dígitos."
+                : "Ingresa tu nuevo correo electrónico. Confirmaremos el cambio con un código de 6 dígitos."
+        case .verifyEmail:
+            return "Confirma que este correo te pertenece para recibir alertas de movimientos, tarjeta virtual y Apple Wallet."
         case .name:
             return "Actualiza tus nombres y apellidos tal como aparecen en tu documento de identidad."
         case .all:
-            return "Actualiza tu celular o correo y confírmalo con un código por WhatsApp. Aquí también llegan las alertas de tu tarjeta virtual y Apple Wallet."
+            if nameLocked {
+                return faceRequired
+                    ? "Edita tu celular o correo. Por seguridad validaremos tu rostro y un código de 6 dígitos al guardar."
+                    : "Edita tu celular o correo. Confirmaremos los cambios con un código de 6 dígitos."
+            }
+            return "Actualiza tus datos reales para operar con tranquilidad y recibir alertas de tu tarjeta y Apple Wallet."
         }
+    }
+
+    private var primaryFormTitle: LocalizedStringKey {
+        if !requiresOTPConfirmation { return saveButtonTitle }
+        if needsFaceBeforeOtp { return "Validar rostro y continuar" }
+        return activeOtpChannel == "email" ? "Enviar código al correo" : "Enviar código por WhatsApp"
+    }
+
+    private var primaryFormIcon: String {
+        if !requiresOTPConfirmation { return "checkmark" }
+        if needsFaceBeforeOtp { return "faceid" }
+        return activeOtpChannel == "email" ? "envelope.badge.fill" : "paperplane.fill"
     }
 
     private var formContent: some View {
@@ -1282,7 +1752,7 @@ struct EditContactProfileSheet: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            if target == .phone, let currentPhone = app.user?.phone, !currentPhone.isEmpty {
+            if target == .phone, let user = app.user, !user.phone.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: "phone.badge.checkmark")
                         .foregroundStyle(Theme.spruce)
@@ -1290,7 +1760,7 @@ struct EditContactProfileSheet: View {
                         Text("Celular actual registrado")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(verbatim: currentPhone)
+                        Text(verbatim: user.formattedPhone)
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                     }
@@ -1300,12 +1770,12 @@ struct EditContactProfileSheet: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: 16))
             }
 
-            if target == .email, let user = app.user, !user.hasPlaceholderEmail {
+            if (target == .email || target == .verifyEmail), let user = app.user, !user.hasPlaceholderEmail {
                 HStack(spacing: 10) {
                     Image(systemName: "envelope.badge.shield.half.filled")
                         .foregroundStyle(Theme.spruce)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Correo actual registrado")
+                        Text(target == .verifyEmail ? "Correo por confirmar" : "Correo actual registrado")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(verbatim: user.email)
@@ -1318,7 +1788,22 @@ struct EditContactProfileSheet: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: 16))
             }
 
-            if target == .name || target == .all {
+            if target == .all && nameLocked, let user = app.user {
+                HStack(spacing: 12) {
+                    Image(systemName: "lock.fill")
+                        .foregroundStyle(Theme.blueSolid)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: user.displayFullName)
+                            .font(.subheadline.weight(.semibold))
+                        Text("Nombre verificado con tu documento de identidad.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            } else if target == .name || target == .all {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Nombres")
                         .font(.caption.weight(.semibold))
@@ -1386,15 +1871,32 @@ struct EditContactProfileSheet: View {
                 }
             }
 
+            if (emailChanged || target == .verifyEmail) && !phoneChanged && emailOtpAvailable && target != .verifyEmail {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Dónde recibir el código de confirmación")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Picker("Canal de código", selection: $preferredEmailChannel) {
+                        Text("Nuevo correo").tag("email")
+                        Text("WhatsApp").tag("whatsapp")
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+
             if requiresOTPConfirmation && isFormValid {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "message.badge.filled.fill")
+                    Image(systemName: faceRequired && faceProof == nil ? "faceid" : (activeOtpChannel == "email" ? "envelope.badge.fill" : "message.badge.filled.fill"))
                         .font(.body)
-                        .foregroundStyle(Theme.spruce)
+                        .foregroundStyle(Theme.blueSolid)
                     Text(
-                        phoneChanged
-                            ? LocalizedStringKey("Enviaremos un código de 6 dígitos por WhatsApp al nuevo número \(formattedPhone) para confirmar que te pertenece.")
-                            : LocalizedStringKey("Confirmaremos el cambio de correo enviando un código de 6 dígitos a tu WhatsApp registrado.")
+                        faceRequired && faceProof == nil
+                            ? LocalizedStringKey("Paso 1: validación rápida de tu rostro. Paso 2: código de 6 dígitos para confirmar el cambio.")
+                            : phoneChanged
+                                ? LocalizedStringKey("Enviaremos un código de 6 dígitos por WhatsApp al \(formattedPhone) para confirmar que te pertenece.")
+                                : activeOtpChannel == "email"
+                                    ? LocalizedStringKey("Enviaremos un código de 6 dígitos al correo \(cleanEmail) para confirmar que te pertenece.")
+                                    : LocalizedStringKey("Enviaremos un código de 6 dígitos a tu WhatsApp registrado para confirmar el cambio.")
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -1409,8 +1911,8 @@ struct EditContactProfileSheet: View {
             }
 
             PrimaryButton(
-                title: requiresOTPConfirmation ? "Enviar código por WhatsApp" : saveButtonTitle,
-                systemImage: requiresOTPConfirmation ? "paperplane.fill" : "checkmark",
+                title: primaryFormTitle,
+                systemImage: primaryFormIcon,
                 isLoading: isSaving,
                 isEnabled: isFormValid
             ) {
@@ -1424,14 +1926,15 @@ struct EditContactProfileSheet: View {
     }
 
     private var otpContent: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        let isEmailOtp = otpResponse?.channel == .email
+        return VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Ingresa el código de WhatsApp")
+                Text(isEmailOtp ? "Ingresa el código del correo" : "Ingresa el código de WhatsApp")
                     .font(.title3.weight(.bold))
                 if let otpResponse {
                     Text(
-                        otpResponse.channel == .email
-                            ? LocalizedStringKey("Enviamos el código al correo \(otpResponse.maskedDestination).")
+                        isEmailOtp
+                            ? LocalizedStringKey("Enviamos un código de 6 dígitos al correo \(otpResponse.maskedDestination).")
                             : LocalizedStringKey("Te enviamos un código de 6 dígitos por WhatsApp a \(otpResponse.maskedDestination).")
                     )
                     .font(.subheadline)
@@ -1444,9 +1947,14 @@ struct EditContactProfileSheet: View {
                     Label("Nuevo celular: \(formattedPhone)", systemImage: "phone.fill")
                         .font(.footnote.weight(.medium))
                 }
-                if emailChanged {
-                    Label("Nuevo correo: \(cleanEmail)", systemImage: "envelope.fill")
+                if emailChanged || target == .verifyEmail {
+                    Label(target == .verifyEmail ? "Correo: \(cleanEmail)" : "Nuevo correo: \(cleanEmail)", systemImage: "envelope.fill")
                         .font(.footnote.weight(.medium))
+                }
+                if faceProof != nil {
+                    Label("Identidad facial confirmada", systemImage: "checkmark.seal.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.positive)
                 }
             }
             .foregroundStyle(.secondary)
@@ -1498,7 +2006,7 @@ struct EditContactProfileSheet: View {
             }
 
             PrimaryButton(
-                title: target == .phone ? "Confirmar nuevo celular" : saveButtonTitle,
+                title: target == .phone ? "Confirmar nuevo celular" : (target == .verifyEmail ? "Confirmar correo" : saveButtonTitle),
                 systemImage: "checkmark.shield.fill",
                 isLoading: isSaving,
                 isEnabled: otpCode.count == 6
@@ -1507,20 +2015,29 @@ struct EditContactProfileSheet: View {
             }
 
             VStack(spacing: 12) {
-                Button("Reenviar código por WhatsApp") {
-                    Task { await requestVerificationCode(channel: "whatsapp") }
+                Button(isEmailOtp ? "Reenviar código al correo" : "Reenviar código por WhatsApp") {
+                    Task { await requestVerificationCode(channel: isEmailOtp ? "email" : "whatsapp") }
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.spruce)
                 .disabled(isSaving)
 
-                if !phoneChanged, otpResponse?.emailOtpAvailable == true {
-                    Button("Enviar código al nuevo correo electrónico") {
-                        Task { await requestVerificationCode(channel: "email") }
+                if !phoneChanged && target != .verifyEmail {
+                    if isEmailOtp {
+                        Button("Enviar código por WhatsApp en su lugar") {
+                            Task { await requestVerificationCode(channel: "whatsapp") }
+                        }
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .disabled(isSaving)
+                    } else if otpResponse?.emailOtpAvailable == true {
+                        Button("Enviar código al nuevo correo electrónico") {
+                            Task { await requestVerificationCode(channel: "email") }
+                        }
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .disabled(isSaving)
                     }
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .disabled(isSaving)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -1535,10 +2052,32 @@ struct EditContactProfileSheet: View {
     private func handleFormSubmit() async {
         guard isFormValid, !isSaving else { return }
         if requiresOTPConfirmation {
-            await requestVerificationCode(channel: "whatsapp")
+            await startFaceThenRequestOtp()
         } else {
             await saveNameOnly()
         }
+    }
+
+    /// Orden bancario (como Lulo Bank): primero valida rostro, luego envía el código OTP.
+    private func startFaceThenRequestOtp() async {
+        isSaving = true
+        errorMessage = nil
+        do {
+            if faceRequired && faceProof == nil {
+                guard let proof = try await app.obtainFaceProof(purpose: "contact_change") else {
+                    errorMessage = String(localized: "Necesitamos validar tu rostro antes de enviarte el código.")
+                    isSaving = false
+                    return
+                }
+                faceProof = proof
+            }
+        } catch {
+            errorMessage = error.userMessage
+            isSaving = false
+            return
+        }
+        isSaving = false
+        await requestVerificationCode(channel: activeOtpChannel)
     }
 
     private func requestVerificationCode(channel: String) async {
@@ -1551,7 +2090,7 @@ struct EditContactProfileSheet: View {
             let response = try await app.api.requestContactOTP(
                 ContactOTPRequest(
                     phone: phoneChanged ? e164Phone : nil,
-                    email: emailChanged ? cleanEmail : nil,
+                    email: (emailChanged || target == .verifyEmail) ? cleanEmail : nil,
                     channel: channel
                 )
             )
@@ -1573,19 +2112,31 @@ struct EditContactProfileSheet: View {
         defer { isSaving = false }
 
         do {
+            // Si la prueba facial no se tomó antes o venció (> 5 min), la pedimos aquí.
+            if (phoneChanged || emailChanged || target == .verifyEmail), faceRequired, faceProof == nil {
+                guard let proof = try await app.obtainFaceProof(purpose: "contact_change") else {
+                    errorMessage = String(localized: "Necesitamos tu validación facial para cambiar tu celular o correo.")
+                    return
+                }
+                faceProof = proof
+            }
             let updated = try await app.api.confirmContactUpdate(
                 ConfirmContactUpdateRequest(
                     otpId: otpId,
                     otpCode: otpCode,
-                    firstName: (target == .all || target == .name) ? cleanFirstName : nil,
-                    lastName: (target == .all || target == .name) ? cleanLastName : nil,
-                    email: emailChanged ? cleanEmail : nil,
-                    phone: phoneChanged ? e164Phone : nil
+                    firstName: sendsName ? cleanFirstName : nil,
+                    lastName: sendsName ? cleanLastName : nil,
+                    email: (emailChanged || target == .verifyEmail) ? cleanEmail : nil,
+                    phone: phoneChanged ? e164Phone : nil,
+                    faceProof: faceProof
                 )
             )
             app.user = updated
             dismiss()
             onSaved?(updated)
+        } catch APIError.server(_, .faceRequired, let msg, _) {
+            faceProof = nil
+            errorMessage = msg ?? String(localized: "Tu validación facial venció. Vuelve a confirmar tu rostro.")
         } catch {
             errorMessage = error.userMessage
             otpCode = ""

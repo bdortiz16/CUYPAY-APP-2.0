@@ -509,8 +509,8 @@ function Users() {
           <input className={s.input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </label>
         <label className={s.field}>
-          <span>Correo (@cuypay.com)</span>
-          <input className={s.input} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="nombre@cuypay.com" />
+          <span>Correo (@neolatam.com)</span>
+          <input className={s.input} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="nombre@neolatam.com" />
         </label>
         <label className={s.field}>
           <span>Rol</span>

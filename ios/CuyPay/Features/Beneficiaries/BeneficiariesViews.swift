@@ -385,7 +385,7 @@ private struct AddBeneficiaryContent: View {
                 Text("No pudimos completar la inscripción")
                     .font(Theme.font(22, weight: .bold, relativeTo: .title2))
                     .multilineTextAlignment(.center)
-                Text("En este momento no es posible inscribir esta cuenta como beneficiario. Si tienes preguntas, escríbenos a soporte@cuypay.com.")
+                Text("En este momento no es posible inscribir esta cuenta como beneficiario. Si tienes preguntas, escríbenos a soporte@neolatam.com.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 Spacer()

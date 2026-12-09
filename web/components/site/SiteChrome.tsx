@@ -92,7 +92,7 @@ export function SiteFooter() {
           <div className={s.footerCol}>
             <h4>Contacto</h4>
             <ul>
-              <li><a href="mailto:info@cuypay.com">info@cuypay.com</a></li>
+              <li><a href="mailto:info@neolatam.com">info@neolatam.com</a></li>
               <li>NIT: 901799579</li>
               <li>Bogotá, Colombia</li>
             </ul>

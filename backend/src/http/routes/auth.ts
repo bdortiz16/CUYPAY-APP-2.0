@@ -37,6 +37,20 @@ const LoginPasswordReq = z.object({
   devicePublicKey: z.string().min(80).max(120).optional(),
 });
 const RefreshReq = z.object({ refreshToken: z.string().min(16).max(200) });
+const TicketId = z.string().regex(/^lst_[0-9A-Za-z]{10,40}$/, 'Ticket inválido');
+const StepUpVerifyReq = z.object({
+  ticketId: TicketId,
+  phoneCode: z.string().regex(/^\d{4,8}$/),
+  // Opcional solo cuando el step-up indicó requiresEmail=false (correo pendiente / sin proveedor de correo).
+  emailCode: z.string().regex(/^\d{4,8}$/).optional(),
+});
+const StepUpTicketReq = z.object({ ticketId: TicketId });
+const ForgotPasswordReq = z.object({
+  phone: Phone,
+  newPassword: z.string().min(4).max(64),
+  deviceName: z.string().trim().max(100).optional(),
+  devicePublicKey: z.string().min(80).max(120).optional(),
+});
 
 export function registerAuthRoutes(app: FastifyInstance, { services }: Container, h: RouteHelpers) {
   const rl = { config: h.authRateLimit };
@@ -57,9 +71,42 @@ export function registerAuthRoutes(app: FastifyInstance, { services }: Container
     return presentSession(await services.auth.register(body));
   });
 
+  // Dispositivo conocido → AuthSession. Dispositivo nuevo / sin llave → { stepUp } (códigos celular + correo [+ rostro]).
   app.post('/auth/login/password', rl, async (req) => {
     const body = parse(LoginPasswordReq, req.body);
-    return presentSession(await services.auth.loginWithPassword(body));
+    const r = await services.auth.loginWithPassword(body);
+    if (r.kind === 'session') return presentSession(r.session);
+    return { stepUp: { ...r.stepUp, expiresAt: r.stepUp.expiresAt.toISOString() } };
+  });
+
+  // Recuperar contraseña: siempre abre el mismo step-up (códigos celular + correo [+ rostro]).
+  app.post('/auth/password/forgot', rl, async (req) => {
+    const body = parse(ForgotPasswordReq, req.body);
+    const stepUp = await services.auth.forgotPassword(body);
+    return { stepUp: { ...stepUp, expiresAt: stepUp.expiresAt.toISOString() } };
+  });
+
+  app.post('/auth/login/step-up/verify', rl, async (req) => {
+    const body = parse(StepUpVerifyReq, req.body);
+    const r = await services.auth.verifyStepUp(body);
+    if (r.kind === 'session') return presentSession(r.session);
+    return { face: r.face };
+  });
+
+  app.post('/auth/login/step-up/face-token', rl, async (req) => {
+    const { ticketId } = parse(StepUpTicketReq, req.body);
+    return services.auth.stepUpFaceToken(ticketId);
+  });
+
+  app.post('/auth/login/step-up/complete', rl, async (req) => {
+    const { ticketId } = parse(StepUpTicketReq, req.body);
+    return presentSession(await services.auth.completeStepUpFace(ticketId));
+  });
+
+  app.post('/auth/login/step-up/resend', rl, async (req) => {
+    const { ticketId } = parse(StepUpTicketReq, req.body);
+    await services.auth.resendStepUp(ticketId);
+    return { ok: true };
   });
 
   app.post('/auth/challenge', rl, async (req) => {

@@ -12,6 +12,7 @@ import { registerAccountRoutes } from './routes/account.js';
 import { registerKycRoutes } from './routes/kyc.js';
 import { registerMoneyRoutes } from './routes/money.js';
 import { registerSavingsRoutes } from './routes/savings.js';
+import { registerWebhookRoutes } from './routes/webhooks.js';
 import { registerLoanRoutes } from './routes/loans.js';
 import { registerDevRoutes } from './routes/dev.js';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -82,10 +83,15 @@ export async function buildApp(container: Container): Promise<FastifyInstance> {
         const origin = req.headers.origin;
         const path = req.url ?? '';
         const isWildcard = config.corsOrigins.includes('*') || config.adminOrigins.includes('*');
-        const isCuypayOrigin = !!origin && (origin.endsWith('cuypay.com') || origin.includes('localhost') || origin.includes('127.0.0.1'));
+        const isBrandOrigin =
+          !!origin &&
+          (origin.endsWith('neolatam.com') ||
+            origin.endsWith('cuypay.com') ||
+            origin.includes('localhost') ||
+            origin.includes('127.0.0.1'));
         const allowed =
           isWildcard ||
-          isCuypayOrigin ||
+          isBrandOrigin ||
           (!!origin && (config.corsOrigins.includes(origin) || (config.adminOrigins.includes(origin) && path.startsWith('/v1/admin'))));
         cb(null, { origin: allowed ? (origin ?? true) : false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], credentials: true });
       },
@@ -178,6 +184,7 @@ export async function buildApp(container: Container): Promise<FastifyInstance> {
       registerMoneyRoutes(v1, container, helpers);
       registerSavingsRoutes(v1, container, helpers);
       registerLoanRoutes(v1, container, helpers);
+      registerWebhookRoutes(v1, container);
       registerAdminRoutes(v1, container, helpers);
       if (config.devRoutes || config.ADMIN_API_KEY) registerDevRoutes(v1, container, helpers);
     },

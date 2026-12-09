@@ -13,6 +13,8 @@ export interface BrebAliasHolder {
   documentType: string;
   documentNumber: string;
   bankName: string;
+  targetId?: string | null;
+  paymentId?: string | null;
   raw: unknown;
 }
 
@@ -62,6 +64,10 @@ export interface KycVerifiedProfile {
   verifiedEmailFromKyc?: string | null;
   verifiedPhoneFromKyc?: string | null;
   address: KycVerifiedAddress | null;
+  /** Decisión del applicant en Sumsub (GREEN / RED / null si aún no tiene revisión final). */
+  reviewAnswer?: string | null;
+  /** El applicant tiene un documento de identidad (ID_CARD / PASSPORT / RESIDENCE_PERMIT…). */
+  hasIdDocument?: boolean;
 }
 
 export interface CardHolderInput {
@@ -212,9 +218,31 @@ export interface KycProvider {
     lastName: string;
     country: string;
   }): Promise<{ applicantId: string }>;
-  createSdkAccessToken(input: { externalUserId: string; levelName: string; ttlInSecs: number }): Promise<{ token: string }>;
+  /**
+   * Token del SDK (WebSDK / MobileSDK). Con `externalActionId` el token queda ligado a una
+   * applicant action (p. ej. face authentication con un nivel de tipo "Applicant actions").
+   */
+  createSdkAccessToken(input: {
+    externalUserId: string;
+    levelName: string;
+    ttlInSecs: number;
+    externalActionId?: string;
+  }): Promise<{ token: string }>;
   getApplicantProfile?(input: { applicantId?: string | null; externalUserId: string }): Promise<KycVerifiedProfile | null>;
+  /**
+   * Resultado de una applicant action (face authentication) por nuestro externalActionId.
+   * `pending` = aún no la completa o Sumsub sigue procesando.
+   */
+  getActionResult?(input: { applicantId: string; externalActionId: string }): Promise<KycActionResult>;
+  /** true en el proveedor simulado (protege operaciones masivas en producción). */
+  readonly isMock?: boolean;
   healthCheck?(): Promise<void>;
+}
+
+export interface KycActionResult {
+  status: 'green' | 'red' | 'pending';
+  actionId?: string | null;
+  rejectLabels?: string[];
 }
 
 // ───────────────────────── AML (Sartblock) ─────────────────────────
@@ -270,8 +298,94 @@ export interface EmailOtpSender {
   sendEmailOtp(input: {
     email: string;
     code: string;
-    purpose: 'verify_email' | 'change_contact';
+    purpose: EmailOtpPurpose;
     firstName?: string;
   }): Promise<void>;
+  /** Aviso de seguridad (p. ej. "Nuevo inicio de sesión en Neo"). Opcional según el proveedor. */
+  sendSecurityNotice?(input: SecurityNoticeEmail): Promise<void>;
   healthCheck?(): Promise<void>;
 }
+
+export type EmailOtpPurpose = 'verify_email' | 'change_contact' | 'login' | 'password_reset';
+
+export interface SecurityNoticeEmail {
+  email: string;
+  firstName?: string;
+  subject: string;
+  title: string;
+  lines: string[];
+}
+
+// ───────────────────────── Mono (Bre-B Participant · Dispersiones) ─────────────────────────
+
+export type MonoTransferState =
+  | 'created'
+  | 'processing'
+  | 'target_resolved'
+  | 'held'
+  | 'sent_to_breb_provider'
+  | 'successful'
+  | 'failed'
+  | 'canceled'
+  | 'reversed'
+  | 'reapplied'
+  | 'unknown';
+
+export interface MonoTenantAccount {
+  id: string;
+  balanceMinor: bigint | null;
+  currency: Currency;
+  raw: unknown;
+}
+
+export interface MonoOutgoingTransferResult {
+  transferId: string;
+  externalId: string;
+  state: MonoTransferState;
+  batchStatus: 'accepted' | 'duplicated' | 'rejected';
+  rejectionReason?: string | null;
+  rejectionCode?: string | null;
+  raw: unknown;
+}
+
+export interface MonoTransferLookup {
+  transferId: string;
+  externalId: string | null;
+  state: MonoTransferState;
+  amountMinor: bigint | null;
+  failureReason?: string | null;
+  raw: unknown;
+}
+
+export interface MonoGateway {
+  /** Cuentas del tenant originadoras (Bancoomeva / Bre-B Participant). */
+  getTenantAccounts(): Promise<MonoTenantAccount[]>;
+  /** Resuelve una llave Bre-B contra el directorio y devuelve titular + target_id (`bbtgt_...`). */
+  resolveTarget(input: {
+    value: string;
+    format?: 'plain_key' | 'emvco_qr';
+    tenantAccountId?: string;
+  }): Promise<BrebAliasHolder | null>;
+  /** Crea dispersión batch (1 ítem) en centavos con X-Idempotency-Key + external_id. */
+  createOutgoingTransfer(input: {
+    targetId?: string | null;
+    queryValue?: string | null;
+    amountMinor: bigint;
+    externalId: string;
+    idempotencyKey: string;
+    description?: string;
+    expectedCreditor?: { documentType: string; documentNumber: string } | null;
+  }): Promise<MonoOutgoingTransferResult>;
+  /** Consulta transferencia por ID (`GET /api/v1/outgoing_transfers/{transfer_id}`). */
+  getOutgoingTransfer(transferId: string): Promise<MonoTransferLookup | null>;
+  /** Responde 200 solo si está `successful`; `{ found: false, badState }` en 400. */
+  findSuccessfulTransferByExternalId(
+    externalId: string,
+  ): Promise<{ found: true; transferId: string; state: 'successful'; raw: unknown } | { found: false; badState?: string; raw?: unknown }>;
+  /** Lista transferencias filtrando por `external_id` en cualquier estado (conciliación). */
+  listOutgoingTransfersByExternalId(externalId: string): Promise<MonoTransferLookup[]>;
+  /** Verifica firma HMAC-SHA256 del header `Mono-Signature` sobre el cuerpo crudo. */
+  verifyWebhookSignature(rawBody: Buffer | undefined, signatureHeader: string | undefined): boolean;
+  healthCheck(): Promise<void>;
+}
+

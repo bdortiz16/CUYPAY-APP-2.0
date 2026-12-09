@@ -1,6 +1,6 @@
 import type { Logger } from 'pino';
 import type { ComplianceAlert } from '../domain/admin.js';
-import type { AmlCheck, Beneficiary, Device, Transaction, User } from '../domain/types.js';
+import type { AmlCheck, Beneficiary, Device, FacePurpose, Transaction, User } from '../domain/types.js';
 
 /**
  * Bus de eventos interno (en proceso). Los servicios de dominio publican; el portal admin
@@ -18,6 +18,10 @@ export type DomainEvent =
   | { type: 'beneficiary.screened'; beneficiary: Beneficiary; aml: AmlCheck }
   /** Interno: nuevo dispositivo vinculado (regla multiple_devices). */
   | { type: 'device.created'; device: Device }
+  /** Nuevo dispositivo vinculado tras step-up / re-enrolamiento (aviso push a los demás dispositivos). */
+  | { type: 'security.new_device_login'; userId: string; device: Device }
+  /** Verificación facial en RED (posible suplantación): alerta de cumplimiento. */
+  | { type: 'security.face_mismatch'; userId: string; ticketId: string; context: 'login' | 'password_reset' | FacePurpose }
   | { type: 'provider.status'; status: unknown }
   | { type: 'treasury.updated'; snapshot: unknown };
 

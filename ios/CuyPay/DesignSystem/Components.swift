@@ -339,3 +339,144 @@ struct CloseToolbarButton: View {
         .accessibilityLabel(Text("Cerrar"))
     }
 }
+
+// MARK: - Ventana modal de confirmación bancaria
+
+struct BankingConfirmationSheet: View {
+    let icon: String
+    var tint: Color = Theme.negative
+    let title: LocalizedStringKey
+    let message: LocalizedStringKey
+    let confirmTitle: LocalizedStringKey
+    var cancelTitle: LocalizedStringKey = "Cancelar"
+    let onConfirm: () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isWorking = false
+    @State private var contentHeight: CGFloat = 320
+    @State private var bottomInset: CGFloat = 34
+
+    private var sheetBackground: Color {
+        colorScheme == .dark ? Theme.inkSurface : Color(.systemBackground)
+    }
+
+    private var cancelBackground: Color {
+        Theme.ink.opacity(colorScheme == .dark ? 0.12 : 0.06)
+    }
+
+    private var resolvedDetentHeight: CGFloat {
+        max(310, min(560, ceil(contentHeight + max(bottomInset, 12))))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .fill(tint.opacity(colorScheme == .dark ? 0.22 : 0.10))
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .stroke(tint.opacity(0.18), lineWidth: 1)
+                        Image(systemName: icon)
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(tint)
+                    }
+                    .frame(width: 48, height: 48)
+
+                    Spacer()
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 34, height: 34)
+                            .background(cancelBackground, in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isWorking)
+                    .accessibilityLabel(Text("Cerrar"))
+                }
+
+                Text(title)
+                    .font(Theme.font(21, weight: .bold, relativeTo: .title3))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 16)
+
+                Text(message)
+                    .font(Theme.font(14.5, weight: .regular, relativeTo: .subheadline))
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+
+                VStack(spacing: 10) {
+                    Button {
+                        Task {
+                            isWorking = true
+                            await onConfirm()
+                            isWorking = false
+                            dismiss()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isWorking {
+                                ProgressView()
+                                    .tint(.white)
+                            }
+                            Text(confirmTitle)
+                                .font(Theme.font(15.5, weight: .bold, relativeTo: .body))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .foregroundStyle(.white)
+                        .background(tint.opacity(isWorking ? 0.8 : 1.0), in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isWorking)
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(cancelTitle)
+                            .font(Theme.font(15, weight: .semibold, relativeTo: .body))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .foregroundStyle(Theme.ink)
+                            .background(cancelBackground, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isWorking)
+                }
+                .padding(.top, 22)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 26)
+            .padding(.bottom, 10)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { newHeight in
+                if newHeight > 100 && abs(newHeight - contentHeight) > 2 {
+                    contentHeight = newHeight
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.safeAreaInsets.bottom
+        } action: { newInset in
+            if abs(newInset - bottomInset) > 2 {
+                bottomInset = newInset
+            }
+        }
+        .presentationDetents([.height(resolvedDetentHeight)])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(32)
+        .presentationBackground(sheetBackground)
+        .interactiveDismissDisabled(isWorking)
+    }
+}

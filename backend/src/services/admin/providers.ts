@@ -1,11 +1,12 @@
 import { AppError } from '../../lib/errors.js';
 import type { ServiceDeps } from '../deps.js';
 
-export type ProviderId = 'coinsenda' | 'sumsub' | 'sartblock' | 'brl_partner' | 'otp';
-export const PROVIDER_IDS: readonly ProviderId[] = ['coinsenda', 'sumsub', 'sartblock', 'brl_partner', 'otp'];
+export type ProviderId = 'coinsenda' | 'mono' | 'sumsub' | 'sartblock' | 'brl_partner' | 'otp';
+export const PROVIDER_IDS: readonly ProviderId[] = ['coinsenda', 'mono', 'sumsub', 'sartblock', 'brl_partner', 'otp'];
 
 const NAMES: Record<ProviderId, string> = {
-  coinsenda: 'Coinsenda (Bre-B)',
+  coinsenda: 'Coinsenda (Bre-B Recaudo y Tarjetas)',
+  mono: 'Mono (Bre-B Dispersiones)',
   sumsub: 'Sumsub (KYC)',
   sartblock: 'Sartblock (AML)',
   brl_partner: 'Socio BRL / PIX',
@@ -34,16 +35,21 @@ export class ProviderHealthService {
   constructor(private readonly d: ServiceDeps) {}
 
   private mode(id: ProviderId): 'mock' | 'live' {
+    if (id === 'mono') {
+      return this.d.config.PROVIDERS_MODE === 'live' && Boolean(this.d.config.MONO_CLIENT_ID) ? 'live' : 'mock';
+    }
     if (id === 'brl_partner') return this.d.config.BRL_PROVIDER_MODE ?? this.d.config.PROVIDERS_MODE;
     if (id === 'otp') return this.d.config.NODE_ENV === 'production' ? 'live' : 'mock';
     return this.d.config.PROVIDERS_MODE;
   }
 
   private probe(id: ProviderId): (() => Promise<void>) | null {
-    const { coinsenda, kyc, aml, brl, otp } = this.d;
+    const { coinsenda, mono, kyc, aml, brl, otp } = this.d;
     switch (id) {
       case 'coinsenda':
         return coinsenda.healthCheck ? () => coinsenda.healthCheck!() : () => coinsenda.listDeposits().then(() => undefined);
+      case 'mono':
+        return mono?.healthCheck ? () => mono.healthCheck!() : null;
       case 'sumsub':
         return kyc.healthCheck ? () => kyc.healthCheck!() : null;
       case 'sartblock':

@@ -32,9 +32,14 @@ export interface Device {
   createdAt: Date;
   lastUsedAt: Date | null;
   revokedAt: Date | null;
+  /**
+   * Inicio del periodo de enfriamiento de dispositivo nuevo (vinculado por step-up o re-enrolamiento).
+   * Durante NEW_DEVICE_COOLDOWN_HOURS los envíos por operación quedan topados.
+   */
+  cooldownFrom?: Date | null;
 }
 
-export type OtpPurpose = 'auth' | 'contact_change' | 'email_verify';
+export type OtpPurpose = 'auth' | 'contact_change' | 'email_verify' | 'login_step_up';
 export type OtpChannel = 'whatsapp' | 'sms' | 'email';
 export type OtpVerificationMode = 'local' | 'twilio_verify';
 
@@ -84,6 +89,48 @@ export interface KycApplicant {
   reviewAnswer: string | null;
   rejectLabels: string[];
   rejectType: string | null;
+  /** Datos del documento verificado por Sumsub (fuente de verdad de la identidad). */
+  documentType?: string | null;
+  documentNumber?: string | null;
+  dateOfBirth?: string | null;
+  nationality?: string | null;
+  /** Última sincronización del perfil verificado desde Sumsub. */
+  profileSyncedAt?: Date | null;
+  updatedAt: Date;
+}
+
+/** Propósitos que admiten prueba facial (faceProof). */
+export type FacePurpose = 'password_change' | 'contact_change';
+
+/**
+ * Ticket de seguridad de corta vida:
+ *  - `login_step_up` (lst_): login desde dispositivo nuevo → códigos por celular + correo (+ rostro).
+ *  - `face_action` (fac_): verificación facial Sumsub (applicant action) para una acción sensible.
+ *  - `face_proof` (fpr_): prueba facial de un solo uso (5 min) ligada a usuario + propósito.
+ */
+export interface SecurityTicket {
+  id: string;
+  kind: 'login_step_up' | 'face_action' | 'face_proof';
+  userId: string;
+  status: 'pending' | 'codes_ok' | 'completed' | 'burned';
+  purpose?: FacePurpose | 'login' | 'password_reset' | null;
+  requiresFace?: boolean;
+  requiresEmail?: boolean;
+  deviceName?: string | null;
+  devicePublicKey?: string | null;
+  /** Contraseña pendiente (migración suave de usuarios sin contraseña): se fija solo al completar el step-up. */
+  pendingPasswordHash?: string | null;
+  phoneOtpId?: string | null;
+  emailOtpId?: string | null;
+  attempts: number;
+  sendCount: number;
+  lastSentAt?: Date | null;
+  /** Hash del secreto de la prueba facial (face_proof). */
+  secretHash?: string | null;
+  /** Ticket de origen (face_proof ← face_action). */
+  sourceId?: string | null;
+  expiresAt: Date;
+  createdAt: Date;
   updatedAt: Date;
 }
 
@@ -167,6 +214,9 @@ export interface BrebResolution {
   merchantName?: string | null;
   suggestedAmountMinor?: number | null;
   suggestedReference?: string | null;
+  /** ID de destino resuelto en Mono (`bbtgt_...`) para evitar re-resolución en el envío. */
+  providerTargetId?: string | null;
+  providerPaymentId?: string | null;
   raw: unknown;
   expiresAt: Date;
   createdAt: Date;

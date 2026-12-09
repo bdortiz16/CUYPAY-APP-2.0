@@ -183,11 +183,56 @@ actor MockAPIClient: CuyPayAPI {
         return session
     }
 
-    func loginWithPassword(phone: String, password: String, deviceName: String?, devicePublicKey: String?) async throws -> AuthSession {
+    func loginWithPassword(phone: String, password: String, deviceName: String?, devicePublicKey: String?) async throws -> LoginPasswordResult {
         await simulateLatency()
         let session = AuthSession(accessToken: "mock.jwt", refreshToken: "mock-refresh", expiresIn: 900, deviceId: devicePublicKey ?? "mock-dev-id", user: user)
         try? await tokens.store(session)
+        return .session(session)
+    }
+
+    func verifyLoginStepUp(ticketId: String, phoneCode: String, emailCode: String?) async throws -> StepUpVerifyResult {
+        await simulateLatency()
+        let session = AuthSession(accessToken: "mock.jwt", refreshToken: "mock-refresh", expiresIn: 900, deviceId: "mock-dev-id", user: user)
+        try? await tokens.store(session)
+        return .session(session)
+    }
+
+    func forgotPassword(_ request: ForgotPasswordRequest) async throws -> LoginStepUp {
+        await simulateLatency()
+        return LoginStepUp(
+            ticketId: "lst_mock_reset",
+            phoneMasked: "+57 300 ••• 4567",
+            emailMasked: "an•••a@demo.cuypay.com",
+            requiresFace: false,
+            requiresEmail: true,
+            expiresAt: nil
+        )
+    }
+
+    func loginStepUpFaceToken(ticketId: String) async throws -> FaceSession {
+        FaceSession(ticketId: ticketId, token: "mock-face", levelName: "neo-face-auth")
+    }
+
+    func completeLoginStepUp(ticketId: String) async throws -> AuthSession {
+        let session = AuthSession(accessToken: "mock.jwt", refreshToken: "mock-refresh", expiresIn: 900, deviceId: "mock-dev-id", user: user)
+        try? await tokens.store(session)
         return session
+    }
+
+    func resendLoginStepUp(ticketId: String) async throws {
+        await simulateLatency(0.5)
+    }
+
+    func startFaceCheck(purpose: String) async throws -> FaceSession {
+        FaceSession(actionId: Self.newId("fac"), token: "mock-face", levelName: "neo-face-auth")
+    }
+
+    func faceCheckToken(actionId: String) async throws -> FaceSession {
+        FaceSession(actionId: actionId, token: "mock-face", levelName: "neo-face-auth")
+    }
+
+    func completeFaceCheck(actionId: String) async throws -> FaceProofResponse {
+        FaceProofResponse(faceProof: "mock-proof", expiresAt: Date().addingTimeInterval(300))
     }
 
     func logout() async throws {
@@ -584,7 +629,7 @@ actor MockAPIClient: CuyPayAPI {
         )
     }
 
-    func changePassword(currentPassword: String?, newPassword: String) async throws {
+    func changePassword(currentPassword: String?, newPassword: String, faceProof: String?) async throws {
         await simulateLatency(0.5)
         guard newPassword.count >= 4 else {
             throw APIError.server(status: 422, code: .validationError, message: "La nueva contraseña debe tener al menos 4 caracteres.", limit: nil)

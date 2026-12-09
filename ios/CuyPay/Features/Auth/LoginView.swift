@@ -1,164 +1,178 @@
 import SwiftUI
 
-/// Ingreso sin contraseña: desafío del backend firmado con la clave del Secure Enclave (Face ID).
+/// Pantalla de ingreso para un dispositivo ya vinculado: identidad Neo limpia, Face ID
+/// inmediato y acceso alternativo con contraseña sin volver a pedir el número.
 struct LoginView: View {
     @Environment(AppModel.self) private var app
     @State private var attemptedAutomatically = false
     @State private var showForgetConfirmation = false
     @State private var showPasswordLogin = false
 
+    private var greetingTitle: String {
+        if let first = app.rememberedFirstName, !first.isEmpty {
+            return "Hola, \(first)"
+        }
+        return "Hola de nuevo"
+    }
+
     var body: some View {
         ZStack {
             BrandBackground()
-            VStack(spacing: 24) {
-                NeoLogo(size: 28)
-                    .padding(.top, 28)
 
-                Spacer()
+            VStack(spacing: 0) {
+                // Cabecera Neo
+                HStack {
+                    NeoLogo(size: 26)
+                    Spacer()
+                    Label("Dispositivo verificado", systemImage: "checkmark.shield.fill")
+                        .font(Theme.font(12, weight: .semibold, relativeTo: .caption))
+                        .foregroundStyle(Theme.blueSolid)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Theme.blueSolid.opacity(0.09), in: .capsule)
+                }
+                .padding(.top, 14)
 
-                // Hero Card biométrica de alta gama
+                Spacer(minLength: 20)
+
+                // Tarjeta central bancaria
                 VStack(spacing: 22) {
-                    ZStack {
-                        // Resplandor exterior sutil
-                        Circle()
-                            .fill(Theme.spruce.opacity(0.12))
-                            .frame(width: 140, height: 140)
-                            .scaleEffect(app.isAuthenticating ? 1.06 : 1.0)
-                            .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: app.isAuthenticating)
-
-                        Circle()
-                            .fill(Theme.spruce.opacity(0.08))
-                            .frame(width: 114, height: 114)
-
-                        Button {
-                            Task { await app.loginWithFaceID() }
-                        } label: {
-                            Image(systemName: "faceid")
-                                .font(.system(size: 50, weight: .light))
-                                .foregroundStyle(Theme.spruce)
-                                .frame(width: 90, height: 90)
-                                .symbolEffect(.pulse, options: .repeating, isActive: app.isAuthenticating)
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .circle)
-                        .accessibilityLabel(Text("Ingresar con Face ID"))
+                    if let initials = app.rememberedInitials, !initials.isEmpty {
+                        AvatarView(
+                            initials: initials,
+                            size: 76,
+                            seed: app.rememberedUserId ?? "neo",
+                            solidBlue: true
+                        )
+                        .shadow(color: Theme.blueSolid.opacity(0.22), radius: 14, y: 6)
+                    } else {
+                        NeoIsotype()
+                            .frame(width: 64, height: 64)
+                            .padding(10)
+                            .background(Theme.blueSolid.opacity(0.08), in: .circle)
                     }
 
                     VStack(spacing: 8) {
-                        Text("Hola de nuevo")
-                            .font(Theme.font(22, weight: .bold, relativeTo: .title2))
+                        Text(verbatim: greetingTitle)
+                            .font(Theme.font(28, weight: .extrabold, relativeTo: .title))
                             .foregroundStyle(Theme.ink)
-
-                        Text("Ingresa con tu biometría segura")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                    }
 
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.shield.fill")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.spruce)
-                        Text("Secure Enclave · Cifrado punto a punto")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Theme.spruce.opacity(0.08), in: .capsule)
-                }
-                .padding(.vertical, 28)
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity)
-                .glassEffect(.regular, in: .rect(cornerRadius: Theme.cardRadius))
-
-                if let error = app.loginError {
-                    GlassCard(tint: Theme.negative.opacity(0.08)) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: "exclamationmark.circle.fill")
-                                    .foregroundStyle(Theme.negative)
-                                    .font(.subheadline)
-                                    .padding(.top, 1)
-
-                                Text(error)
-                                    .font(.footnote)
-                                    .foregroundStyle(.primary)
-
-                                Spacer(minLength: 0)
-                            }
-
-                            Button {
-                                showPasswordLogin = true
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "key.fill")
-                                    Text("Ingresar con contraseña")
-                                }
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(Theme.spruceSolid)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                            .buttonStyle(.plain)
+                        if let maskedPhone = app.rememberedMaskedPhone {
+                            Text(verbatim: maskedPhone)
+                                .font(Theme.font(14, weight: .semibold, relativeTo: .subheadline))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .background(Theme.blueSolid.opacity(0.07), in: .capsule)
+                        } else {
+                            Text("Tu cuenta Neo está protegida en este iPhone.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
                         }
                     }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+
+                    Divider()
+                        .padding(.horizontal, 8)
+
+                    // Disparador biométrico integrado en la tarjeta
+                    Button {
+                        Task { await app.loginWithFaceID() }
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "faceid")
+                                .font(.system(size: 26, weight: .medium))
+                                .foregroundStyle(.white)
+                                .frame(width: 48, height: 48)
+                                .background(Theme.blueSolid, in: .circle)
+                                .symbolEffect(.pulse, options: .repeating, isActive: app.isAuthenticating)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(app.isAuthenticating ? "Verificando Face ID…" : "Toca para entrar con Face ID")
+                                    .font(Theme.font(15, weight: .bold, relativeTo: .subheadline))
+                                    .foregroundStyle(Theme.ink)
+                                Text("Acceso rápido y seguro sin escribir claves")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer(minLength: 0)
+
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(12)
+                        .background(Theme.blueSolid.opacity(0.06), in: .rect(cornerRadius: 18))
+                        .contentShape(.rect(cornerRadius: 18))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(app.isAuthenticating)
+                }
+                .padding(.vertical, 26)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity)
+                .neoSurface(cornerRadius: 28)
+
+                if let error = app.loginError {
+                    ErrorBanner(message: error)
+                        .padding(.top, 14)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
-                Spacer()
+                Spacer(minLength: 20)
 
-                VStack(spacing: 14) {
-                    PrimaryButton(title: "Ingresar con Face ID", systemImage: "faceid", isLoading: app.isAuthenticating) {
+                // Acciones inferiores
+                VStack(spacing: 12) {
+                    PrimaryButton(
+                        title: "Ingresar con Face ID",
+                        systemImage: "faceid",
+                        isLoading: app.isAuthenticating
+                    ) {
                         Task { await app.loginWithFaceID() }
                     }
 
-                    Button {
+                    SecondaryButton(title: "Ingresar con contraseña", systemImage: "key.fill") {
                         showPasswordLogin = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "key.horizontal")
-                            Text("Ingresar con contraseña")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.spruceSolid)
-                        .padding(.vertical, 6)
                     }
 
                     Button {
                         showForgetConfirmation = true
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "person.crop.circle.badge.questionmark")
-                            Text("¿No eres tú? Usar otra cuenta")
-                        }
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 4)
+                        Text("¿No eres tú? Usar otra cuenta")
+                            .font(Theme.font(13, weight: .semibold, relativeTo: .footnote))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 4)
                     }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 16)
             .animation(.smooth, value: app.loginError)
         }
         .sensoryFeedback(.error, trigger: app.loginError) { _, newValue in newValue != nil }
         .sheet(isPresented: $showPasswordLogin) {
             PasswordLoginSheet()
         }
-        .confirmationDialog(
-            "¿Desvincular este dispositivo?",
-            isPresented: $showForgetConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Desvincular y registrarme de nuevo", role: .destructive) {
-                Task { await app.forgetDevice() }
+        .sheet(isPresented: $showForgetConfirmation) {
+            BankingConfirmationSheet(
+                icon: "person.crop.circle.badge.minus",
+                tint: Theme.negative,
+                title: "¿Usar otra cuenta en este iPhone?",
+                message: "Desvincularemos la cuenta actual de este dispositivo para que puedas ingresar o registrarte con otro número.",
+                confirmTitle: "Cambiar de cuenta",
+                cancelTitle: "Cancelar"
+            ) {
+                await app.forgetDevice()
             }
-        } message: {
-            Text("Borraremos la llave segura de este iPhone. Podrás registrarte con otro número.")
         }
         .task {
             guard !attemptedAutomatically else { return }
             attemptedAutomatically = true
-            try? await Task.sleep(for: .milliseconds(400))
+            try? await Task.sleep(for: .milliseconds(350))
             await app.loginWithFaceID()
         }
     }
@@ -172,58 +186,138 @@ struct PasswordLoginSheet: View {
     @State private var phoneDigits = ""
     @State private var password = ""
     @State private var errorMessage: String?
+    @State private var stepUp: LoginStepUp?
+    @State private var showForgot = false
+    @State private var useAnotherAccount = false
     @FocusState private var focused: Field?
 
     private enum Field { case phone, password }
+
+    private var savedPhone: String? { app.rememberedPhone }
+    private var usingSavedPhone: Bool { savedPhone != nil && !useAnotherAccount }
+
+    private var targetPhone: String {
+        if let savedPhone, usingSavedPhone {
+            return savedPhone
+        }
+        return phoneDigits
+    }
+
+    private var canSubmit: Bool {
+        let phoneOk = usingSavedPhone || phoneDigits.filter(\.isASCIIDigit).count == 10
+        return phoneOk && password.count >= 4
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 BrandBackground()
                 VStack(spacing: 20) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 40))
-                            .foregroundStyle(Theme.spruce)
-                        Text("Ingresar con contraseña")
-                            .font(.title2.weight(.bold))
-                        Text("Escribe tu número de celular y contraseña de Neo")
+                    VStack(spacing: 10) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 26, weight: .semibold))
+                            .foregroundStyle(Theme.blueSolid)
+                            .frame(width: 58, height: 58)
+                            .background(Theme.blueSolid.opacity(0.11), in: .circle)
+                        Text("Ingresa tu contraseña")
+                            .font(Theme.font(22, weight: .extrabold, relativeTo: .title2))
+                            .foregroundStyle(Theme.ink)
+                        Text(usingSavedPhone
+                             ? "Escribe tu contraseña o PIN de Neo para continuar."
+                             : "Escribe tu número de celular y contraseña de Neo.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
-                    .padding(.top, 16)
+                    .padding(.top, 8)
 
                     VStack(spacing: 14) {
-                        HStack(spacing: 10) {
-                            Text(verbatim: "🇨🇴 +57")
-                                .font(.body.weight(.semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 14)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
-
-                            TextField("300 123 4567", text: $phoneDigits)
-                                .keyboardType(.numberPad)
-                                .textContentType(.telephoneNumber)
-                                .monospacedDigit()
-                                .focused($focused, equals: .phone)
-                                .padding(14)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                                .onChange(of: phoneDigits) {
-                                    var digits = phoneDigits.filter(\.isASCIIDigit)
-                                    if digits.count == 12 && digits.hasPrefix("57") {
-                                        digits = String(digits.dropFirst(2))
+                        if usingSavedPhone {
+                            // Cuenta vinculada ya conocida: no pedimos volver a digitar el número
+                            HStack(spacing: 12) {
+                                AvatarView(
+                                    initials: app.rememberedInitials ?? "N",
+                                    size: 40,
+                                    seed: app.rememberedUserId ?? "neo",
+                                    solidBlue: true
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: app.rememberedFirstName.map { "Cuenta de \($0)" } ?? "Cuenta Neo")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(Theme.ink)
+                                    if let masked = app.rememberedMaskedPhone {
+                                        Text(verbatim: masked)
+                                            .font(.caption.weight(.medium))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.secondary)
                                     }
-                                    let cleaned = String(digits.prefix(10))
-                                    if cleaned != phoneDigits { phoneDigits = cleaned }
                                 }
+                                Spacer(minLength: 4)
+                                Button("Otro número") {
+                                    withAnimation(.snappy) {
+                                        useAnotherAccount = true
+                                        errorMessage = nil
+                                        focused = .phone
+                                    }
+                                }
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Theme.blueSolid)
+                            }
+                            .padding(14)
+                            .neoSurface(cornerRadius: 18)
+                        } else {
+                            VStack(alignment: .trailing, spacing: 6) {
+                                HStack(spacing: 10) {
+                                    Text(verbatim: "🇨🇴 +57")
+                                        .font(.body.weight(.semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 14)
+                                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+
+                                    TextField("300 123 4567", text: $phoneDigits)
+                                        .keyboardType(.numberPad)
+                                        .textContentType(.telephoneNumber)
+                                        .monospacedDigit()
+                                        .focused($focused, equals: .phone)
+                                        .padding(14)
+                                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                                        .onChange(of: phoneDigits) {
+                                            var digits = phoneDigits.filter(\.isASCIIDigit)
+                                            if digits.count == 12 && digits.hasPrefix("57") {
+                                                digits = String(digits.dropFirst(2))
+                                            }
+                                            let cleaned = String(digits.prefix(10))
+                                            if cleaned != phoneDigits { phoneDigits = cleaned }
+                                        }
+                                }
+                                if savedPhone != nil {
+                                    Button("Usar mi cuenta guardada") {
+                                        withAnimation(.snappy) {
+                                            useAnotherAccount = false
+                                            errorMessage = nil
+                                            focused = .password
+                                        }
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.blueSolid)
+                                }
+                            }
                         }
 
                         SecureField("Contraseña o PIN", text: $password)
                             .textContentType(.password)
                             .focused($focused, equals: .password)
-                            .padding(14)
+                            .padding(16)
                             .glassEffect(.regular, in: .rect(cornerRadius: 16))
+
+                        HStack {
+                            Spacer()
+                            Button("¿Olvidaste tu contraseña?") {
+                                showForgot = true
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.blueSolid)
+                        }
 
                         if let error = errorMessage {
                             ErrorBanner(message: error)
@@ -235,14 +329,16 @@ struct PasswordLoginSheet: View {
                     PrimaryButton(
                         title: "Ingresar",
                         isLoading: app.isAuthenticating,
-                        isEnabled: phoneDigits.filter(\.isASCIIDigit).count == 10 && password.count >= 4
+                        isEnabled: canSubmit
                     ) {
                         Task {
                             errorMessage = nil
-                            let success = await app.loginWithPassword(phone: phoneDigits, password: password)
-                            if success {
+                            switch await app.loginWithPassword(phone: targetPhone, password: password) {
+                            case .success:
                                 dismiss()
-                            } else {
+                            case .stepUp(let challenge):
+                                stepUp = challenge
+                            case .failed:
                                 errorMessage = app.loginError ?? "Celular o contraseña incorrectos"
                             }
                         }
@@ -253,13 +349,186 @@ struct PasswordLoginSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancelar") { dismiss() }
-                        .foregroundStyle(Theme.spruceSolid)
+                        .foregroundStyle(Theme.blueSolid)
                 }
             }
+            .navigationDestination(item: $stepUp) { challenge in
+                NewDeviceVerificationView(stepUp: challenge) { dismiss() }
+                    .background(BrandBackground())
+            }
+            .navigationDestination(isPresented: $showForgot) {
+                ForgotPasswordView(
+                    initialPhone: usingSavedPhone ? nil : phoneDigits,
+                    rememberedPhone: usingSavedPhone ? savedPhone : nil
+                ) {
+                    dismiss()
+                }
+                .background(BrandBackground())
+            }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(stepUp == nil && !showForgot ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
-        .onAppear { focused = .phone }
+        .onAppear {
+            focused = usingSavedPhone ? .password : .phone
+        }
+    }
+}
+
+private struct ForgotPasswordView: View {
+    @Environment(AppModel.self) private var app
+    @State private var phoneDigits: String
+    @State private var useCustomPhone: Bool
+    @State private var newPassword = ""
+    @State private var confirmPassword = ""
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var stepUp: LoginStepUp?
+    private let rememberedPhone: String?
+    var onAuthenticated: () -> Void
+
+    init(initialPhone: String?, rememberedPhone: String?, onAuthenticated: @escaping () -> Void) {
+        self.rememberedPhone = rememberedPhone
+        _phoneDigits = State(initialValue: initialPhone ?? "")
+        _useCustomPhone = State(initialValue: rememberedPhone == nil)
+        self.onAuthenticated = onAuthenticated
+    }
+
+    private var targetPhone: String {
+        if let rememberedPhone, !useCustomPhone { return rememberedPhone }
+        return phoneDigits
+    }
+
+    private var canSubmit: Bool {
+        let phoneOk = (rememberedPhone != nil && !useCustomPhone) || phoneDigits.filter(\.isASCIIDigit).count == 10
+        return phoneOk
+            && newPassword.count >= 4
+            && newPassword == confirmPassword
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                VStack(spacing: 8) {
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 32))
+                        .foregroundStyle(Theme.blueSolid)
+                        .frame(width: 60, height: 60)
+                        .background(Theme.blueSolid.opacity(0.1), in: .circle)
+                    Text("Recuperar contraseña")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(Theme.ink)
+                    Text("Elige tu nueva contraseña. Luego confirmaremos tu identidad con códigos y, si tienes verificación aprobada, con tu rostro.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 8)
+
+                VStack(spacing: 14) {
+                    if let _ = rememberedPhone, !useCustomPhone {
+                        HStack(spacing: 12) {
+                            AvatarView(
+                                initials: app.rememberedInitials ?? "N",
+                                size: 38,
+                                seed: app.rememberedUserId ?? "neo",
+                                solidBlue: true
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: app.rememberedFirstName.map { "Cuenta de \($0)" } ?? "Cuenta Neo")
+                                    .font(.subheadline.weight(.bold))
+                                if let masked = app.rememberedMaskedPhone {
+                                    Text(verbatim: masked)
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Button("Cambiar") {
+                                useCustomPhone = true
+                            }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.blueSolid)
+                        }
+                        .padding(14)
+                        .neoSurface(cornerRadius: 18)
+                    } else {
+                        HStack(spacing: 10) {
+                            Text(verbatim: "🇨🇴 +57")
+                                .font(.body.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 14)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+
+                            TextField("300 123 4567", text: $phoneDigits)
+                                .keyboardType(.numberPad)
+                                .textContentType(.telephoneNumber)
+                                .monospacedDigit()
+                                .padding(14)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                                .onChange(of: phoneDigits) {
+                                    var digits = phoneDigits.filter(\.isASCIIDigit)
+                                    if digits.count == 12 && digits.hasPrefix("57") {
+                                        digits = String(digits.dropFirst(2))
+                                    }
+                                    let cleaned = String(digits.prefix(10))
+                                    if cleaned != phoneDigits { phoneDigits = cleaned }
+                                }
+                        }
+                    }
+
+                    SecureField("Nueva contraseña (mínimo 4 caracteres)", text: $newPassword)
+                        .textContentType(.newPassword)
+                        .padding(14)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+
+                    SecureField("Confirmar nueva contraseña", text: $confirmPassword)
+                        .textContentType(.newPassword)
+                        .padding(14)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+
+                    if !confirmPassword.isEmpty && newPassword != confirmPassword {
+                        Text("Las contraseñas no coinciden.")
+                            .font(.caption)
+                            .foregroundStyle(Theme.negative)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    if let errorMessage {
+                        ErrorBanner(message: errorMessage)
+                    }
+                }
+
+                PrimaryButton(
+                    title: "Continuar",
+                    isLoading: isLoading,
+                    isEnabled: canSubmit
+                ) {
+                    Task { await submit() }
+                }
+            }
+            .padding(24)
+        }
+        .scrollIndicators(.hidden)
+        .navigationTitle("Recuperar contraseña")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $stepUp) { challenge in
+            NewDeviceVerificationView(stepUp: challenge, isPasswordReset: true) {
+                onAuthenticated()
+            }
+            .background(BrandBackground())
+        }
+    }
+
+    private func submit() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        if let challenge = await app.startPasswordReset(phone: targetPhone, newPassword: newPassword) {
+            stepUp = challenge
+        } else {
+            errorMessage = app.loginError ?? String(localized: "No pudimos iniciar la recuperación.")
+        }
     }
 }
 

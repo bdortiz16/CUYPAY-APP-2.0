@@ -35,6 +35,60 @@ final class AppModel {
     /// Ocultar montos (ojo tachado): se persiste con `@AppStorage(AppModel.hideAmountsKey)` en las vistas.
     nonisolated static let hideAmountsKey = "hideAmounts"
     nonisolated static let autoLockKey = "autoLockInterval"
+    private static let rememberedPhoneKey = "neo.rememberedPhone"
+    private static let rememberedFirstNameKey = "neo.rememberedFirstName"
+    private static let rememberedInitialsKey = "neo.rememberedInitials"
+    private static let rememberedUserIdKey = "neo.rememberedUserId"
+
+    var rememberedPhone: String? {
+        user?.phone ?? UserDefaults.standard.string(forKey: Self.rememberedPhoneKey)
+    }
+
+    var rememberedFirstName: String? {
+        if let u = user, !u.hasPlaceholderName {
+            return u.displayFullName.split(separator: " ").first.map(String.init)
+        }
+        return UserDefaults.standard.string(forKey: Self.rememberedFirstNameKey)
+    }
+
+    var rememberedInitials: String? {
+        user?.initials ?? UserDefaults.standard.string(forKey: Self.rememberedInitialsKey)
+    }
+
+    var rememberedUserId: String? {
+        user?.id ?? UserDefaults.standard.string(forKey: Self.rememberedUserIdKey)
+    }
+
+    var rememberedMaskedPhone: String? {
+        guard let phone = rememberedPhone else { return nil }
+        let digits = phone.filter(\.isASCIIDigit)
+        if digits.count == 12, digits.hasPrefix("57") {
+            let local = Array(digits.dropFirst(2))
+            return "+57 \(String(local[0..<3])) ••• \(String(local[6..<10]))"
+        }
+        if phone.count > 7 {
+            return "\(phone.prefix(4)) ••• \(phone.suffix(4))"
+        }
+        return phone
+    }
+
+    func rememberProfileHint(_ u: User) {
+        let defaults = UserDefaults.standard
+        defaults.set(u.phone, forKey: Self.rememberedPhoneKey)
+        defaults.set(u.id, forKey: Self.rememberedUserIdKey)
+        defaults.set(u.initials, forKey: Self.rememberedInitialsKey)
+        if !u.hasPlaceholderName, let first = u.displayFullName.split(separator: " ").first {
+            defaults.set(String(first), forKey: Self.rememberedFirstNameKey)
+        }
+    }
+
+    private func clearProfileHint() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: Self.rememberedPhoneKey)
+        defaults.removeObject(forKey: Self.rememberedFirstNameKey)
+        defaults.removeObject(forKey: Self.rememberedInitialsKey)
+        defaults.removeObject(forKey: Self.rememberedUserIdKey)
+    }
 
     // MARK: Bloqueo de la app
     /// Cubre el contenido cuando la app no está activa (multitarea / capturas del sistema).
@@ -173,8 +227,14 @@ final class AppModel {
         }
     }
 
-    func loginWithPassword(phone: String, password: String) async -> Bool {
-        guard !isAuthenticating else { return false }
+    enum PasswordLoginOutcome {
+        case success
+        case stepUp(LoginStepUp)
+        case failed
+    }
+
+    func loginWithPassword(phone: String, password: String) async -> PasswordLoginOutcome {
+        guard !isAuthenticating else { return .failed }
         isAuthenticating = true
         loginError = nil
         defer { isAuthenticating = false }
@@ -191,24 +251,82 @@ final class AppModel {
             } else {
                 pubKey = try? await deviceKeys.createKey()
             }
-            let session = try await api.loginWithPassword(
+            let result = try await api.loginWithPassword(
                 phone: formattedPhone,
                 password: password,
                 deviceName: UIDevice.current.name,
                 devicePublicKey: pubKey
             )
-            didAuthenticate(session.user)
-            return true
+            switch result {
+            case .session(let session):
+                didAuthenticate(session.user)
+                return .success
+            case .stepUp(let stepUp):
+                return .stepUp(stepUp)
+            }
         } catch {
             loginError = error.userMessage
-            return false
+            return .failed
         }
+    }
+
+    /// Recuperar contraseña: devuelve el reto (códigos + rostro) o `nil` con `loginError`.
+    func startPasswordReset(phone: String, newPassword: String) async -> LoginStepUp? {
+        loginError = nil
+        var digits = phone.filter(\.isASCIIDigit)
+        if digits.count == 12 && digits.hasPrefix("57") { digits = String(digits.dropFirst(2)) }
+        let formattedPhone = digits.count == 10 ? "+57\(digits)" : phone
+        let pubKey: String?
+        if deviceKeys.hasKey(), let existing = try? deviceKeys.publicKeyBase64() {
+            pubKey = existing
+        } else {
+            pubKey = try? await deviceKeys.createKey()
+        }
+        do {
+            return try await api.forgotPassword(ForgotPasswordRequest(
+                phone: formattedPhone,
+                newPassword: newPassword,
+                deviceName: UIDevice.current.name,
+                devicePublicKey: pubKey
+            ))
+        } catch {
+            loginError = error.userMessage
+            return nil
+        }
+    }
+
+    /// Validación facial con Sumsub; `refresh` entrega un token nuevo si el SDK lo pide.
+    func runFaceCheck(token: String, refresh: @escaping @Sendable () async throws -> String) async throws -> Bool {
+        try await KYCService.runFaceCheck(token: token, refresh: refresh, simulate: environment.isMock)
+    }
+
+    /// Obtiene una prueba facial de un solo uso para una acción sensible (cambiar contraseña, celular o correo).
+    /// Devuelve `nil` si el usuario cancela.
+    func obtainFaceProof(purpose: String) async throws -> String? {
+        let session = try await api.startFaceCheck(purpose: purpose)
+        guard let actionId = session.actionId else { throw APIError.decoding("actionId") }
+        let api = self.api
+        let finished = try await runFaceCheck(token: session.token) {
+            try await api.faceCheckToken(actionId: actionId).token
+        }
+        guard finished else { return nil }
+        // Sumsub puede tardar unos segundos en dar el resultado.
+        for attempt in 0..<15 {
+            do {
+                return try await api.completeFaceCheck(actionId: actionId).faceProof
+            } catch APIError.server(_, .facePending, _, _) where attempt < 14 {
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        return nil
     }
 
     /// Se llama tras login o registro exitoso.
     func didAuthenticate(_ user: User) {
         self.user = user
+        rememberProfileHint(user)
         store.configureSession(userId: user.id)
+        loginError = nil
         isLocked = false
         backgroundedAt = nil
         withAnimation(.smooth) { route = .main }
@@ -230,6 +348,7 @@ final class AppModel {
     func refreshUser() async {
         if let fresh = try? await api.me() {
             user = fresh
+            rememberProfileHint(fresh)
         }
     }
 
@@ -242,10 +361,12 @@ final class AppModel {
     // MARK: - Cerrar sesión
 
     func logout() async {
+        if let user { rememberProfileHint(user) }
         try? await api.logout()
         await api.clearLocalSession()
         store.reset()
         user = nil
+        loginError = nil
         isLocked = false
         withAnimation(.smooth) { route = .login }
     }
@@ -255,8 +376,10 @@ final class AppModel {
         try? await api.logout()
         await api.forgetDevice()
         try? deviceKeys.deleteKey()
+        clearProfileHint()
         store.reset()
         user = nil
+        loginError = nil
         isLocked = false
         withAnimation(.smooth) { route = .onboarding }
     }

@@ -16,7 +16,7 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.cuypay.com"),
+  metadataBase: new URL("https://www.neolatam.com"),
   title: {
     default: "Neo — Recibe pesos con Bre-B y conviértelos a reales",
     template: "%s · Neo",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "es_CO",
-    url: "https://www.cuypay.com/",
+    url: "https://www.neolatam.com/",
     siteName: "Neo",
     title: "Neo — Tus pesos, en reales, sin vueltas",
     description:

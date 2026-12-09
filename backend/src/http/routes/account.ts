@@ -19,6 +19,7 @@ const UpdateMe = z.object({
   phone: Phone.optional(),
   otpId: z.string().min(1).max(64).optional(),
   otpCode: z.string().regex(/^\d{4,8}$/).optional(),
+  faceProof: z.string().min(10).max(200).optional(),
 });
 
 const ContactOtpReq = z.object({
@@ -34,7 +35,11 @@ const ContactConfirmReq = z.object({
   lastName: z.string().trim().min(2).max(80).optional(),
   email: z.string().trim().email().max(254).optional(),
   phone: Phone.optional(),
+  faceProof: z.string().min(10).max(200).optional(),
 });
+
+const FacePurposeSchema = z.enum(['password_change', 'contact_change']);
+const FaceActionId = z.string().regex(/^fac_[0-9A-Za-z]{10,40}$/, 'Verificación inválida');
 
 const WalletsQuery = z.object({
   sync: z.enum(['0', '1', 'true', 'false']).optional(),
@@ -57,13 +62,22 @@ export function registerAccountRoutes(app: FastifyInstance, { deps, services }: 
     if (process.env.AUTO_APPROVE_KYC === 'true' && user.kycStatus !== 'approved') {
       await services.kyc.applyStatus(user, 'approved', { applicantId: null, reviewAnswer: 'GREEN', rejectLabels: [], rejectType: null });
     }
-    return presentUser(user);
+    const kyc = await deps.repos.kyc.byUser(user.id);
+    return presentUser(user, kyc);
   });
 
   app.put('/me', auth, async (req) => {
-    const body = parse(UpdateMe, req.body);
+    const { faceProof, ...body } = parse(UpdateMe, req.body);
+    const user = await h.currentUser(req);
+    // Cambio de celular/correo por esta vía: misma exigencia de rostro que /me/contact/confirm.
+    const contactChanging =
+      (body.phone !== undefined && body.phone !== user.phone) ||
+      (body.email !== undefined && body.email.toLowerCase() !== user.email.toLowerCase());
+    const proof = contactChanging ? await services.identity.checkFaceProof(user, 'contact_change', faceProof) : null;
     const updated = await services.auth.updateProfile(req.auth!.userId, body);
-    return presentUser(updated);
+    await services.identity.consumeFaceProof(proof);
+    const kyc = await deps.repos.kyc.byUser(updated.id);
+    return presentUser(updated, kyc);
   });
 
   app.post('/me/contact/otp/request', authRl, async (req) => {
@@ -79,9 +93,29 @@ export function registerAccountRoutes(app: FastifyInstance, { deps, services }: 
   });
 
   app.post('/me/contact/confirm', authRl, async (req) => {
-    const body = parse(ContactConfirmReq, req.body);
+    const { faceProof, ...body } = parse(ContactConfirmReq, req.body);
+    const proof = await services.identity.checkFaceProof(await h.currentUser(req), 'contact_change', faceProof);
     const updated = await services.auth.confirmContactUpdate(req.auth!.userId, body);
-    return presentUser(updated);
+    await services.identity.consumeFaceProof(proof);
+    const kyc = await deps.repos.kyc.byUser(updated.id);
+    return presentUser(updated, kyc);
+  });
+
+  // ── Verificación con rostro (Sumsub face authentication) para acciones sensibles ──
+  app.post('/me/face/start', authRl, async (req) => {
+    const { purpose } = parse(z.object({ purpose: FacePurposeSchema }), req.body);
+    return services.identity.startFace(await h.currentUser(req), purpose);
+  });
+
+  app.post('/me/face/token', authRl, async (req) => {
+    const { actionId } = parse(z.object({ actionId: FaceActionId }), req.body);
+    return services.identity.faceToken(await h.currentUser(req), actionId);
+  });
+
+  app.post('/me/face/complete', authRl, async (req) => {
+    const { actionId } = parse(z.object({ actionId: FaceActionId }), req.body);
+    const r = await services.identity.completeFace(await h.currentUser(req), actionId);
+    return { faceProof: r.faceProof, expiresAt: r.expiresAt.toISOString() };
   });
 
   app.post('/me/push-token', auth, async (req) => {
@@ -132,6 +166,8 @@ export function registerAccountRoutes(app: FastifyInstance, { deps, services }: 
       biometryRequired: true,
       hasPassword: Boolean(user.passwordHash),
       allowedIdleOptions: [0, 60, 300, 900],
+      faceRequired: await services.identity.faceRequired(user),
+      emailOtpAvailable: Boolean(deps.emailOtp?.isConfigured),
     };
   });
 
@@ -140,10 +176,13 @@ export function registerAccountRoutes(app: FastifyInstance, { deps, services }: 
       z.object({
         currentPassword: z.string().min(1).max(200).optional(),
         newPassword: z.string().min(4, 'La nueva contraseña debe tener al menos 4 caracteres').max(200),
+        faceProof: z.string().min(10).max(200).optional(),
       }),
       req.body,
     );
-    await services.auth.changePassword(req.auth!.userId, body);
+    const proof = await services.identity.checkFaceProof(await h.currentUser(req), 'password_change', body.faceProof);
+    await services.auth.changePassword(req.auth!.userId, { currentPassword: body.currentPassword, newPassword: body.newPassword });
+    await services.identity.consumeFaceProof(proof);
     return { updated: true };
   });
 }

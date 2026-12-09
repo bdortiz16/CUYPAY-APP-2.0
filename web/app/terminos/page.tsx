@@ -97,7 +97,7 @@ export default function TerminosPage() {
       <p>
         Cada operación sensible requiere tu aprobación con Face ID. No compartas tu celular desbloqueado ni el acceso a tu cuenta.
         Si pierdes tu iPhone o sospechas un uso no autorizado, escríbenos de inmediato a{" "}
-        <a href="mailto:info@cuypay.com">info@cuypay.com</a> para bloquear tu cuenta.
+        <a href="mailto:info@neolatam.com">info@neolatam.com</a> para bloquear tu cuenta.
       </p>
 
       <h2 id="bloqueo">10. Bloqueo y terminación</h2>
@@ -116,7 +116,7 @@ export default function TerminosPage() {
 
       <h2 id="pqr">12. Peticiones, quejas y reclamos</h2>
       <p>
-        Puedes presentar PQR a <a href="mailto:info@cuypay.com">info@cuypay.com</a>. Responderemos dentro de los plazos legales
+        Puedes presentar PQR a <a href="mailto:info@neolatam.com">info@neolatam.com</a>. Responderemos dentro de los plazos legales
         y, en todo caso, en máximo 15 días hábiles. También puedes acudir a la Superintendencia de Industria y Comercio.
       </p>
 

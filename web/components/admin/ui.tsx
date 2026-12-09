@@ -136,6 +136,7 @@ export const ALERT_TYPE: Record<string, string> = {
   large_transaction: "Transacción grande",
   multiple_devices: "Múltiples dispositivos",
   structuring: "Fraccionamiento",
+  face_mismatch: "Rostro no coincide",
 };
 export const RESOLUTION: Record<string, string> = {
   false_positive: "Falso positivo",

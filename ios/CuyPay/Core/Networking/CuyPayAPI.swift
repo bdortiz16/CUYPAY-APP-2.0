@@ -17,7 +17,19 @@ protocol CuyPayAPI: Sendable {
     func register(_ request: RegisterRequest) async throws -> AuthSession
     func challenge(deviceId: String) async throws -> AuthChallenge
     func login(challengeId: String, deviceId: String, signature: String) async throws -> AuthSession
-    func loginWithPassword(phone: String, password: String, deviceName: String?, devicePublicKey: String?) async throws -> AuthSession
+    /// Dispositivo conocido → sesión. Dispositivo nuevo → reto (códigos al celular y correo + rostro).
+    func loginWithPassword(phone: String, password: String, deviceName: String?, devicePublicKey: String?) async throws -> LoginPasswordResult
+    func verifyLoginStepUp(ticketId: String, phoneCode: String, emailCode: String?) async throws -> StepUpVerifyResult
+    /// Recuperar contraseña: inicia el mismo reto del nuevo dispositivo.
+    func forgotPassword(_ request: ForgotPasswordRequest) async throws -> LoginStepUp
+    func loginStepUpFaceToken(ticketId: String) async throws -> FaceSession
+    func completeLoginStepUp(ticketId: String) async throws -> AuthSession
+    func resendLoginStepUp(ticketId: String) async throws
+
+    // MARK: Validación facial para acciones sensibles
+    func startFaceCheck(purpose: String) async throws -> FaceSession
+    func faceCheckToken(actionId: String) async throws -> FaceSession
+    func completeFaceCheck(actionId: String) async throws -> FaceProofResponse
     func logout() async throws
     func me() async throws -> User
     func updateProfile(_ request: UpdateProfileRequest) async throws -> User
@@ -67,7 +79,7 @@ protocol CuyPayAPI: Sendable {
 
     // MARK: Seguridad y sesión
     func securitySettings() async throws -> SecuritySettingsResponse
-    func changePassword(currentPassword: String?, newPassword: String) async throws
+    func changePassword(currentPassword: String?, newPassword: String, faceProof: String?) async throws
 
     // MARK: Beneficiarios
     func resolveAlias(_ alias: String, qrPayload: String?) async throws -> AliasResolution

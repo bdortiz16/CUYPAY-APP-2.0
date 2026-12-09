@@ -55,6 +55,23 @@ export class ComplianceService {
           : `Beneficiario ${e.beneficiary.holderName} requiere revisión AML (Sartblock ${e.aml.referenceId})`,
         uiafSuggested: hit,
       });
+    } else if (e.type === 'security.face_mismatch') {
+      const where =
+        e.context === 'login'
+          ? 'inicio de sesión en dispositivo nuevo'
+          : e.context === 'password_reset'
+            ? 'recuperación de contraseña'
+            : e.context === 'password_change'
+              ? 'cambio de contraseña'
+              : 'cambio de celular/correo';
+      await this.raise({
+        type: 'face_mismatch',
+        severity: 'high',
+        customerId: e.userId,
+        transactionId: null,
+        description: `Verificación con rostro (Sumsub) no coincide en ${where} (ticket ${e.ticketId}); posible suplantación. Revisar antes de congelar.`,
+        uiafSuggested: false,
+      });
     } else if (e.type === 'device.created') {
       const since = this.d.clock.now().getTime() - 30 * DAY;
       const recent = (await this.d.repos.devices.listByUser(e.device.userId)).filter((x) => x.createdAt.getTime() >= since);

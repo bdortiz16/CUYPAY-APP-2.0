@@ -291,7 +291,7 @@ function extractFromUrl(raw: string): ParsedBrebQr | null {
     }
   }
 
-  // Rutas tipo https://cuypay.com/@alias o breb://pay/@alias
+  // Rutas tipo https://neolatam.com/@alias, https://cuypay.com/@alias o breb://pay/@alias
   const segments = url.pathname
     .split('/')
     .map((s) => decodeURIComponent(s).trim())
@@ -300,12 +300,21 @@ function extractFromUrl(raw: string): ParsedBrebQr | null {
     const seg = segments[i]!;
     if (seg.startsWith('@')) {
       pushCandidate(normalizeBrebKeyCandidate(seg, 'alias'));
-    } else if ((proto === 'cuypay:' || proto === 'breb:') && seg.toLowerCase() !== 'pay' && seg.toLowerCase() !== 'send') {
+    } else if (
+      (proto === 'neolatam:' || proto === 'cuypay:' || proto === 'breb:') &&
+      seg.toLowerCase() !== 'pay' &&
+      seg.toLowerCase() !== 'send'
+    ) {
       pushCandidate(normalizeBrebKeyCandidate(seg, 'auto'));
     }
   }
 
-  if ((proto === 'cuypay:' || proto === 'breb:') && url.hostname && url.hostname.toLowerCase() !== 'pay' && url.hostname.toLowerCase() !== 'send') {
+  if (
+    (proto === 'neolatam:' || proto === 'cuypay:' || proto === 'breb:') &&
+    url.hostname &&
+    url.hostname.toLowerCase() !== 'pay' &&
+    url.hostname.toLowerCase() !== 'send'
+  ) {
     pushCandidate(normalizeBrebKeyCandidate(decodeURIComponent(url.hostname), 'auto'));
   }
 

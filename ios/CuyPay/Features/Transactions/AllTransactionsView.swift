@@ -5,6 +5,7 @@ struct AllTransactionsView: View {
     let pocket: Currency
 
     @Environment(WalletStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppModel.hideAmountsKey) private var hideAmounts = false
     @State private var query = ""
     @State private var filter: TransactionFilter = .all
@@ -27,15 +28,11 @@ struct AllTransactionsView: View {
             BrandBackground()
             List {
                 Section {
-                    Picker("Filtro", selection: $filter) {
-                        ForEach(TransactionFilter.allCases) { item in
-                            Text(item.title).tag(item)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    filterBar
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowSeparator(.hidden)
 
                 if sections.isEmpty {
                     ContentUnavailableView(
@@ -89,6 +86,46 @@ struct AllTransactionsView: View {
         }
         .sheet(item: $selectedTransaction) { txn in
             TransactionDetailSheet(transaction: txn, pocket: pocket)
+        }
+    }
+
+    private var filterBar: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(TransactionFilter.allCases) { item in
+                        let selected = filter == item
+                        Button {
+                            withAnimation(.snappy(duration: 0.22)) {
+                                filter = item
+                                proxy.scrollTo(item, anchor: .center)
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: item.systemImage)
+                                    .font(.caption.weight(.semibold))
+                                Text(item.title)
+                                    .font(Theme.font(13.5, weight: .semibold, relativeTo: .footnote))
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .foregroundStyle(selected ? .white : Theme.ink)
+                            .background(
+                                selected
+                                    ? Theme.blueSolid
+                                    : (colorScheme == .dark ? Color.white.opacity(0.10) : Color(red: 242 / 255, green: 244 / 255, blue: 251 / 255)),
+                                in: .capsule
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .id(item)
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 2)
+            }
+            .scrollIndicators(.hidden)
         }
     }
 

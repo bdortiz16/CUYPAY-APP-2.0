@@ -1,5 +1,11 @@
-name = "cuypay-app-2-0"
+name = "neolatam-web"
+account_id = "b783c0faaca06fd352a227be6a42f7b9"
 compatibility_date = "2026-11-01"
+
+routes = [
+  { pattern = "neolatam.com", custom_domain = true },
+  { pattern = "www.neolatam.com", custom_domain = true }
+]
 
 [assets]
 directory = "web/out"

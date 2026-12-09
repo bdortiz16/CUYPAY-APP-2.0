@@ -58,6 +58,13 @@ jobs:
           TWILIO_WHATSAPP_CONTENT_SID: ${{ secrets.TWILIO_WHATSAPP_CONTENT_SID }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          SUMSUB_FACE_LEVEL_NAME: ${{ vars.SUMSUB_FACE_LEVEL_NAME }}
+          BREB_PAYOUT_PROVIDER: ${{ vars.BREB_PAYOUT_PROVIDER }}
+          MONO_BASE_URL: ${{ vars.MONO_BASE_URL }}
+          MONO_CLIENT_ID: ${{ secrets.MONO_CLIENT_ID }}
+          MONO_CLIENT_SECRET: ${{ secrets.MONO_CLIENT_SECRET }}
+          MONO_TENANT_ACCOUNT_ID: ${{ secrets.MONO_TENANT_ACCOUNT_ID }}
+          MONO_WEBHOOK_SECRET: ${{ secrets.MONO_WEBHOOK_SECRET }}
         run: |
           npm ci
           npm run build
@@ -83,6 +90,27 @@ jobs:
           fi
           if [ -n "$RESEND_FROM_EMAIL" ]; then
             echo "RESEND_FROM_EMAIL=$RESEND_FROM_EMAIL" >> .env.runtime
+          fi
+          if [ -n "$SUMSUB_FACE_LEVEL_NAME" ]; then
+            echo "SUMSUB_FACE_LEVEL_NAME=$SUMSUB_FACE_LEVEL_NAME" >> .env.runtime
+          fi
+          if [ -n "$BREB_PAYOUT_PROVIDER" ]; then
+            echo "BREB_PAYOUT_PROVIDER=$BREB_PAYOUT_PROVIDER" >> .env.runtime
+          fi
+          if [ -n "$MONO_BASE_URL" ]; then
+            echo "MONO_BASE_URL=$MONO_BASE_URL" >> .env.runtime
+          fi
+          if [ -n "$MONO_CLIENT_ID" ]; then
+            echo "MONO_CLIENT_ID=$MONO_CLIENT_ID" >> .env.runtime
+          fi
+          if [ -n "$MONO_CLIENT_SECRET" ]; then
+            echo "MONO_CLIENT_SECRET=$MONO_CLIENT_SECRET" >> .env.runtime
+          fi
+          if [ -n "$MONO_TENANT_ACCOUNT_ID" ]; then
+            echo "MONO_TENANT_ACCOUNT_ID=$MONO_TENANT_ACCOUNT_ID" >> .env.runtime
+          fi
+          if [ -n "$MONO_WEBHOOK_SECRET" ]; then
+            echo "MONO_WEBHOOK_SECRET=$MONO_WEBHOOK_SECRET" >> .env.runtime
           fi
           tar -czf /tmp/backend-dist.tar.gz dist .env.runtime
           rm -f .env.runtime

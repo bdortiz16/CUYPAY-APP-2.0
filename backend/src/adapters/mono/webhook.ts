@@ -1,0 +1,160 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { MonoTransferState } from '../../ports/index.js';
+
+/**
+ * Verifica el header `Mono-Signature` (HMAC-SHA256) sobre el cuerpo crudo del webhook.
+ * Soporta formatos:
+ *  - `<hex>`
+ *  - `sha256=<hex>`
+ *  - `v1=<hex>` o `t=<timestamp>,v1=<hex>` (verifica `rawBody` y `${t}.${rawBody}`)
+ */
+export function verifyMonoWebhookSignature(
+  secret: string | undefined,
+  rawBody: Buffer | undefined,
+  signatureHeader: string | undefined,
+): boolean {
+  if (!secret || !rawBody || !signatureHeader) return false;
+  const header = signatureHeader.trim();
+  if (!header) return false;
+
+  const candidates: Array<{ sigHex: string; payload: Buffer | string }> = [];
+
+  if (header.includes('=')) {
+    const parts = header.split(',').map((p) => p.trim());
+    let timestamp: string | null = null;
+    const sigs: string[] = [];
+    for (const part of parts) {
+      const idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      const k = part.slice(0, idx).trim().toLowerCase();
+      const v = part.slice(idx + 1).trim();
+      if (k === 't') timestamp = v;
+      if (k === 'v1' || k === 'sha256' || k === 'hmac-sha256') sigs.push(v);
+    }
+    for (const sigHex of sigs) {
+      if (timestamp) {
+        candidates.push({ sigHex, payload: `${timestamp}.${rawBody.toString('utf8')}` });
+      }
+      candidates.push({ sigHex, payload: rawBody });
+    }
+  } else {
+    candidates.push({ sigHex: header, payload: rawBody });
+  }
+
+  for (const c of candidates) {
+    if (!/^[0-9a-fA-F]+$/.test(c.sigHex) || c.sigHex.length % 2 !== 0) continue;
+    const expected = createHmac('sha256', secret).update(c.payload).digest();
+    const given = Buffer.from(c.sigHex, 'hex');
+    if (given.length === expected.length && timingSafeEqual(given, expected)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const VALID_STATES = new Set<MonoTransferState>([
+  'created',
+  'processing',
+  'target_resolved',
+  'held',
+  'sent_to_breb_provider',
+  'successful',
+  'failed',
+  'canceled',
+  'reversed',
+  'reapplied',
+]);
+
+export function normalizeMonoTransferState(raw?: string | null): MonoTransferState {
+  const s = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  if (s === 'sent') return 'sent_to_breb_provider';
+  if (VALID_STATES.has(s as MonoTransferState)) return s as MonoTransferState;
+  return 'unknown';
+}
+
+export type ParsedMonoWebhook =
+  | {
+      kind: 'outgoing_transfer';
+      eventName: string;
+      transferId: string | null;
+      externalId: string | null;
+      state: MonoTransferState;
+      failureReason: string | null;
+      raw: unknown;
+    }
+  | {
+      kind: 'target_resolution';
+      eventName: string;
+      targetId: string | null;
+      resolutionState: 'created' | 'resolved' | 'failed' | 'unknown';
+      failureReason: string | null;
+      raw: unknown;
+    }
+  | {
+      kind: 'unknown';
+      eventName: string;
+      raw: unknown;
+    };
+
+export function parseMonoWebhookEvent(payload: unknown): ParsedMonoWebhook {
+  if (!payload || typeof payload !== 'object') {
+    return { kind: 'unknown', eventName: '', raw: payload };
+  }
+  const p = payload as Record<string, unknown>;
+  const eventName = String(p.event ?? p.type ?? p.event_type ?? '').trim().toLowerCase();
+  const data = (p.data && typeof p.data === 'object' ? p.data : p) as Record<string, unknown>;
+
+  if (eventName.startsWith('outgoing_transfer.') || data.object === 'outgoing_transfer' || typeof data.external_id === 'string') {
+    const suffix = eventName.startsWith('outgoing_transfer.') ? eventName.slice('outgoing_transfer.'.length) : null;
+    const state = normalizeMonoTransferState(
+      (typeof data.state === 'string' && data.state) || (typeof data.status === 'string' && data.status) || suffix,
+    );
+    const errObj = data.error && typeof data.error === 'object' ? (data.error as Record<string, unknown>) : null;
+    const failureReason =
+      (typeof data.failure_reason === 'string' && data.failure_reason) ||
+      (typeof data.error_code === 'string' && data.error_code) ||
+      (typeof errObj?.code === 'string' && errObj.code) ||
+      (typeof errObj?.message === 'string' && errObj.message) ||
+      null;
+
+    return {
+      kind: 'outgoing_transfer',
+      eventName,
+      transferId: typeof data.id === 'string' ? data.id : typeof data.transfer_id === 'string' ? data.transfer_id : null,
+      externalId: typeof data.external_id === 'string' ? data.external_id : null,
+      state,
+      failureReason,
+      raw: payload,
+    };
+  }
+
+  if (eventName.startsWith('target_resolution.') || eventName.startsWith('target.')) {
+    const suffix = eventName.split('.').pop() ?? '';
+    const resolutionState =
+      suffix === 'created' || suffix === 'resolved' || suffix === 'failed'
+        ? suffix
+        : data.state === 'resolved' || data.state === 'failed' || data.state === 'created'
+          ? (data.state as 'created' | 'resolved' | 'failed')
+          : 'unknown';
+    const errObj = data.error && typeof data.error === 'object' ? (data.error as Record<string, unknown>) : null;
+    const failureReason =
+      (typeof data.failure_reason === 'string' && data.failure_reason) ||
+      (typeof errObj?.code === 'string' && errObj.code) ||
+      (typeof errObj?.message === 'string' && errObj.message) ||
+      null;
+    const targetObj = data.target && typeof data.target === 'object' ? (data.target as Record<string, unknown>) : null;
+
+    return {
+      kind: 'target_resolution',
+      eventName,
+      targetId: typeof data.target_id === 'string' ? data.target_id : typeof targetObj?.id === 'string' ? targetObj.id : null,
+      resolutionState,
+      failureReason,
+      raw: payload,
+    };
+  }
+
+  return { kind: 'unknown', eventName, raw: payload };
+}

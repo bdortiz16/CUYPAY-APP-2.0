@@ -613,11 +613,11 @@ struct TransactionRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: iconStyle.name)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(iconStyle.fg)
-                .frame(width: 42, height: 42)
+                .frame(width: 40, height: 40)
                 .background(iconStyle.bg, in: Circle())
 
             VStack(alignment: .leading, spacing: 3) {
@@ -625,18 +625,23 @@ struct TransactionRow: View {
                     .font(Theme.font(15, weight: .bold, relativeTo: .body))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.86)
                 HStack(spacing: 4) {
                     if let subtitle = transaction.subtitle, !subtitle.isEmpty {
-                        Text(verbatim: subtitle).lineLimit(1)
+                        Text(verbatim: subtitle)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                         Text(verbatim: "·")
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     Text(transaction.createdAt, format: .dateTime.hour().minute())
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .font(Theme.font(12.5, weight: .medium, relativeTo: .caption))
                 .foregroundStyle(.secondary)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
             VStack(alignment: .trailing, spacing: 3) {
                 Text(verbatim: hideAmounts ? "••••" : displayedAmount.formatted(sign: isIncoming ? .always : .automatic))
@@ -646,6 +651,8 @@ struct TransactionRow: View {
                     .strikethrough(isCancelledStyle, color: Color.secondary)
                 statusLabel
             }
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(1)
         }
         .padding(.vertical, 7)
         .accessibilityElement(children: .combine)

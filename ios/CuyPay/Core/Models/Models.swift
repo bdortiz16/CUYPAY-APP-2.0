@@ -18,8 +18,50 @@ struct User: Codable, Hashable, Sendable, Identifiable {
     var kycStatus: KYCStatus
     var tier: UserTier
     var createdAt: Date
+    /// Nombre verificado con el documento (Sumsub): no se puede editar en la app.
+    var identityLocked: Bool? = nil
+    /// Metadatos enmascarados del documento verificado en Sumsub (solo lectura).
+    var documentType: String? = nil
+    var documentNumberMasked: String? = nil
 
     var fullName: String { "\(firstName) \(lastName)" }
+
+    /// Nombre con inicial en mayúscula por palabra (evita "bryan David" sin alterar apellidos compuestos).
+    var displayFullName: String {
+        let words = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: " ", omittingEmptySubsequences: true)
+        return words.map { word in
+            let s = String(word)
+            if s.count > 1 && (s == s.lowercased() || s == s.uppercased()) {
+                return s.localizedCapitalized
+            }
+            guard let first = s.first else { return s }
+            return String(first).uppercased() + s.dropFirst()
+        }.joined(separator: " ")
+    }
+
+    /// Celular formateado para lectura bancaria (`+57 315 410 3792`).
+    var formattedPhone: String {
+        let digits = phone.filter(\.isASCIIDigit)
+        if digits.count == 12, digits.hasPrefix("57") {
+            let local = Array(digits.dropFirst(2))
+            return "+57 \(String(local[0..<3])) \(String(local[3..<6])) \(String(local[6..<10]))"
+        }
+        return phone
+    }
+
+    var documentSummary: String? {
+        guard let masked = documentNumberMasked, !masked.isEmpty else { return nil }
+        let label: String
+        switch documentType {
+        case "cedula_ciudadania": label = "C.C."
+        case "cedula_extranjeria": label = "C.E."
+        case "pasaporte": label = "Pasaporte"
+        default: label = "Documento"
+        }
+        return "\(label) \(masked)"
+    }
+
     var initials: String {
         let first = firstName.first.map(String.init) ?? ""
         let last = lastName.first.map(String.init) ?? ""
@@ -72,6 +114,79 @@ struct AuthSession: Codable, Hashable, Sendable {
     var expiresIn: Int
     var deviceId: String
     var user: User
+}
+
+// MARK: - Nuevo dispositivo (códigos + rostro)
+
+/// Reto que el backend devuelve cuando se ingresa desde un dispositivo no reconocido.
+struct LoginStepUp: Codable, Hashable, Sendable {
+    var ticketId: String
+    var phoneMasked: String
+    var emailMasked: String
+    var requiresFace: Bool
+    var requiresEmail: Bool? = nil
+    var expiresAt: String?
+
+    /// El backend omite el código de correo si la cuenta no tiene un correo real.
+    var needsEmailCode: Bool { requiresEmail ?? !emailMasked.isEmpty }
+}
+
+/// Respuesta de `POST /auth/login/password`: sesión (dispositivo conocido) o reto de nuevo dispositivo.
+enum LoginPasswordResult: Sendable {
+    case session(AuthSession)
+    case stepUp(LoginStepUp)
+}
+
+struct LoginPasswordEnvelope: Decodable, Sendable {
+    var stepUp: LoginStepUp?
+}
+
+/// `POST /auth/password/forgot`: siempre responde con un reto (códigos + rostro si aplica).
+struct ForgotPasswordRequest: Codable, Hashable, Sendable {
+    var phone: String
+    var newPassword: String
+    var deviceName: String?
+    var devicePublicKey: String?
+}
+
+struct StepUpVerifyRequest: Codable, Hashable, Sendable {
+    var ticketId: String
+    var phoneCode: String
+    var emailCode: String?
+}
+
+struct StepUpTicketRequest: Codable, Hashable, Sendable {
+    var ticketId: String
+}
+
+/// Token de Sumsub para la validación facial (prueba de vida + comparación con tu verificación).
+struct FaceSession: Codable, Hashable, Sendable {
+    var ticketId: String? = nil
+    var actionId: String? = nil
+    var token: String
+    var levelName: String
+}
+
+enum StepUpVerifyResult: Sendable {
+    case session(AuthSession)
+    case face(FaceSession)
+}
+
+struct StepUpVerifyEnvelope: Decodable, Sendable {
+    var face: FaceSession?
+}
+
+struct FaceStartRequest: Codable, Hashable, Sendable {
+    var purpose: String
+}
+
+struct FaceActionRequest: Codable, Hashable, Sendable {
+    var actionId: String
+}
+
+struct FaceProofResponse: Codable, Hashable, Sendable {
+    var faceProof: String
+    var expiresAt: Date
 }
 
 struct OTPRequestResponse: Codable, Hashable, Sendable {
@@ -147,6 +262,7 @@ struct ConfirmContactUpdateRequest: Codable, Hashable, Sendable {
     var lastName: String? = nil
     var email: String? = nil
     var phone: String? = nil
+    var faceProof: String? = nil
 }
 
 struct LoginPasswordRequest: Codable, Hashable, Sendable {
@@ -448,11 +564,16 @@ struct SecuritySettingsResponse: Codable, Hashable, Sendable {
     var biometryRequired: Bool
     var hasPassword: Bool? = nil
     var allowedIdleOptions: [Int]
+    /// Si es `true`, cambiar contraseña o celular/correo pide validación facial.
+    var faceRequired: Bool? = nil
+    /// Indica si el envío de códigos OTP por correo está activo.
+    var emailOtpAvailable: Bool? = nil
 }
 
 struct ChangePasswordRequest: Codable, Hashable, Sendable {
     var currentPassword: String? = nil
     var newPassword: String
+    var faceProof: String? = nil
 }
 
 struct ChangePasswordResponse: Codable, Hashable, Sendable {
@@ -702,6 +823,7 @@ struct Device: Codable, Hashable, Sendable, Identifiable {
     var createdAt: Date
     var lastUsedAt: Date?
     var current: Bool
+    var cooldownEndsAt: Date? = nil
 }
 
 // MARK: - Requests auxiliares
