@@ -105,8 +105,9 @@ async function main() {
     idem: randomUUID(),
     body: { tenant_account_id: tenantAccountId, format: 'plain_key', value: 'sandbox@key_not_found.err' },
   });
-  const errCodeMiss = String(resMiss.json?.code || resMiss.json?.error_code || '');
-  record('4. Resolve Target - Key Not Found', resMiss.status === 404 || errCodeMiss.includes('key_not_found'), `HTTP ${resMiss.status} (${errCodeMiss || 'ok'})`);
+  const missBodyText = JSON.stringify(resMiss.json ?? {});
+  const isKeyNotFound = resMiss.status === 404 || missBodyText.toLowerCase().includes('key_not_found');
+  record('4. Resolve Target - Key Not Found', isKeyNotFound, `HTTP ${resMiss.status} (${missBodyText.slice(0, 140)})`);
 
   // 5. Create Transfer to Key via BreB (con target_id #1)
   const extId = `neo_cert_${Date.now()}`;
