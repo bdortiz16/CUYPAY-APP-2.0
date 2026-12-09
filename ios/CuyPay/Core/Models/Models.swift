@@ -18,6 +18,8 @@ struct User: Codable, Hashable, Sendable, Identifiable {
     var kycStatus: KYCStatus
     var tier: UserTier
     var createdAt: Date
+    /// Nombre verificado con el documento (Sumsub): no se puede editar en la app.
+    var identityLocked: Bool? = nil
 
     var fullName: String { "\(firstName) \(lastName)" }
     var initials: String {
@@ -72,6 +74,79 @@ struct AuthSession: Codable, Hashable, Sendable {
     var expiresIn: Int
     var deviceId: String
     var user: User
+}
+
+// MARK: - Nuevo dispositivo (códigos + rostro)
+
+/// Reto que el backend devuelve cuando se ingresa desde un dispositivo no reconocido.
+struct LoginStepUp: Codable, Hashable, Sendable {
+    var ticketId: String
+    var phoneMasked: String
+    var emailMasked: String
+    var requiresFace: Bool
+    var requiresEmail: Bool? = nil
+    var expiresAt: String?
+
+    /// El backend omite el código de correo si la cuenta no tiene un correo real.
+    var needsEmailCode: Bool { requiresEmail ?? !emailMasked.isEmpty }
+}
+
+/// Respuesta de `POST /auth/login/password`: sesión (dispositivo conocido) o reto de nuevo dispositivo.
+enum LoginPasswordResult: Sendable {
+    case session(AuthSession)
+    case stepUp(LoginStepUp)
+}
+
+struct LoginPasswordEnvelope: Decodable, Sendable {
+    var stepUp: LoginStepUp?
+}
+
+/// `POST /auth/password/forgot`: siempre responde con un reto (códigos + rostro si aplica).
+struct ForgotPasswordRequest: Codable, Hashable, Sendable {
+    var phone: String
+    var newPassword: String
+    var deviceName: String?
+    var devicePublicKey: String?
+}
+
+struct StepUpVerifyRequest: Codable, Hashable, Sendable {
+    var ticketId: String
+    var phoneCode: String
+    var emailCode: String?
+}
+
+struct StepUpTicketRequest: Codable, Hashable, Sendable {
+    var ticketId: String
+}
+
+/// Token de Sumsub para la validación facial (prueba de vida + comparación con tu verificación).
+struct FaceSession: Codable, Hashable, Sendable {
+    var ticketId: String? = nil
+    var actionId: String? = nil
+    var token: String
+    var levelName: String
+}
+
+enum StepUpVerifyResult: Sendable {
+    case session(AuthSession)
+    case face(FaceSession)
+}
+
+struct StepUpVerifyEnvelope: Decodable, Sendable {
+    var face: FaceSession?
+}
+
+struct FaceStartRequest: Codable, Hashable, Sendable {
+    var purpose: String
+}
+
+struct FaceActionRequest: Codable, Hashable, Sendable {
+    var actionId: String
+}
+
+struct FaceProofResponse: Codable, Hashable, Sendable {
+    var faceProof: String
+    var expiresAt: Date
 }
 
 struct OTPRequestResponse: Codable, Hashable, Sendable {
@@ -147,6 +222,7 @@ struct ConfirmContactUpdateRequest: Codable, Hashable, Sendable {
     var lastName: String? = nil
     var email: String? = nil
     var phone: String? = nil
+    var faceProof: String? = nil
 }
 
 struct LoginPasswordRequest: Codable, Hashable, Sendable {
@@ -448,11 +524,14 @@ struct SecuritySettingsResponse: Codable, Hashable, Sendable {
     var biometryRequired: Bool
     var hasPassword: Bool? = nil
     var allowedIdleOptions: [Int]
+    /// Si es `true`, cambiar contraseña o celular/correo pide validación facial.
+    var faceRequired: Bool? = nil
 }
 
 struct ChangePasswordRequest: Codable, Hashable, Sendable {
     var currentPassword: String? = nil
     var newPassword: String
+    var faceProof: String? = nil
 }
 
 struct ChangePasswordResponse: Codable, Hashable, Sendable {

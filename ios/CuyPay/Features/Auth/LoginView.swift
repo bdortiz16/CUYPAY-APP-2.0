@@ -172,6 +172,8 @@ struct PasswordLoginSheet: View {
     @State private var phoneDigits = ""
     @State private var password = ""
     @State private var errorMessage: String?
+    @State private var stepUp: LoginStepUp?
+    @State private var showForgot = false
     @FocusState private var focused: Field?
 
     private enum Field { case phone, password }
@@ -225,6 +227,15 @@ struct PasswordLoginSheet: View {
                             .padding(14)
                             .glassEffect(.regular, in: .rect(cornerRadius: 16))
 
+                        HStack {
+                            Spacer()
+                            Button("¿Olvidaste tu contraseña?") {
+                                showForgot = true
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Theme.blueSolid)
+                        }
+
                         if let error = errorMessage {
                             ErrorBanner(message: error)
                         }
@@ -239,10 +250,12 @@ struct PasswordLoginSheet: View {
                     ) {
                         Task {
                             errorMessage = nil
-                            let success = await app.loginWithPassword(phone: phoneDigits, password: password)
-                            if success {
+                            switch await app.loginWithPassword(phone: phoneDigits, password: password) {
+                            case .success:
                                 dismiss()
-                            } else {
+                            case .stepUp(let challenge):
+                                stepUp = challenge
+                            case .failed:
                                 errorMessage = app.loginError ?? "Celular o contraseña incorrectos"
                             }
                         }
@@ -256,10 +269,134 @@ struct PasswordLoginSheet: View {
                         .foregroundStyle(Theme.spruceSolid)
                 }
             }
+            .navigationDestination(item: $stepUp) { challenge in
+                NewDeviceVerificationView(stepUp: challenge) { dismiss() }
+                    .background(BrandBackground())
+            }
+            .navigationDestination(isPresented: $showForgot) {
+                ForgotPasswordView(initialPhone: phoneDigits) { dismiss() }
+                    .background(BrandBackground())
+            }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(stepUp == nil && !showForgot ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
         .onAppear { focused = .phone }
+    }
+}
+
+private struct ForgotPasswordView: View {
+    @Environment(AppModel.self) private var app
+    @State private var phoneDigits: String
+    @State private var newPassword = ""
+    @State private var confirmPassword = ""
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var stepUp: LoginStepUp?
+    var onAuthenticated: () -> Void
+
+    init(initialPhone: String, onAuthenticated: @escaping () -> Void) {
+        _phoneDigits = State(initialValue: initialPhone)
+        self.onAuthenticated = onAuthenticated
+    }
+
+    private var canSubmit: Bool {
+        phoneDigits.filter(\.isASCIIDigit).count == 10
+            && newPassword.count >= 4
+            && newPassword == confirmPassword
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                VStack(spacing: 8) {
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(Theme.blueSolid)
+                    Text("Recuperar contraseña")
+                        .font(.title2.weight(.bold))
+                    Text("Elige tu nueva contraseña. Luego confirmaremos tu identidad con códigos y, si tienes verificación aprobada, con tu rostro.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 8)
+
+                VStack(spacing: 14) {
+                    HStack(spacing: 10) {
+                        Text(verbatim: "🇨🇴 +57")
+                            .font(.body.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 14)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+
+                        TextField("300 123 4567", text: $phoneDigits)
+                            .keyboardType(.numberPad)
+                            .textContentType(.telephoneNumber)
+                            .monospacedDigit()
+                            .padding(14)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                            .onChange(of: phoneDigits) {
+                                var digits = phoneDigits.filter(\.isASCIIDigit)
+                                if digits.count == 12 && digits.hasPrefix("57") {
+                                    digits = String(digits.dropFirst(2))
+                                }
+                                let cleaned = String(digits.prefix(10))
+                                if cleaned != phoneDigits { phoneDigits = cleaned }
+                            }
+                    }
+
+                    SecureField("Nueva contraseña (mínimo 4 caracteres)", text: $newPassword)
+                        .textContentType(.newPassword)
+                        .padding(14)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+
+                    SecureField("Confirmar nueva contraseña", text: $confirmPassword)
+                        .textContentType(.newPassword)
+                        .padding(14)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+
+                    if !confirmPassword.isEmpty && newPassword != confirmPassword {
+                        Text("Las contraseñas no coinciden.")
+                            .font(.caption)
+                            .foregroundStyle(Theme.negative)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    if let errorMessage {
+                        ErrorBanner(message: errorMessage)
+                    }
+                }
+
+                PrimaryButton(
+                    title: "Continuar",
+                    isLoading: isLoading,
+                    isEnabled: canSubmit
+                ) {
+                    Task { await submit() }
+                }
+            }
+            .padding(24)
+        }
+        .scrollIndicators(.hidden)
+        .navigationTitle("Recuperar contraseña")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $stepUp) { challenge in
+            NewDeviceVerificationView(stepUp: challenge, isPasswordReset: true) {
+                onAuthenticated()
+            }
+            .background(BrandBackground())
+        }
+    }
+
+    private func submit() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        if let challenge = await app.startPasswordReset(phone: phoneDigits, newPassword: newPassword) {
+            stepUp = challenge
+        } else {
+            errorMessage = app.loginError ?? String(localized: "No pudimos iniciar la recuperación.")
+        }
     }
 }
 

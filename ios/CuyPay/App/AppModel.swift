@@ -173,8 +173,14 @@ final class AppModel {
         }
     }
 
-    func loginWithPassword(phone: String, password: String) async -> Bool {
-        guard !isAuthenticating else { return false }
+    enum PasswordLoginOutcome {
+        case success
+        case stepUp(LoginStepUp)
+        case failed
+    }
+
+    func loginWithPassword(phone: String, password: String) async -> PasswordLoginOutcome {
+        guard !isAuthenticating else { return .failed }
         isAuthenticating = true
         loginError = nil
         defer { isAuthenticating = false }
@@ -191,18 +197,74 @@ final class AppModel {
             } else {
                 pubKey = try? await deviceKeys.createKey()
             }
-            let session = try await api.loginWithPassword(
+            let result = try await api.loginWithPassword(
                 phone: formattedPhone,
                 password: password,
                 deviceName: UIDevice.current.name,
                 devicePublicKey: pubKey
             )
-            didAuthenticate(session.user)
-            return true
+            switch result {
+            case .session(let session):
+                didAuthenticate(session.user)
+                return .success
+            case .stepUp(let stepUp):
+                return .stepUp(stepUp)
+            }
         } catch {
             loginError = error.userMessage
-            return false
+            return .failed
         }
+    }
+
+    /// Recuperar contraseña: devuelve el reto (códigos + rostro) o `nil` con `loginError`.
+    func startPasswordReset(phone: String, newPassword: String) async -> LoginStepUp? {
+        loginError = nil
+        var digits = phone.filter(\.isASCIIDigit)
+        if digits.count == 12 && digits.hasPrefix("57") { digits = String(digits.dropFirst(2)) }
+        let formattedPhone = digits.count == 10 ? "+57\(digits)" : phone
+        let pubKey: String?
+        if deviceKeys.hasKey(), let existing = try? deviceKeys.publicKeyBase64() {
+            pubKey = existing
+        } else {
+            pubKey = try? await deviceKeys.createKey()
+        }
+        do {
+            return try await api.forgotPassword(ForgotPasswordRequest(
+                phone: formattedPhone,
+                newPassword: newPassword,
+                deviceName: UIDevice.current.name,
+                devicePublicKey: pubKey
+            ))
+        } catch {
+            loginError = error.userMessage
+            return nil
+        }
+    }
+
+    /// Validación facial con Sumsub; `refresh` entrega un token nuevo si el SDK lo pide.
+    func runFaceCheck(token: String, refresh: @escaping @Sendable () async throws -> String) async throws -> Bool {
+        try await KYCService.runFaceCheck(token: token, refresh: refresh, simulate: environment.isMock)
+    }
+
+    /// Obtiene una prueba facial de un solo uso para una acción sensible (cambiar contraseña, celular o correo).
+    /// Devuelve `nil` si el usuario cancela.
+    func obtainFaceProof(purpose: String) async throws -> String? {
+        let session = try await api.startFaceCheck(purpose: purpose)
+        guard let actionId = session.actionId else { throw APIError.decoding("actionId") }
+        let api = self.api
+        let finished = try await runFaceCheck(token: session.token) {
+            try await api.faceCheckToken(actionId: actionId).token
+        }
+        guard finished else { return nil }
+        // Sumsub puede tardar unos segundos en dar el resultado.
+        for attempt in 0..<15 {
+            do {
+                return try await api.completeFaceCheck(actionId: actionId).faceProof
+            } catch APIError.server(_, .facePending, _, _) where attempt < 14 {
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        return nil
     }
 
     /// Se llama tras login o registro exitoso.

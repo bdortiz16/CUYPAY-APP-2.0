@@ -24,6 +24,13 @@ enum APIErrorCode: String, Codable, Hashable, Sendable {
     case notFound = "NOT_FOUND"
     case rateLimited = "RATE_LIMITED"
     case internalError = "INTERNAL_ERROR"
+    case stepUpExpired = "STEP_UP_EXPIRED"
+    case accountExists = "ACCOUNT_EXISTS"
+    case facePending = "FACE_PENDING"
+    case faceMismatch = "FACE_MISMATCH"
+    case faceRequired = "FACE_REQUIRED"
+    case identityLocked = "IDENTITY_LOCKED"
+    case newDeviceCooldown = "NEW_DEVICE_COOLDOWN"
     case unknown
 
     init(from decoder: any Decoder) throws {
@@ -167,6 +174,20 @@ enum APIError: Error, Hashable, Sendable, LocalizedError {
             return String(localized: "No encontramos lo que buscabas.")
         case .rateLimited:
             return String(localized: "Hiciste demasiados intentos. Espera un momento e inténtalo de nuevo.")
+        case .accountExists:
+            return String(localized: "Ya tienes una cuenta con este celular. Ingresa con tu contraseña o recupérala.")
+        case .stepUpExpired:
+            return String(localized: "La verificación expiró. Ingresa de nuevo con tu celular y contraseña.")
+        case .facePending:
+            return String(localized: "Seguimos verificando tu rostro. Inténtalo en unos segundos.")
+        case .faceMismatch:
+            return String(localized: "No pudimos confirmar que eres tú. Si crees que es un error, escríbenos.")
+        case .faceRequired:
+            return String(localized: "Confirma tu identidad con tu rostro para continuar.")
+        case .identityLocked:
+            return String(localized: "Tu nombre está verificado con tu documento. Si hay un error, escríbenos.")
+        case .newDeviceCooldown:
+            return String(localized: "Por seguridad, durante las primeras 24 horas en un dispositivo nuevo puedes enviar hasta $500.000 por operación.")
         case .internalError, .unknown:
             return String(localized: "Ocurrió un error inesperado. Inténtalo de nuevo.")
         }

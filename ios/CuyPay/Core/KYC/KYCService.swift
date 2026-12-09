@@ -89,6 +89,31 @@ final class KYCService {
         #endif
     }
 
+    /// Validación facial (prueba de vida + comparación con tu verificación) con un token de un
+    /// nivel "Applicant actions" de Sumsub. Devuelve `false` si el usuario cerró sin terminar.
+    /// El resultado real lo confirma el backend (`complete`), nunca la app.
+    static func runFaceCheck(token: String, refresh: @escaping @Sendable () async throws -> String, simulate: Bool) async throws -> Bool {
+        if simulate {
+            try? await Task.sleep(for: .seconds(1))
+            return true
+        }
+        #if canImport(IdensicMobileSDK)
+        let sdk = SNSMobileSDK(accessToken: token)
+        guard sdk.isReady else { throw KYCError.sdkNotReady(sdk.verboseStatus) }
+        guard let presenter = topViewController() else { throw KYCError.noPresenter }
+        let holder = FaceSDKHolder(sdk)
+        let completed: Bool = await withCheckedContinuation { continuation in
+            configureFace(sdk: sdk, refresh: refresh, continuation: continuation)
+            presenter.present(sdk.mainVC, animated: true)
+        }
+        _ = holder
+        return completed
+        #else
+        _ = token
+        throw KYCError.sdkUnavailable
+        #endif
+    }
+
     #if canImport(IdensicMobileSDK)
     /// Configura handlers en un contexto `nonisolated` para que los closures no hereden `@MainActor`
     /// (el SDK puede invocarlos desde otros hilos).
@@ -130,6 +155,31 @@ final class KYCService {
     }
     #endif
 
+    #if canImport(IdensicMobileSDK)
+    private nonisolated static func configureFace(
+        sdk: SNSMobileSDK,
+        refresh: @escaping @Sendable () async throws -> String,
+        continuation: CheckedContinuation<Bool, Never>
+    ) {
+        sdk.logLevel = .off
+        sdk.tokenExpirationHandler { onComplete in
+            let completion = UncheckedSendableBox(onComplete)
+            Task {
+                if let token = try? await refresh() {
+                    completion.value(token)
+                }
+            }
+        }
+        sdk.onDidDismiss { sdk in
+            // Enviado o aprobado → el backend confirma; cerrado al inicio → cancelado.
+            let finished = sdk.status == .approved || sdk.status == .pending
+                || sdk.status == .temporarilyDeclined || sdk.status == .finallyRejected
+                || sdk.status == .actionCompleted
+            continuation.resume(returning: finished)
+        }
+    }
+    #endif
+
     /// View controller visible para presentar el SDK (UIKit) sobre SwiftUI.
     static func topViewController() -> UIViewController? {
         let scene = UIApplication.shared.connectedScenes
@@ -149,3 +199,11 @@ struct UncheckedSendableBox<Value>: @unchecked Sendable {
     let value: Value
     init(_ value: Value) { self.value = value }
 }
+
+#if canImport(IdensicMobileSDK)
+/// Mantiene viva la instancia del SDK mientras la validación facial está en pantalla.
+private final class FaceSDKHolder {
+    let sdk: SNSMobileSDK
+    init(_ sdk: SNSMobileSDK) { self.sdk = sdk }
+}
+#endif

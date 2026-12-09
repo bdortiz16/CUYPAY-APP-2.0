@@ -841,9 +841,19 @@ private struct ChangePasswordSheet: View {
         isSaving = true
         errorMessage = nil
         do {
+            var faceProof: String?
+            if (try? await app.api.securitySettings())?.faceRequired == true {
+                guard let proof = try await app.obtainFaceProof(purpose: "password_change") else {
+                    errorMessage = String(localized: "Necesitamos tu validación facial para cambiar tu contraseña.")
+                    isSaving = false
+                    return
+                }
+                faceProof = proof
+            }
             try await app.api.changePassword(
                 currentPassword: hasExistingPassword ? currentPassword : nil,
-                newPassword: newPassword
+                newPassword: newPassword,
+                faceProof: faceProof
             )
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onUpdated()
@@ -1161,7 +1171,17 @@ struct EditContactProfileSheet: View {
         }
     }
 
+    /// Con KYC aprobado el nombre viene del documento (Sumsub) y no se edita.
+    private var nameLocked: Bool {
+        app.user?.identityLocked == true || app.user?.kycStatus == .approved
+    }
+
+    private var sendsName: Bool {
+        (target == .all || target == .name) && !nameLocked
+    }
+
     private var isNameValid: Bool {
+        if nameLocked { return target != .name }
         let isPlaceholderName = cleanFirstName.lowercased() == "usuario" && cleanLastName.lowercased() == "cuypay"
         return cleanFirstName.count >= 2 && cleanLastName.count >= 2 && !isPlaceholderName
     }
@@ -1318,7 +1338,22 @@ struct EditContactProfileSheet: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: 16))
             }
 
-            if target == .name || target == .all {
+            if (target == .name || target == .all) && nameLocked, let user = app.user {
+                HStack(spacing: 12) {
+                    Image(systemName: "lock.fill")
+                        .foregroundStyle(Theme.blueSolid)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: user.fullName)
+                            .font(.subheadline.weight(.semibold))
+                        Text("Verificado con tu documento de identidad. Si hay un error, escríbenos a soporte.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            } else if target == .name || target == .all {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Nombres")
                         .font(.caption.weight(.semibold))
@@ -1573,14 +1608,24 @@ struct EditContactProfileSheet: View {
         defer { isSaving = false }
 
         do {
+            // Cambiar celular o correo con cuenta verificada pide validación facial (como en los bancos).
+            var faceProof: String?
+            if phoneChanged || emailChanged, (try? await app.api.securitySettings())?.faceRequired == true {
+                guard let proof = try await app.obtainFaceProof(purpose: "contact_change") else {
+                    errorMessage = String(localized: "Necesitamos tu validación facial para cambiar tu celular o correo.")
+                    return
+                }
+                faceProof = proof
+            }
             let updated = try await app.api.confirmContactUpdate(
                 ConfirmContactUpdateRequest(
                     otpId: otpId,
                     otpCode: otpCode,
-                    firstName: (target == .all || target == .name) ? cleanFirstName : nil,
-                    lastName: (target == .all || target == .name) ? cleanLastName : nil,
+                    firstName: sendsName ? cleanFirstName : nil,
+                    lastName: sendsName ? cleanLastName : nil,
                     email: emailChanged ? cleanEmail : nil,
-                    phone: phoneChanged ? e164Phone : nil
+                    phone: phoneChanged ? e164Phone : nil,
+                    faceProof: faceProof
                 )
             )
             app.user = updated

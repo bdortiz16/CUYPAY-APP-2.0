@@ -209,11 +209,66 @@ actor APIClient: CuyPayAPI {
         return session
     }
 
-    func loginWithPassword(phone: String, password: String, deviceName: String?, devicePublicKey: String?) async throws -> AuthSession {
+    func loginWithPassword(phone: String, password: String, deviceName: String?, devicePublicKey: String?) async throws -> LoginPasswordResult {
         let body = LoginPasswordRequest(phone: phone, password: password, deviceName: deviceName, devicePublicKey: devicePublicKey)
-        let session: AuthSession = try await send(.post("/auth/login/password", body: body, auth: false))
+        let data: RawJSON = try await send(.post("/auth/login/password", body: body, auth: false))
+        if let envelope = try? decoder.decode(LoginPasswordEnvelope.self, from: data.data), let stepUp = envelope.stepUp {
+            return .stepUp(stepUp)
+        }
+        let session = try decodeSession(data.data)
+        try await tokens.store(session)
+        return .session(session)
+    }
+
+    func verifyLoginStepUp(ticketId: String, phoneCode: String, emailCode: String?) async throws -> StepUpVerifyResult {
+        let body = StepUpVerifyRequest(ticketId: ticketId, phoneCode: phoneCode, emailCode: emailCode)
+        let data: RawJSON = try await send(.post("/auth/login/step-up/verify", body: body, auth: false))
+        if let envelope = try? decoder.decode(StepUpVerifyEnvelope.self, from: data.data), let face = envelope.face {
+            return .face(face)
+        }
+        let session = try decodeSession(data.data)
+        try await tokens.store(session)
+        return .session(session)
+    }
+
+    func forgotPassword(_ request: ForgotPasswordRequest) async throws -> LoginStepUp {
+        let envelope: LoginPasswordEnvelope = try await send(.post("/auth/password/forgot", body: request, auth: false))
+        guard let stepUp = envelope.stepUp else { throw APIError.decoding("stepUp") }
+        return stepUp
+    }
+
+    func loginStepUpFaceToken(ticketId: String) async throws -> FaceSession {
+        try await send(.post("/auth/login/step-up/face-token", body: StepUpTicketRequest(ticketId: ticketId), auth: false))
+    }
+
+    func completeLoginStepUp(ticketId: String) async throws -> AuthSession {
+        let session: AuthSession = try await send(.post("/auth/login/step-up/complete", body: StepUpTicketRequest(ticketId: ticketId), auth: false))
         try await tokens.store(session)
         return session
+    }
+
+    func resendLoginStepUp(ticketId: String) async throws {
+        let _: EmptyResponse = try await send(.post("/auth/login/step-up/resend", body: StepUpTicketRequest(ticketId: ticketId), auth: false))
+    }
+
+    func startFaceCheck(purpose: String) async throws -> FaceSession {
+        try await send(.post("/me/face/start", body: FaceStartRequest(purpose: purpose)))
+    }
+
+    func faceCheckToken(actionId: String) async throws -> FaceSession {
+        try await send(.post("/me/face/token", body: FaceActionRequest(actionId: actionId)))
+    }
+
+    func completeFaceCheck(actionId: String) async throws -> FaceProofResponse {
+        try await send(.post("/me/face/complete", body: FaceActionRequest(actionId: actionId)))
+    }
+
+    private func decodeSession(_ data: Data) throws -> AuthSession {
+        do {
+            return try decoder.decode(AuthSession.self, from: data)
+        } catch {
+            throw APIError.decoding(String(describing: error))
+        }
     }
 
     func logout() async throws {
@@ -366,8 +421,8 @@ actor APIClient: CuyPayAPI {
         try await send(.get("/me/security"))
     }
 
-    func changePassword(currentPassword: String?, newPassword: String) async throws {
-        let body = ChangePasswordRequest(currentPassword: currentPassword, newPassword: newPassword)
+    func changePassword(currentPassword: String?, newPassword: String, faceProof: String?) async throws {
+        let body = ChangePasswordRequest(currentPassword: currentPassword, newPassword: newPassword, faceProof: faceProof)
         let _: ChangePasswordResponse = try await send(.post("/me/password", body: body))
     }
 
@@ -507,3 +562,45 @@ actor APIClient: CuyPayAPI {
 }
 
 private struct EmptyPixRequest: Encodable {}
+
+/// Cuerpo JSON sin decodificar (para respuestas con dos formas posibles).
+struct RawJSON: Decodable, Sendable {
+    let data: Data
+    init(from decoder: any Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(AnyJSONValue.self)
+        data = try JSONSerialization.data(withJSONObject: value.foundation, options: [.fragmentsAllowed])
+    }
+}
+
+/// Valor JSON genérico (solo para reconstruir el cuerpo en `RawJSON`).
+private enum AnyJSONValue: Decodable {
+    case null, bool(Bool), number(Double), string(String), array([AnyJSONValue]), object([String: AnyJSONValue])
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let b = try? c.decode(Bool.self) { self = .bool(b) }
+        else if let n = try? c.decode(Double.self) { self = .number(n) }
+        else if let s = try? c.decode(String.self) { self = .string(s) }
+        else if let a = try? c.decode([AnyJSONValue].self) { self = .array(a) }
+        else { self = .object(try c.decode([String: AnyJSONValue].self)) }
+    }
+
+    var foundation: Any {
+        switch self {
+        case .null:
+            return NSNull()
+        case .bool(let b):
+            return NSNumber(value: b)
+        case .number(let n):
+            if n.rounded() == n && abs(n) < 9e15 { return NSNumber(value: Int64(n)) }
+            return NSNumber(value: n)
+        case .string(let s):
+            return s
+        case .array(let a):
+            return a.map { $0.foundation } as [Any]
+        case .object(let o):
+            return o.mapValues { $0.foundation } as [String: Any]
+        }
+    }
+}
