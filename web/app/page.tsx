@@ -35,7 +35,7 @@ export default function Home() {
           >
             <path
               d="M -60 220 C 120 40, 210 260, 220 20 M 410 -10 C 440 270, 860 320, 1080 120 C 1220 -10, 1340 40, 1490 210"
-              stroke="rgba(143,160,255,0.16)"
+              stroke="rgba(11,18,56,0.09)"
               strokeWidth="1.2"
             />
             <path
@@ -47,8 +47,8 @@ export default function Home() {
             <defs>
               <linearGradient id="neoHeroArc" x1="960" y1="202" x2="1110" y2="92" gradientUnits="userSpaceOnUse">
                 <stop stopColor="#2B3BFF" stopOpacity="0" />
-                <stop offset="0.5" stopColor="#8FA0FF" />
-                <stop offset="1" stopColor="#FF6A3D" stopOpacity="0.15" />
+                <stop offset="0.5" stopColor="#2B3BFF" />
+                <stop offset="1" stopColor="#FF6A3D" stopOpacity="0.35" />
               </linearGradient>
             </defs>
           </svg>
@@ -118,7 +118,7 @@ export default function Home() {
               <article id="billetera" className={s.bentoCard}>
                 <svg className={s.dottedMapSvg} viewBox="0 0 110 110" fill="none" aria-hidden>
                   {LATAM_MAP_DOTS.map(([cx, cy]) => (
-                    <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="2.2" fill="#8FA0FF" />
+                    <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="2.2" fill="#2B3BFF" />
                   ))}
                 </svg>
                 <div className={s.bentoContent}>
@@ -378,8 +378,8 @@ export default function Home() {
                 <div className={s.aiCol}>
                   <div className={s.aiGlyph} aria-hidden>
                     <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
-                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.08" stroke="#8FA0FF" />
-                      <path d="M21 12l8 3v6c0 4.8-3.4 8.7-8 10-4.6-1.3-8-5.2-8-10v-6l8-3z" fill="#2B3BFF" stroke="#8FA0FF" strokeWidth="1.5" />
+                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#F6F8FF" stroke="#8FA0FF" />
+                      <path d="M21 12l8 3v6c0 4.8-3.4 8.7-8 10-4.6-1.3-8-5.2-8-10v-6l8-3z" fill="#2B3BFF" stroke="#2B3BFF" strokeWidth="1.5" />
                       <path d="M18 21l2.2 2.2 4-4.2" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </div>
@@ -392,8 +392,8 @@ export default function Home() {
                 <div className={s.aiCol}>
                   <div className={s.aiGlyph} aria-hidden>
                     <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
-                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.08" stroke="#8FA0FF" />
-                      <rect x="13" y="13" width="16" height="16" rx="3" fill="#2B3BFF" stroke="#8FA0FF" strokeWidth="1.5" />
+                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#F6F8FF" stroke="#8FA0FF" />
+                      <rect x="13" y="13" width="16" height="16" rx="3" fill="#2B3BFF" stroke="#2B3BFF" strokeWidth="1.5" />
                       <path d="M17 18h8M17 22h8M17 26h5" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
                     </svg>
                   </div>
@@ -406,8 +406,8 @@ export default function Home() {
                 <div className={s.aiCol}>
                   <div className={s.aiGlyph} aria-hidden>
                     <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
-                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.08" stroke="#8FA0FF" />
-                      <path d="M13 27l5-6 4 3 7-9" stroke="#8FA0FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#F6F8FF" stroke="#8FA0FF" />
+                      <path d="M13 27l5-6 4 3 7-9" stroke="#2B3BFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
                       <circle cx="29" cy="15" r="2.5" fill="#FF6A3D" />
                     </svg>
                   </div>

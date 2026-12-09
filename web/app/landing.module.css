@@ -1,18 +1,18 @@
-/* Neo — Landing Editorial con paleta oficial (#0B1238, #2B3BFF, #FF6A3D, #F6F8FF) */
+/* Neo — Landing Editorial Blanco Limpio (#FFFFFF + #F6F8FF + acentos #2B3BFF / #FF6A3D) */
 .pageWrapper {
   min-height: 100vh;
-  background: var(--canvas);
+  background: #ffffff;
   color: var(--ink);
   overflow-x: clip;
 }
 
 /* ===========================
-   1. HERO OSCURO NEO CON CURVA
+   1. HERO BLANCO CON CURVA SUTIL
    =========================== */
 .heroSection {
   position: relative;
-  background: var(--ink);
-  color: #ffffff;
+  background: #ffffff;
+  color: var(--ink);
   padding: clamp(56px, 7.5vw, 96px) 0 clamp(44px, 5.5vw, 68px);
   overflow: hidden;
   text-align: center;
@@ -26,7 +26,7 @@
   width: min(1440px, 140vw);
   height: auto;
   pointer-events: none;
-  opacity: 0.9;
+  opacity: 0.75;
 }
 
 .heroInner {
@@ -42,14 +42,14 @@
   font-weight: 400;
   line-height: 1.05;
   letter-spacing: -0.025em;
-  color: #ffffff;
+  color: var(--ink);
   margin: 0 auto 22px;
 }
 
 .heroSubtitle {
   font-size: clamp(16px, 1.8vw, 18.5px);
   line-height: 1.55;
-  color: rgba(244, 246, 255, 0.8);
+  color: var(--ink-2);
   max-width: 600px;
   margin: 0 auto 32px;
 }
@@ -70,8 +70,8 @@
   height: 48px;
   padding: 0 26px;
   border-radius: 9999px;
-  background: var(--white);
-  color: var(--ink);
+  background: var(--blue);
+  color: #ffffff;
   font-size: 14.5px;
   font-weight: 600;
   text-decoration: none;
@@ -79,7 +79,7 @@
 }
 
 .btnCreamPill:hover {
-  background: var(--mist);
+  background: var(--blue-hover);
   transform: translateY(-1px);
 }
 
@@ -91,17 +91,18 @@
   height: 48px;
   padding: 0 24px;
   border-radius: 9999px;
-  border: 1px solid rgba(143, 160, 255, 0.42);
-  color: #ffffff;
+  border: 1px solid rgba(11, 18, 56, 0.22);
+  background: #ffffff;
+  color: var(--ink);
   font-size: 14.5px;
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .btnDarkOutlinePill:hover {
-  border-color: rgba(255, 255, 255, 0.78);
-  background: rgba(143, 160, 255, 0.12);
+  border-color: var(--ink);
+  background: var(--canvas);
 }
 
 .trustStrip {
@@ -109,7 +110,7 @@
   z-index: 2;
   margin-top: clamp(44px, 6vw, 68px);
   padding-top: 28px;
-  border-top: 1px solid rgba(143, 160, 255, 0.16);
+  border-top: 1px solid rgba(11, 18, 56, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -121,7 +122,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: rgba(244, 246, 255, 0.78);
+  color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -133,12 +134,12 @@
   font-size: 11.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(143, 160, 255, 0.68);
+  color: var(--ink-3);
   margin-bottom: -10px;
 }
 
 /* ===========================
-   2. BENTO SHOWCASE (CANVAS + TARJETAS INK)
+   2. BENTO SHOWCASE (TARJETAS BLANCAS SOBRE CANVAS CLARO)
    =========================== */
 .bentoSection {
   background: var(--canvas);
@@ -160,8 +161,9 @@
 
 .bentoCard {
   position: relative;
-  background: var(--ink);
-  color: #ffffff;
+  background: #ffffff;
+  color: var(--ink);
+  border: 1px solid rgba(11, 18, 56, 0.09);
   border-radius: 20px;
   padding: clamp(32px, 4vw, 48px);
   display: flex;
@@ -169,6 +171,7 @@
   justify-content: space-between;
   overflow: hidden;
   min-height: 410px;
+  box-shadow: 0 10px 30px -18px rgba(11, 18, 56, 0.12);
 }
 
 .bentoCardGrid {
@@ -189,11 +192,11 @@
   align-items: center;
   padding: 5px 14px;
   border-radius: 9999px;
-  border: 1px solid rgba(143, 160, 255, 0.36);
-  background: rgba(43, 59, 255, 0.2);
-  color: var(--blue-soft);
+  border: 1px solid rgba(43, 59, 255, 0.24);
+  background: rgba(43, 59, 255, 0.07);
+  color: var(--blue);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   margin-bottom: 18px;
 }
 
@@ -203,14 +206,14 @@
   font-weight: 400;
   line-height: 1.08;
   letter-spacing: -0.02em;
-  color: #ffffff;
+  color: var(--ink);
   margin-bottom: 14px;
 }
 
 .bentoLead {
   font-size: 15.5px;
   line-height: 1.5;
-  color: rgba(244, 246, 255, 0.88);
+  color: var(--ink-2);
   margin-bottom: 22px;
   max-width: 440px;
 }
@@ -229,7 +232,7 @@
   padding-left: 16px;
   font-size: 14px;
   line-height: 1.5;
-  color: rgba(244, 246, 255, 0.74);
+  color: var(--ink-2);
 }
 
 .bentoBullets li::before {
@@ -238,12 +241,13 @@
   left: 0;
   top: 0;
   color: var(--orange);
+  font-weight: 700;
 }
 
 .bentoFooterCaption {
   margin-top: 26px;
   font-size: 12.5px;
-  color: rgba(143, 160, 255, 0.72);
+  color: var(--ink-3);
 }
 
 .dottedMapSvg {
@@ -253,7 +257,7 @@
   bottom: 24px;
   width: 170px;
   height: calc(100% - 48px);
-  opacity: 0.24;
+  opacity: 0.22;
   pointer-events: none;
 }
 
@@ -263,15 +267,14 @@
   }
 }
 
-/* Micro-widgets dentro de tarjetas Local Payments & Tarjetas */
+/* Micro-widgets claros dentro de tarjetas Local Payments & Tarjetas */
 .microWidget {
   position: relative;
   z-index: 2;
-  background: var(--navy-deep);
-  border: 1px solid rgba(143, 160, 255, 0.3);
+  background: var(--canvas);
+  border: 1px solid rgba(43, 59, 255, 0.2);
   border-radius: 16px;
   padding: 20px;
-  box-shadow: 0 18px 40px rgba(7, 13, 43, 0.45);
 }
 
 .microHeader {
@@ -285,9 +288,9 @@
 .microPill {
   font-size: 11.5px;
   font-weight: 600;
-  color: #ffffff;
-  background: rgba(43, 59, 255, 0.32);
-  border: 1px solid rgba(143, 160, 255, 0.36);
+  color: var(--blue);
+  background: rgba(43, 59, 255, 0.1);
+  border: 1px solid rgba(43, 59, 255, 0.24);
   padding: 4px 10px;
   border-radius: 9999px;
 }
@@ -295,7 +298,7 @@
 .microLatency {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--blue-soft);
+  color: var(--ink-2);
 }
 
 .speedBars {
@@ -309,11 +312,11 @@
 .speedBars span {
   flex: 1;
   border-radius: 4px;
-  background: rgba(143, 160, 255, 0.16);
+  background: rgba(11, 18, 56, 0.1);
 }
 
 .speedBars span[data-active="true"] {
-  background: linear-gradient(180deg, var(--blue-soft), var(--blue));
+  background: linear-gradient(180deg, var(--blue), var(--blue-soft));
 }
 
 .microRow {
@@ -321,20 +324,20 @@
   justify-content: space-between;
   align-items: center;
   padding-top: 12px;
-  border-top: 1px solid rgba(143, 160, 255, 0.14);
+  border-top: 1px solid rgba(11, 18, 56, 0.08);
   font-size: 12.5px;
-  color: rgba(244, 246, 255, 0.76);
+  color: var(--ink-2);
 }
 
 .microRow strong {
-  color: #ffffff;
+  color: var(--ink);
   font-family: var(--font-mono);
 }
 
 .balanceWidget {
   margin-top: 24px;
-  background: var(--navy-deep);
-  border: 1px solid rgba(143, 160, 255, 0.22);
+  background: var(--canvas);
+  border: 1px solid rgba(11, 18, 56, 0.1);
   border-radius: 16px;
   padding: 18px 20px;
 }
@@ -346,33 +349,34 @@
   gap: 10px;
   margin-bottom: 10px;
   font-size: 12.5px;
-  color: rgba(244, 246, 255, 0.74);
+  color: var(--ink-2);
 }
 
 .balanceAmt {
   font-family: var(--font-mono);
   font-size: 24px;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--ink);
   letter-spacing: -0.02em;
 }
 
 .balanceSubRow {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(143, 160, 255, 0.14);
+  border-top: 1px solid rgba(11, 18, 56, 0.08);
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  color: var(--blue-soft);
+  color: var(--blue);
+  font-weight: 600;
 }
 
 /* ===========================
-   3. EMPRESAS Y ALTO FLUJO (CANVAS)
+   3. EMPRESAS Y ALTO FLUJO (BLANCO)
    =========================== */
 .enterpriseSection {
-  background: var(--canvas);
-  padding: clamp(48px, 6vw, 88px) 0 clamp(72px, 9vw, 116px);
+  background: #ffffff;
+  padding: clamp(64px, 8vw, 108px) 0;
 }
 
 .enterpriseGrid {
@@ -458,11 +462,11 @@
 .enterprisePanelCard {
   width: 100%;
   max-width: 480px;
-  background: #ffffff;
+  background: var(--canvas);
   border: 1px solid rgba(11, 18, 56, 0.1);
   border-radius: 22px;
   padding: clamp(22px, 3vw, 30px);
-  box-shadow: 0 20px 52px -24px rgba(11, 18, 56, 0.22);
+  box-shadow: 0 18px 48px -24px rgba(11, 18, 56, 0.14);
 }
 
 .panelHeader {
@@ -503,8 +507,8 @@
   gap: 14px;
   padding: 15px 16px;
   border-radius: 14px;
-  background: var(--canvas);
-  border: 1px solid rgba(11, 18, 56, 0.07);
+  background: #ffffff;
+  border: 1px solid rgba(11, 18, 56, 0.08);
 }
 
 .panelTxCard strong {
@@ -532,11 +536,11 @@
 }
 
 /* ===========================
-   4. SEGURIDAD Y CUMPLIMIENTO (INK)
+   4. SEGURIDAD Y CUMPLIMIENTO (CANVAS CLARO + TARJETAS BLANCAS)
    =========================== */
 .securitySection {
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--canvas);
+  color: var(--ink);
   padding: clamp(72px, 9vw, 116px) 0;
 }
 
@@ -552,13 +556,13 @@
   font-weight: 400;
   line-height: 1.08;
   letter-spacing: -0.02em;
-  color: #ffffff;
+  color: var(--ink);
   margin-bottom: 14px;
 }
 
 .securityHeader p {
   font-size: 16px;
-  color: rgba(244, 246, 255, 0.78);
+  color: var(--ink-2);
 }
 
 .securityGrid3 {
@@ -569,8 +573,8 @@
 }
 
 .securityCard {
-  background: var(--ink-surface);
-  border: 1px solid rgba(143, 160, 255, 0.25);
+  background: #ffffff;
+  border: 1px solid rgba(11, 18, 56, 0.1);
   border-radius: 18px;
   padding: 36px 28px;
   text-align: center;
@@ -583,28 +587,28 @@
   width: 62px;
   height: 62px;
   border-radius: 16px;
-  background: rgba(43, 59, 255, 0.2);
-  border: 1px solid rgba(143, 160, 255, 0.3);
-  color: #ffffff;
+  background: rgba(43, 59, 255, 0.08);
+  border: 1px solid rgba(43, 59, 255, 0.2);
+  color: var(--blue);
   margin: 0 auto 20px;
 }
 
 .securityCard h3 {
   font-size: 17px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--ink);
   margin-bottom: 10px;
 }
 
 .securityCard p {
   font-size: 13.5px;
   line-height: 1.55;
-  color: rgba(244, 246, 255, 0.74);
+  color: var(--ink-2);
 }
 
 .aiProtectionCard {
-  background: var(--ink-surface);
-  border: 1px solid rgba(143, 160, 255, 0.25);
+  background: #ffffff;
+  border: 1px solid rgba(11, 18, 56, 0.1);
   border-radius: 18px;
   padding: clamp(32px, 4vw, 48px);
 }
@@ -612,8 +616,8 @@
 .aiProtectionHeading {
   text-align: center;
   font-size: clamp(19px, 2.2vw, 24px);
-  font-weight: 500;
-  color: #ffffff;
+  font-weight: 600;
+  color: var(--ink);
   margin-bottom: 36px;
 }
 
@@ -639,21 +643,21 @@
 .aiCol h4 {
   font-size: 15.5px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--ink);
   margin-bottom: 10px;
 }
 
 .aiCol p {
   font-size: 13.5px;
   line-height: 1.55;
-  color: rgba(244, 246, 255, 0.74);
+  color: var(--ink-2);
 }
 
 /* ===========================
-   5. ¿POR QUÉ ELEGIR NEO?
+   5. ¿POR QUÉ ELEGIR NEO? (BLANCO)
    =========================== */
 .whySection {
-  background: var(--canvas);
+  background: #ffffff;
   padding: clamp(72px, 9vw, 112px) 0;
 }
 
@@ -694,10 +698,10 @@
 }
 
 /* ===========================
-   6. FAQ ACORDEÓN
+   6. FAQ ACORDEÓN (BLANCO)
    =========================== */
 .faqSection {
-  background: var(--canvas);
+  background: #ffffff;
   padding: clamp(36px, 5vw, 64px) 0 clamp(68px, 8vw, 100px);
 }
 
@@ -728,7 +732,7 @@
   background: transparent;
   color: var(--ink);
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   padding: 6px 2px;
   text-decoration: underline;
@@ -759,7 +763,7 @@
   gap: 18px;
   text-align: left;
   font-size: 15.5px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink);
   cursor: pointer;
 }
@@ -782,11 +786,11 @@
 }
 
 /* ===========================
-   7. CASOS DE USO CAROUSEL
+   7. CASOS DE USO CAROUSEL (CANVAS CLARO)
    =========================== */
 .useCasesSection {
   background: var(--canvas);
-  padding: clamp(24px, 4vw, 48px) 0 clamp(68px, 8vw, 100px);
+  padding: clamp(56px, 7vw, 88px) 0;
 }
 
 .useCasesHeader {
@@ -825,14 +829,14 @@
 }
 
 .carouselBtnDark {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--blue);
+  border-color: var(--blue);
   color: #ffffff;
 }
 
 .carouselBtn:hover {
-  background: var(--blue);
-  border-color: var(--blue);
+  background: var(--blue-hover);
+  border-color: var(--blue-hover);
   color: #ffffff;
 }
 
@@ -890,16 +894,17 @@
 }
 
 /* ===========================
-   8. BLOQUE DE CONTACTO / DEMO (INK SOBRE CANVAS)
+   8. BLOQUE DE CONTACTO / DEMO (TARJETA CLARA SOBRE BLANCO)
    =========================== */
 .contactSection {
-  background: var(--canvas);
-  padding: 0 0 clamp(72px, 9vw, 108px);
+  background: #ffffff;
+  padding: clamp(56px, 7vw, 88px) 0;
 }
 
 .contactBox {
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--canvas);
+  color: var(--ink);
+  border: 1px solid rgba(11, 18, 56, 0.1);
   border-radius: 22px;
   padding: clamp(36px, 5vw, 64px);
   display: grid;
@@ -913,14 +918,14 @@
   font-size: clamp(32px, 4vw, 46px);
   font-weight: 400;
   line-height: 1.08;
-  color: #ffffff;
+  color: var(--ink);
   margin-bottom: 16px;
 }
 
 .contactCopy > p {
   font-size: 15px;
   line-height: 1.6;
-  color: rgba(244, 246, 255, 0.78);
+  color: var(--ink-2);
   margin-bottom: 18px;
   max-width: 440px;
 }
@@ -928,7 +933,7 @@
 .metricsList {
   margin-top: 26px;
   padding-top: 26px;
-  border-top: 1px solid rgba(143, 160, 255, 0.22);
+  border-top: 1px solid rgba(11, 18, 56, 0.12);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -944,7 +949,7 @@
 .metricStat {
   font-size: 32px;
   font-weight: 700;
-  color: var(--blue-soft);
+  color: var(--blue);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
@@ -952,20 +957,22 @@
 .metricDesc {
   font-size: 13.5px;
   line-height: 1.45;
-  color: rgba(244, 246, 255, 0.8);
+  color: var(--ink-2);
 }
 
 .contactFormCard {
   background: #ffffff;
   color: var(--ink);
+  border: 1px solid rgba(11, 18, 56, 0.1);
   border-radius: 16px;
   padding: clamp(26px, 3.5vw, 38px);
+  box-shadow: 0 12px 32px -18px rgba(11, 18, 56, 0.14);
 }
 
 .formLabel {
   display: block;
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink);
   margin-bottom: 10px;
 }
@@ -975,8 +982,8 @@
   width: 100%;
   height: 46px;
   border-radius: 8px;
-  border: 1px solid rgba(11, 18, 56, 0.22);
-  background: var(--canvas);
+  border: 1px solid rgba(11, 18, 56, 0.2);
+  background: #ffffff;
   color: var(--ink);
   padding: 0 14px;
   font-size: 14px;
@@ -987,7 +994,6 @@
 .formSelect:focus,
 .formInput:focus {
   border-color: var(--blue);
-  background: #ffffff;
   box-shadow: 0 0 0 3px rgba(43, 59, 255, 0.14);
 }
 
