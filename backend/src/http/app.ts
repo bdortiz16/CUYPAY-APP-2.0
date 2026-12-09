@@ -175,6 +175,8 @@ export async function buildApp(container: Container): Promise<FastifyInstance> {
     });
   app.get('/health', health);
 
+  registerWebhookRoutes(app, container);
+
   await app.register(
     async (v1) => {
       v1.get('/health', health);

@@ -40,6 +40,8 @@ const record = (name, ok, detail) => {
   console.log(`${ok ? '[PASS]' : '[FAIL]'} ${name} — ${detail}`);
 };
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function api(method, path, { token, body, idem } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -60,10 +62,7 @@ async function api(method, path, { token, body, idem } = {}) {
   return { status: res.status, json };
 }
 
-async function main() {
-  console.log(`=== Certificación Mono Bre-B Outgoing Transfers (${BASE_URL}) ===`);
-
-  // 1. OAuth2 access token
+async function fetchAccessToken() {
   const authRes = await api('POST', '/api/v1/oauth/token', {
     body: {
       grant_type: 'client_credentials',
@@ -72,8 +71,16 @@ async function main() {
       scope: SCOPE,
     },
   });
-  const token = authRes.json?.access_token;
-  record('1. Generate Access Token', authRes.status === 200 && Boolean(token), `HTTP ${authRes.status}`);
+  return { status: authRes.status, token: authRes.json?.access_token };
+}
+
+async function main() {
+  console.log(`=== Certificación Mono Bre-B Outgoing Transfers (${BASE_URL}) · llave ${TARGET_KEY} ===`);
+
+  // 1. OAuth2 access token
+  const auth = await fetchAccessToken();
+  let token = auth.token;
+  record('1. Generate Access Token', auth.status === 200 && Boolean(token), `HTTP ${auth.status}`);
   if (!token) process.exit(1);
 
   // 2. List tenant accounts
@@ -83,7 +90,7 @@ async function main() {
   record('2. List tenant accounts', accRes.status === 200 && Boolean(tenantAccountId), `HTTP ${accRes.status}, account=${tenantAccountId ?? 'none'}`);
   if (!tenantAccountId) process.exit(1);
 
-  // 3. Resolve Target - Existing Key
+  // 3. Resolve Target - Existing Key (#1)
   const resOk = await api('POST', '/api/v1/targets/resolve', {
     token,
     idem: randomUUID(),
@@ -101,7 +108,7 @@ async function main() {
   const errCodeMiss = String(resMiss.json?.code || resMiss.json?.error_code || '');
   record('4. Resolve Target - Key Not Found', resMiss.status === 404 || errCodeMiss.includes('key_not_found'), `HTTP ${resMiss.status} (${errCodeMiss || 'ok'})`);
 
-  // 5. Create Transfer to Key via BreB (con target_id)
+  // 5. Create Transfer to Key via BreB (con target_id #1)
   const extId = `neo_cert_${Date.now()}`;
   const tx1 = await api('POST', '/api/v1/outgoing_transfers', {
     token,
@@ -123,7 +130,13 @@ async function main() {
   const transferId = trItem?.id;
   record('5. Create Transfer via target_id', (tx1.status === 200 || tx1.status === 201) && Boolean(transferId), `HTTP ${tx1.status}, id=${transferId ?? 'none'}`);
 
-  // 6. Duplicate external_id
+  // 6. Duplicate external_id: resolver un target_id NUEVO y reenviar el mismo external_id (evita target_already_exists)
+  const resDupTarget = await api('POST', '/api/v1/targets/resolve', {
+    token,
+    idem: randomUUID(),
+    body: { tenant_account_id: tenantAccountId, format: 'plain_key', value: TARGET_KEY },
+  });
+  const freshTargetId = resDupTarget.json?.target?.id || resDupTarget.json?.target_id;
   const txDup = await api('POST', '/api/v1/outgoing_transfers', {
     token,
     idem: randomUUID(),
@@ -132,7 +145,7 @@ async function main() {
       description: 'Certificacion Neo Duplicado',
       transfers: [
         {
-          target_id: targetId,
+          target_id: freshTargetId,
           amount: { amount: AMOUNT_MINOR, currency: 'COP' },
           external_id: extId,
           description: 'Certificacion Neo Duplicado',
@@ -141,31 +154,57 @@ async function main() {
     },
   });
   const dupItem = txDup.json?.duplicated_transfers?.[0];
-  record('6. Duplicate external_id handling', (txDup.status === 200 || txDup.status === 201) && Boolean(dupItem?.id), `HTTP ${txDup.status}, duplicated=${dupItem?.id ?? 'none'}`);
+  record(
+    '6. Duplicate external_id (fresh target_id -> duplicated_transfers)',
+    (txDup.status === 200 || txDup.status === 201) && Boolean(dupItem?.id),
+    `HTTP ${txDup.status}, freshTarget=${freshTargetId ?? 'none'}, duplicated=${dupItem?.id ?? 'none'}`,
+  );
 
-  // 7. Get Transfer Status by ID
+  // 7. Get Transfer Status by ID hasta completar ('successful')
+  let finalState = trItem?.state || 'created';
   if (transferId) {
-    const byId = await api('GET', `/api/v1/outgoing_transfers/${encodeURIComponent(transferId)}`, { token });
-    record('7. Get Transfer Status by ID', byId.status === 200 && byId.json?.id === transferId, `HTTP ${byId.status}, state=${byId.json?.state}`);
+    let byId = null;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      byId = await api('GET', `/api/v1/outgoing_transfers/${encodeURIComponent(transferId)}`, { token });
+      finalState = byId.json?.state || finalState;
+      if (finalState === 'successful' || finalState === 'failed' || finalState === 'canceled') break;
+      await sleep(2000);
+    }
+    record('7. Get Transfer Status by ID (espera liquidación)', byId?.status === 200 && byId?.json?.id === transferId, `HTTP ${byId?.status}, state=${finalState}`);
   } else {
     record('7. Get Transfer Status by ID', false, 'Sin transferId previo');
   }
 
-  // 8. Get Transfer Status by external_id (list + find_successful_by)
+  // 8. Consulta por external_id DESPUÉS de completarse -> find_successful_by debe devolver 200 OK
   const listByExt = await api('GET', `/api/v1/outgoing_transfers?external_id=${encodeURIComponent(extId)}&page_size=20`, { token });
   const listArr = Array.isArray(listByExt.json) ? listByExt.json : listByExt.json?.data || listByExt.json?.transfers || [];
   const findSuc = await api('GET', `/api/v1/outgoing_transfers/find_successful_by?external_id=${encodeURIComponent(extId)}`, { token });
   record(
-    '8. Get Transfer Status by External ID',
-    listByExt.status === 200 && listArr.length > 0 && (findSuc.status === 200 || findSuc.status === 400 || findSuc.status === 404),
+    '8. Find Successful Transfer by External ID (HTTP 200)',
+    listByExt.status === 200 && listArr.length > 0 && findSuc.status === 200 && findSuc.json?.id === transferId,
     `list HTTP ${listByExt.status} (${listArr.length} items), find_successful_by HTTP ${findSuc.status}`,
   );
 
-  // 9. Local HMAC-SHA256 webhook verification sanity check
+  // 9. Credencial inválida/expirada (401) -> renovar OAuth2 y reintentar -> 200 OK
+  const res401 = await api('GET', '/api/v1/tenant/accounts', { token: 'expired_invalid_token_cert_check' });
+  let retriedOk = false;
+  let retryStatus = 0;
+  if (res401.status === 401) {
+    const refreshed = await fetchAccessToken();
+    if (refreshed.token) {
+      token = refreshed.token;
+      const retry = await api('GET', '/api/v1/tenant/accounts', { token });
+      retryStatus = retry.status;
+      retriedOk = retry.status === 200;
+    }
+  }
+  record('9. Manejo de 401 + renovación OAuth2 + reintento 200', res401.status === 401 && retriedOk, `first=HTTP ${res401.status}, retry=HTTP ${retryStatus}`);
+
+  // 10. Local HMAC-SHA256 webhook verification sanity check
   const sampleSecret = process.env.MONO_WEBHOOK_SECRET || 'sandbox_check_secret';
   const sampleBody = Buffer.from(JSON.stringify({ event: 'outgoing_transfer.successful', data: { id: transferId || 'bbtrf_check', external_id: extId, state: 'successful' } }));
   const sig = createHmac('sha256', sampleSecret).update(sampleBody).digest('hex');
-  record('9. Mono-Signature HMAC-SHA256 sanity', sig.length === 64, 'HMAC SHA-256 listo');
+  record('10. Mono-Signature HMAC-SHA256 sanity', sig.length === 64, 'HMAC SHA-256 listo');
 
   const failed = results.filter((r) => !r.ok);
   console.log(`\nResumen: ${results.length - failed.length}/${results.length} verificaciones aprobadas.`);
