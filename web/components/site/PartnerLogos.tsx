@@ -1,33 +1,43 @@
 export function BreBLogo() {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }} aria-label="Bre-B Colombia">
-      <svg width="26" height="24" viewBox="0 0 28 24" fill="none" aria-hidden>
+    <span style={{ display: "inline-flex", alignItems: "center" }} aria-label="Bre-B Colombia">
+      <svg width="88" height="26" viewBox="0 0 436 130" fill="none" aria-hidden>
+        <defs>
+          <linearGradient id="brebGrad" x1="0" y1="65" x2="436" y2="65" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#00C9F3" />
+            <stop offset="48%" stopColor="#00DCC5" />
+            <stop offset="100%" stopColor="#00FB77" />
+          </linearGradient>
+        </defs>
+        {/* B inicial con muesca angular izquierda */}
         <path
-          d="M3 5.5C3 4.12 4.12 3 5.5 3H13.5C16.81 3 19.5 5.69 19.5 9C19.5 10.65 18.83 12.14 17.75 13.22C19.42 14.12 20.5 15.88 20.5 17.9C20.5 20.72 18.22 23 15.4 23H5.5C4.12 23 3 21.88 3 20.5V5.5Z"
-          fill="#0B1238"
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M5 4H74C93 4 105 15 105 33C105 47 97 57 84 61C99 66 108 77 108 93C108 115 92 126 68 126H5L22 63L5 4ZM35 23L42 52H68C77 52 82 47 82 37C82 28 77 23 68 23H35ZM42 73L35 107H69C80 107 85 101 85 90C85 79 79 73 68 73H42Z"
+          fill="url(#brebGrad)"
         />
+        {/* r con hombro curvo tipo hoja */}
         <path
-          d="M17.5 4.5C21.6 6.2 24.5 9.8 25 14.2"
-          stroke="#00B894"
-          strokeWidth="2.6"
-          strokeLinecap="round"
+          d="M123 26H147V42C155 29 169 24 185 24H197C186 43 173 53 153 55H147V126H123V26Z"
+          fill="url(#brebGrad)"
         />
+        {/* e */}
         <path
-          d="M8.5 8.5H13.2C14.3 8.5 15.2 9.25 15.2 10.25C15.2 11.25 14.3 12 13.2 12H8.5V8.5ZM8.5 14.8H13.9C15.15 14.8 16.1 15.65 16.1 16.8C16.1 17.95 15.15 18.8 13.9 18.8H8.5V14.8Z"
-          fill="#FFFFFF"
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M239 24C270 24 289 45 289 75V83H213C216 98 226 106 242 106C254 106 263 102 271 95L285 111C274 122 259 128 240 128C207 128 187 107 187 76C187 45 208 24 239 24ZM213 65H264C263 51 253 43 239 43C225 43 216 51 213 65Z"
+          fill="url(#brebGrad)"
+        />
+        {/* guion con punta angular */}
+        <path d="M296 55H328L334 65L328 75H296V55Z" fill="url(#brebGrad)" />
+        {/* B final con muesca angular izquierda */}
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M335 4H402C421 4 433 15 433 33C433 47 425 57 412 61C427 66 436 77 436 93C436 115 420 126 396 126H335L352 63L335 4ZM365 23L372 52H396C405 52 410 47 410 37C410 28 405 23 396 23H365ZM372 73L365 107H397C408 107 413 101 413 90C413 79 407 73 396 73H372Z"
+          fill="url(#brebGrad)"
         />
       </svg>
-      <span
-        style={{
-          fontFamily: "var(--font-sans)",
-          fontWeight: 800,
-          fontSize: 17,
-          letterSpacing: "-0.03em",
-          color: "#0B1238",
-        }}
-      >
-        Bre-B
-      </span>
     </span>
   );
 }
@@ -92,15 +102,15 @@ export function ApplePayLogo() {
 export function SumsubLogo() {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }} aria-label="Sumsub KYC">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
-        <rect x="2" y="2" width="20" height="20" rx="5" fill="#182235" />
+      <svg width="28" height="21" viewBox="0 0 15 11" fill="none" shapeRendering="crispEdges" aria-hidden>
+        {/* Corona menta oficial de Sumsub */}
+        <rect x="6" y="0" width="3" height="1" fill="#19EEBA" />
+        <rect x="5" y="1" width="5" height="1" fill="#19EEBA" />
+        <rect x="4" y="2" width="7" height="1" fill="#19EEBA" />
+        {/* Silueta pixel-art del bulldog Sumsub */}
         <path
-          d="M8 9.2L12.6 6.8L16.5 9.2L11.8 11.7L8 9.2Z"
-          fill="#4F7DFF"
-        />
-        <path
-          d="M7.5 14.8L12.1 12.3L16 14.8L11.4 17.2L7.5 14.8Z"
-          fill="#22D3EE"
+          d="M0 3H2V4H1V5H0V3ZM13 3H15V5H14V4H13V3ZM2 5H5V6H4V7H2V5ZM6 5H9V7H6V5ZM10 5H13V7H11V6H10V5ZM5 7H10V8H9V9H11V10H12V9H13V10H12V11H10V10H9V8H6V10H5V11H3V10H2V9H3V10H4V9H6V8H5V7Z"
+          fill="#0B1238"
         />
       </svg>
       <span
@@ -134,23 +144,26 @@ export function SumsubLogo() {
 export function MonoLogo() {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }} aria-label="Mono">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <svg width="26" height="24" viewBox="0 0 28 26" fill="none" aria-hidden>
         <defs>
-          <linearGradient id="monoGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#4338CA" />
-            <stop offset="55%" stopColor="#7C3AED" />
-            <stop offset="100%" stopColor="#DB2777" />
+          <linearGradient id="monoGrad" x1="2" y1="3" x2="26" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#6535C9" />
+            <stop offset="55%" stopColor="#7A30B5" />
+            <stop offset="100%" stopColor="#942BA8" />
           </linearGradient>
         </defs>
-        <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="url(#monoGrad)" />
+        {/* Trazo curvo izquierdo oficial de Mono */}
         <path
-          d="M6.2 16.5V9.8C6.2 8.5 7.2 7.5 8.5 7.5C9.5 7.5 10.4 8.1 10.8 9C11.3 8.1 12.2 7.5 13.3 7.5C14.7 7.5 15.8 8.5 15.8 10V16.5M10.9 16.5V10.1"
-          stroke="#FFFFFF"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M1.6 3.1H6.6C6.9 7.8 8.3 12.1 10.2 15.2L9.3 22.8L3.4 24.3L3.2 17.5C2.1 13.1 1.6 8.3 1.6 3.1Z"
+          fill="url(#monoGrad)"
         />
-        <circle cx="18.2" cy="15.4" r="1.2" fill="#FFFFFF" />
+        {/* Bucle derecho característico de Mono */}
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M9.1 5.1C11.4 2.7 14.7 1.4 18.2 1.8C23.4 2.4 26.8 6.8 26.4 12.2C26.0 17.7 21.7 21.8 16.0 21.8C13.6 21.8 11.4 21.0 9.7 19.6L11.2 14.3C12.3 15.6 14.0 16.5 16.0 16.5C19.0 16.5 21.2 14.5 21.4 11.7C21.6 8.8 19.6 6.8 16.7 6.8C14.7 6.8 13.0 7.7 11.9 9.2L9.1 5.1Z"
+          fill="url(#monoGrad)"
+        />
       </svg>
       <span
         style={{
