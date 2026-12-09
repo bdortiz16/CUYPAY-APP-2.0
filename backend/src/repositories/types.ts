@@ -26,6 +26,7 @@ import type {
   SavingsConfig,
   Transaction,
   User,
+  SecurityTicket,
 } from '../domain/types.js';
 import type {
   AdminSession,
@@ -281,6 +282,12 @@ export interface PromissoryNoteRepo {
   nextSequence(): Promise<number>;
 }
 
+export interface SecurityTicketRepo {
+  create(t: SecurityTicket): Promise<void>;
+  update(t: SecurityTicket): Promise<void>;
+  byId(id: string): Promise<SecurityTicket | null>;
+}
+
 export interface Repositories {
   users: UserRepo;
   devices: DeviceRepo;
@@ -314,6 +321,7 @@ export interface Repositories {
   loans: LoanRepo;
   loanConfig: LoanConfigRepo;
   promissoryNotes: PromissoryNoteRepo;
+  securityTickets: SecurityTicketRepo;
 }
 
 

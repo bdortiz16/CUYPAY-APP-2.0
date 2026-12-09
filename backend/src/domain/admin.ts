@@ -46,7 +46,14 @@ export interface AuditEntry {
   userAgent: string | null;
 }
 
-export type AlertType = 'deposit_over_limit' | 'aml_hit' | 'velocity' | 'large_transaction' | 'multiple_devices' | 'structuring';
+export type AlertType =
+  | 'deposit_over_limit'
+  | 'aml_hit'
+  | 'velocity'
+  | 'large_transaction'
+  | 'multiple_devices'
+  | 'structuring'
+  | 'face_mismatch';
 export type AlertSeverity = 'low' | 'medium' | 'high';
 export type AlertResolution = 'false_positive' | 'customer_contacted' | 'frozen' | 'reported';
 

@@ -14,6 +14,7 @@ import type {
   AlertType,
   AuditEntry,
   ComplianceAlert,
+  KycMigrationReport,
   Device,
   FxConfig,
   KycStatus,
@@ -1411,6 +1412,60 @@ export function createMockApi(): AdminApi {
       const n: Note = { id: id("note"), author: a.email, text: text.trim(), createdAt: new Date().toISOString() };
       c.notes.unshift(n);
       audit("customer.note", "customer", cid, n.text, null, { text: n.text });
+    },
+    async resyncCustomerKyc(cid) {
+      await latency();
+      requirePerm("compliance:decide");
+      const c = findCustomer(cid);
+      if (!c.kyc.applicantId) throw new ApiError(404, "NOT_FOUND", "El cliente no tiene un applicant en Sumsub");
+      const title = (v: string) => v.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_m, p: string, l: string) => p + l.toUpperCase());
+      const before = { firstName: c.firstName, lastName: c.lastName };
+      c.firstName = title(c.firstName);
+      c.lastName = title(c.lastName);
+      const changed = before.firstName !== c.firstName || before.lastName !== c.lastName;
+      audit("customer.kyc_resync", "customer", cid, "Re-sincronización con Sumsub", before, { firstName: c.firstName, lastName: c.lastName });
+      emit({ type: "customer.updated", data: summary(c) });
+      return {
+        id: c.id,
+        firstName: c.firstName,
+        lastName: c.lastName,
+        documentType: "cedula_ciudadania",
+        documentNumberLast4: c.documentFull.slice(-4),
+        dateOfBirth: null,
+        reviewAnswer: c.kyc.reviewAnswer,
+        isSandboxMockDocument: false,
+        changed,
+      };
+    },
+    async migrateKyc(dryRun) {
+      await latency();
+      requirePerm("compliance:decide");
+      const report: KycMigrationReport = { dryRun, synced: [], reverify: [], errors: [] };
+      s.customers
+        .filter((c) => c.kycStatus === "approved")
+        .forEach((c, i) => {
+          const name = `${c.firstName} ${c.lastName}`;
+          // Simulación determinista: 1 de cada 6 aprobados no tiene documento de identidad en Sumsub.
+          if (i % 6 === 5) {
+            report.reverify.push({ id: c.id, name, reason: i % 12 === 5 ? "NO_APPLICANT" : "NO_ID_DOCUMENT" });
+            if (!dryRun) {
+              c.kycStatus = "retry";
+              c.tier = "basic";
+              c.kyc.status = "retry";
+              c.kyc.rejectLabels = ["REVERIFICATION_REQUIRED"];
+              c.kyc.updatedAt = new Date().toISOString();
+              emit({ type: "customer.updated", data: summary(c) });
+            }
+          } else {
+            report.synced.push({ id: c.id, name });
+          }
+        });
+      audit(dryRun ? "kyc.migrate.dry_run" : "kyc.migrate", "kyc", "-", "Migración KYC a Sumsub como fuente de verdad", null, {
+        synced: report.synced.length,
+        reverify: report.reverify.length,
+        errors: report.errors.length,
+      });
+      return report;
     },
 
     async transactions(q) {

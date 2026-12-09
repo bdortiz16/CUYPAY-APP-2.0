@@ -201,6 +201,7 @@ export function registerMoneyRoutes(app: FastifyInstance, { deps, services }: Co
       await h.currentUser(req),
       { beneficiaryId: body.beneficiaryId, resolutionId: body.resolutionId },
       body.amountMinor,
+      { deviceId: req.auth!.deviceId },
     );
     return {
       amountMinor: toSafeNumber(p.amount),
@@ -219,7 +220,7 @@ export function registerMoneyRoutes(app: FastifyInstance, { deps, services }: Co
       amountMinor: body.amountMinor,
       description: body.description,
       idempotencyKey: body.idempotencyKey,
-    });
+    }, { deviceId: req.auth!.deviceId });
     return reply.status(r.status).send(r.body);
   });
 

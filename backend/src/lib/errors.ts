@@ -25,7 +25,14 @@ export type ErrorCode =
   // Portal admin / cuenta congelada (docs/ADMIN_API.md)
   | 'FORBIDDEN'
   | 'ACCOUNT_FROZEN'
-  | 'CONFLICT';
+  | 'CONFLICT'
+  // Identidad (step-up de dispositivo nuevo / rostro Sumsub / nombre verificado)
+  | 'STEP_UP_EXPIRED'
+  | 'FACE_PENDING'
+  | 'FACE_MISMATCH'
+  | 'FACE_REQUIRED'
+  | 'NEW_DEVICE_COOLDOWN'
+  | 'IDENTITY_LOCKED';
 
 const STATUS: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
@@ -55,6 +62,12 @@ const STATUS: Record<ErrorCode, number> = {
   FORBIDDEN: 403,
   ACCOUNT_FROZEN: 403,
   CONFLICT: 409,
+  STEP_UP_EXPIRED: 410,
+  FACE_PENDING: 409,
+  FACE_MISMATCH: 403,
+  FACE_REQUIRED: 403,
+  NEW_DEVICE_COOLDOWN: 403,
+  IDENTITY_LOCKED: 403,
 };
 
 export class AppError extends Error {

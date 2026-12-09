@@ -20,6 +20,8 @@ export const presentUser = (u: User) => ({
   country: u.country,
   kycStatus: u.kycStatus,
   tier: u.tier,
+  /** Nombre verificado con el documento (KYC aprobado en Sumsub): la app no permite editarlo. */
+  identityLocked: u.kycStatus === 'approved',
   createdAt: iso(u.createdAt),
 });
 

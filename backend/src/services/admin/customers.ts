@@ -76,9 +76,9 @@ export class AdminCustomerService {
     const devices = (await this.d.repos.devices.listByUser(id)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     return {
       ...summary,
-      // TODO(kyc): sincronizar tipo/número de documento desde Sumsub (applicant info) al aprobar el KYC.
-      documentType: null as string | null,
-      documentNumber: null as string | null,
+      // Documento verificado por Sumsub (se guarda al aprobar el KYC / re-sincronizar).
+      documentType: (kyc?.documentType ?? null) as string | null,
+      documentNumber: p.doc(kyc?.documentNumber ?? null),
       frozenAt: control?.frozenAt?.toISOString() ?? null,
       frozenReason: control?.frozenReason ?? null,
       kyc: kyc

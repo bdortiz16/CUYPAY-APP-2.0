@@ -415,7 +415,8 @@ export type AlertType =
   | "velocity"
   | "large_transaction"
   | "multiple_devices"
-  | "structuring";
+  | "structuring"
+  | "face_mismatch";
 
 export type AlertResolution = "false_positive" | "customer_contacted" | "frozen" | "reported";
 
@@ -671,4 +672,25 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+}
+
+/** Reporte de la migración KYC (Sumsub como fuente de verdad). */
+export interface KycMigrationReport {
+  dryRun: boolean;
+  synced: { id: string; name: string }[];
+  reverify: { id: string; name: string; reason: string }[];
+  errors: { id: string; name: string; error: string }[];
+}
+
+/** Resultado de re-sincronizar un cliente con Sumsub. */
+export interface KycResyncResult {
+  id: string;
+  firstName: string;
+  lastName: string;
+  documentType: string | null;
+  documentNumberLast4: string | null;
+  dateOfBirth: string | null;
+  reviewAnswer: string | null;
+  isSandboxMockDocument: boolean;
+  changed: boolean;
 }

@@ -90,6 +90,11 @@ const EnvSchema = z
     SUMSUB_LEVEL_NAME: z.string().default('idv-and-phone-verification'),
     SUMSUB_BASE_URL: z.string().url().default('https://api.sumsub.com'),
     SUMSUB_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(1200),
+    // Nivel Sumsub de tipo "Applicant actions" con Selfie/Liveness (face authentication). Vacío = sin rostro.
+    SUMSUB_FACE_LEVEL_NAME: z.string().optional(),
+    // Enfriamiento de dispositivo nuevo: tope por envío (minor COP) durante N horas tras un step-up.
+    NEW_DEVICE_COOLDOWN_HOURS: z.coerce.number().int().min(0).default(24),
+    NEW_DEVICE_COOLDOWN_MAX_MINOR: z.coerce.number().int().min(0).default(50_000_000),
 
     // Sartblock (AML)
     SARTBLOCK_BASE_URL: z.string().url().optional(),

@@ -19,6 +19,7 @@ import { LimitsService } from './services/limits.js';
 import { IdempotencyService } from './services/idempotency.js';
 import { AuthService } from './services/auth.js';
 import { SignatureService } from './services/signature.js';
+import { IdentityService } from './services/identity.js';
 import { KycService } from './services/kyc.js';
 import { BrebService } from './services/breb.js';
 import { CardService } from './services/cards.js';
@@ -176,6 +177,8 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
   const loans = new LoansService(deps, ledger, mutex, audit);
   const cards = new CardService(deps, ledger, idempotency, mutex);
   const pix = new PixService(deps, ledger, limits, audit, mutex);
+  const kycService = new KycService(deps);
+  const identity = new IdentityService(deps, kycService, audit);
   const admin = {
     audit,
     cards: new AdminCardService(deps, audit, cards),
@@ -200,7 +203,8 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
     idempotency,
     auth: new AuthService(deps),
     signature: new SignatureService(deps),
-    kyc: new KycService(deps),
+    kyc: kycService,
+    identity,
     breb: new BrebService(deps),
     cards,
     savings,

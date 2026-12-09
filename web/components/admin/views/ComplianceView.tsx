@@ -6,7 +6,7 @@ import { useState } from "react";
 import { formatDateTime, timeAgo } from "@/lib/format";
 import { useSession, useStreamEvent } from "@/lib/admin/session";
 import { useLoad } from "@/lib/admin/useLoad";
-import type { AdminBeneficiary, AlertResolution, ComplianceAlert } from "@/lib/admin/types";
+import type { AdminBeneficiary, AlertResolution, ComplianceAlert, KycMigrationReport } from "@/lib/admin/types";
 import {
   ALERT_TYPE,
   Badge,
@@ -52,6 +52,7 @@ export function ComplianceView() {
         </button>
       </div>
       {tab === "aml" ? <AmlQueue /> : <Alerts />}
+      <KycMigrationCard />
     </>
   );
 }
@@ -341,6 +342,151 @@ function Alerts() {
           Reportar a la UIAF (Reporte de Operación Sospechosa)
         </label>
       </ReasonDialog>
+    </Panel>
+  );
+}
+
+const REVERIFY_REASON: Record<string, string> = {
+  NO_APPLICANT: "Sin applicant en Sumsub",
+  NOT_GREEN: "Applicant no aprobado (no GREEN)",
+  NO_ID_DOCUMENT: "Sin documento de identidad",
+};
+
+/**
+ * Migración KYC: Sumsub como fuente de verdad. Todo cliente aprobado debe tener un applicant GREEN con
+ * documento; con documento se sincronizan nombre y documento, sin él pasa a re-verificación (retry).
+ */
+function KycMigrationCard() {
+  const { can, api } = useSession();
+  const toast = useToast();
+  const [running, setRunning] = useState<"dry" | "real" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [report, setReport] = useState<KycMigrationReport | null>(null);
+  const allowed = can("compliance:decide");
+
+  const run = async (dryRun: boolean) => {
+    if (!api) return;
+    setRunning(dryRun ? "dry" : "real");
+    try {
+      const r = await api.migrateKyc(dryRun);
+      setReport(r);
+      toast(
+        dryRun
+          ? `Simulación: ${r.synced.length} se sincronizan, ${r.reverify.length} requieren re-verificación`
+          : `Migración ejecutada: ${r.synced.length} sincronizados, ${r.reverify.length} enviados a re-verificación`,
+      );
+    } catch (ex) {
+      toast(ex instanceof Error ? ex.message : "Error", "bad");
+    } finally {
+      setRunning(null);
+    }
+  };
+
+  return (
+    <Panel
+      title="Migración KYC (Sumsub)"
+      actions={
+        <span className={s.row} style={{ flexWrap: "nowrap" }}>
+          <GuardedButton allowed={allowed} className={s.btnSm} id="kyc-migrate-dry" disabled={!!running} onClick={() => void run(true)}>
+            {running === "dry" ? "Simulando…" : "Simular"}
+          </GuardedButton>
+          <GuardedButton
+            allowed={allowed}
+            className={cx(s.btnSm, s.btnDanger)}
+            id="kyc-migrate-run"
+            disabled={!!running}
+            onClick={() => setConfirming(true)}
+          >
+            {running === "real" ? "Ejecutando…" : "Ejecutar"}
+          </GuardedButton>
+        </span>
+      }
+    >
+      <p className={s.muted} style={{ marginTop: 0 }}>
+        Revisa a todos los clientes con KYC aprobado contra Sumsub. Si su applicant está aprobado (GREEN) con documento de identidad,
+        se sincronizan nombre y documento (el nombre queda bloqueado). Si no, el cliente pasa a re-verificación obligatoria (nivel básico).
+        Usa «Simular» primero: no cambia nada.
+      </p>
+      {report ? (
+        <div className={s.stack}>
+          <div className={s.row}>
+            <Badge tone={report.dryRun ? "warn" : "bad"}>{report.dryRun ? "Simulación" : "Ejecutada"}</Badge>
+            <Badge tone="ok">{report.synced.length} sincronizados</Badge>
+            <Badge tone="warn">{report.reverify.length} re-verificación</Badge>
+            {report.errors.length ? <Badge tone="bad">{report.errors.length} errores</Badge> : null}
+          </div>
+          {report.reverify.length ? (
+            <div className={s.tableWrap}>
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th>Cliente</th>
+                    <th>Motivo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.reverify.slice(0, 200).map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <Link href={`/admin-portal/customers/?id=${r.id}`}>{r.name || r.id}</Link>
+                      </td>
+                      <td>{REVERIFY_REASON[r.reason] ?? r.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {report.errors.length ? (
+            <div className={s.tableWrap}>
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th>Cliente</th>
+                    <th>Error</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.errors.slice(0, 200).map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <Link href={`/admin-portal/customers/?id=${r.id}`}>{r.name || r.id}</Link>
+                      </td>
+                      <td className={s.faint}>{r.error}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {report.synced.length ? (
+            <details>
+              <summary className={s.muted}>Ver {report.synced.length} clientes sincronizados</summary>
+              <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+                {report.synced.slice(0, 200).map((r) => (
+                  <li key={r.id}>
+                    <Link href={`/admin-portal/customers/?id=${r.id}`}>{r.name || r.id}</Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      ) : (
+        <Empty>Sin reporte todavía. Ejecuta una simulación.</Empty>
+      )}
+      <ReasonDialog
+        open={confirming}
+        title="Ejecutar migración KYC"
+        description="Se sincronizarán los nombres y documentos desde Sumsub y los clientes sin documento verificado pasarán a re-verificación (nivel básico). La operación queda en el audit log."
+        confirmLabel="Ejecutar"
+        danger
+        onClose={() => setConfirming(false)}
+        onConfirm={async () => {
+          setConfirming(false);
+          await run(false);
+        }}
+      />
     </Panel>
   );
 }

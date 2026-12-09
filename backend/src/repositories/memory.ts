@@ -26,6 +26,7 @@ import type {
   RefreshToken,
   SavingsBlock,
   SavingsConfig,
+  SecurityTicket,
   Transaction,
   User,
 } from '../domain/types.js';
@@ -79,6 +80,7 @@ export function createMemoryRepositories(): Repositories {
   const settings = new Map<string, SettingRecord>();
   const savingsBlocks = new Map<string, SavingsBlock>();
   const pixKeys = new Map<string, PixKey>();
+  const securityTickets = new Map<string, SecurityTicket>();
   let savingsConfig: SavingsConfig = {
     rates: [
       { termDays: 30, ratePercent: 3.0, enabled: true },
@@ -157,6 +159,7 @@ export function createMemoryRepositories(): Repositories {
         promissoryNotes: Array.from(promissoryNotes.entries()),
         promissorySeq,
         loanConfig,
+        securityTickets: Array.from(securityTickets.entries()),
       };
       writeFileSync(
         STORE_PATH,
@@ -208,6 +211,7 @@ export function createMemoryRepositories(): Repositories {
       if (data.promissoryNotes) for (const [k, v] of data.promissoryNotes) promissoryNotes.set(k, v);
       if (typeof data.promissorySeq === 'number') promissorySeq = data.promissorySeq;
       if (data.loanConfig) loanConfig = { ...loanConfig, ...data.loanConfig };
+      if (data.securityTickets) for (const [k, v] of data.securityTickets) securityTickets.set(k, v);
     } catch {
       // ignore
     }
@@ -777,6 +781,19 @@ export function createMemoryRepositories(): Repositories {
         promissorySeq += 1;
         save();
         return promissorySeq;
+      },
+    },
+    securityTickets: {
+      async create(t) {
+        securityTickets.set(t.id, clone(t));
+        save();
+      },
+      async update(t) {
+        securityTickets.set(t.id, clone(t));
+        save();
+      },
+      async byId(id) {
+        return opt(securityTickets.get(id));
       },
     },
   };

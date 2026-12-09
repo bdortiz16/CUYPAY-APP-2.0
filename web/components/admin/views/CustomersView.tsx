@@ -194,6 +194,7 @@ function CustomerDetail({ id }: { id: string }) {
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [cancelingCard, setCancelingCard] = useState<AdminCard | null>(null);
+  const [resyncing, setResyncing] = useState(false);
 
   useStreamEvent(["customer.updated", "kyc.updated", "transaction.created", "transaction.updated"], (e) => {
     const d = e.data as { customerId?: string; id?: string };
@@ -302,7 +303,34 @@ function CustomerDetail({ id }: { id: string }) {
           </dl>
         </Panel>
 
-        <Panel title="KYC · Sumsub">
+        <Panel
+          title="KYC · Sumsub"
+          actions={
+            <GuardedButton
+              allowed={can("compliance:decide")}
+              className={s.btnSm}
+              id="customer-kyc-resync"
+              disabled={resyncing}
+              onClick={async () => {
+                setResyncing(true);
+                try {
+                  const r = await api.resyncCustomerKyc(c.id);
+                  done(
+                    r.changed
+                      ? `Sincronizado con Sumsub: ${r.firstName} ${r.lastName}`
+                      : "Sin cambios: los datos ya coinciden con Sumsub",
+                  );
+                } catch (ex) {
+                  toast(ex instanceof Error ? ex.message : "Error", "bad");
+                } finally {
+                  setResyncing(false);
+                }
+              }}
+            >
+              {resyncing ? "Sincronizando…" : "Re-sincronizar con Sumsub"}
+            </GuardedButton>
+          }
+        >
           <dl className={s.dl}>
             <dt>Estado</dt>
             <dd>

@@ -46,7 +46,8 @@ CREATE TABLE devices (
   public_key    TEXT NOT NULL,                     -- base64 X9.63 (65 bytes) P-256 del Secure Enclave
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_used_at  TIMESTAMPTZ,
-  revoked_at    TIMESTAMPTZ
+  revoked_at    TIMESTAMPTZ,
+  cooldown_from TIMESTAMPTZ                        -- dispositivo nuevo (step-up): tope por envío durante NEW_DEVICE_COOLDOWN_HOURS
 );
 CREATE INDEX devices_user_idx ON devices(user_id) WHERE revoked_at IS NULL;
 
@@ -55,7 +56,7 @@ CREATE TABLE otps (
   phone             TEXT NOT NULL,
   email             CITEXT,
   user_id           TEXT REFERENCES users(id),
-  purpose           TEXT NOT NULL DEFAULT 'auth',  -- 'auth' | 'contact_change' | 'email_verify'
+  purpose           TEXT NOT NULL DEFAULT 'auth',  -- 'auth' | 'contact_change' | 'email_verify' | 'login_step_up'
   channel           TEXT NOT NULL DEFAULT 'whatsapp', -- 'whatsapp' | 'sms' | 'email'
   verification_mode TEXT NOT NULL DEFAULT 'local', -- 'local' | 'twilio_verify'
   code_hash         TEXT NOT NULL,                 -- HMAC, nunca el código en claro
@@ -106,8 +107,39 @@ CREATE TABLE kyc_applicants (
   review_answer  TEXT,
   reject_type    TEXT,
   reject_labels  TEXT[] NOT NULL DEFAULT '{}',
+  provider_card_holder_id TEXT,
+  document_type  TEXT,                            -- datos verificados por Sumsub (fuente de verdad)
+  document_number TEXT,
+  date_of_birth  DATE,
+  nationality    TEXT,
+  profile_synced_at TIMESTAMPTZ,
   updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Tickets de seguridad de corta vida: step-up de login (lst_), verificación facial (fac_) y prueba facial (fpr_).
+CREATE TABLE security_tickets (
+  id                 TEXT PRIMARY KEY,
+  kind               TEXT NOT NULL,              -- 'login_step_up' | 'face_action' | 'face_proof'
+  user_id            TEXT NOT NULL REFERENCES users(id),
+  status             TEXT NOT NULL,              -- 'pending' | 'codes_ok' | 'completed' | 'burned'
+  purpose            TEXT,
+  requires_face      BOOLEAN NOT NULL DEFAULT false,
+  requires_email     BOOLEAN NOT NULL DEFAULT false,
+  device_name        TEXT,
+  device_public_key  TEXT,
+  pending_password_hash TEXT,
+  phone_otp_id       TEXT REFERENCES otps(id),
+  email_otp_id       TEXT REFERENCES otps(id),
+  attempts           INT NOT NULL DEFAULT 0,
+  send_count         INT NOT NULL DEFAULT 0,
+  last_sent_at       TIMESTAMPTZ,
+  secret_hash        TEXT,
+  source_id          TEXT,
+  expires_at         TIMESTAMPTZ NOT NULL,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX security_tickets_user_idx ON security_tickets(user_id, created_at DESC);
 
 CREATE TABLE kyc_webhook_events (               -- auditoría e idempotencia de webhooks
   id             BIGSERIAL PRIMARY KEY,

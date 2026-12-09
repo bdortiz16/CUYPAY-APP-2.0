@@ -9,6 +9,7 @@ import type { IdempotencyService } from './idempotency.js';
 import { requireKycApproved } from './kyc.js';
 import type { LedgerService } from './ledger.js';
 import type { LimitsService } from './limits.js';
+import { assertNewDeviceCooldown } from './identity.js';
 import { assertNotFrozen } from './runtime-config.js';
 
 const FINAL_OK: WithdrawState[] = ['accepted'];
@@ -41,9 +42,11 @@ export class TransferService {
     user: User,
     target: string | { beneficiaryId?: string; resolutionId?: string },
     amountMinor: number,
+    ctx: { deviceId?: string } = {},
   ) {
     requireKycApproved(user);
     await assertNotFrozen(this.d, user.id);
+    await assertNewDeviceCooldown(this.d, ctx.deviceId, BigInt(amountMinor));
     const beneficiaryId = typeof target === 'string' ? target : target.beneficiaryId;
     const resolutionId = typeof target === 'string' ? undefined : target.resolutionId;
     if (beneficiaryId) {
@@ -74,8 +77,11 @@ export class TransferService {
   async execute(
     user: User,
     input: { beneficiaryId?: string; resolutionId?: string; amountMinor: number; description?: string; idempotencyKey: string },
+    ctx: { deviceId?: string } = {},
   ): Promise<{ status: number; body: TransactionJson }> {
     requireKycApproved(user);
+    // Enfriamiento de dispositivo nuevo (step-up): tope por operación durante las primeras horas.
+    await assertNewDeviceCooldown(this.d, ctx.deviceId, BigInt(input.amountMinor));
     return this.mutex.run(user.id, () =>
       this.idem.run(user.id, 'transfer', input.idempotencyKey, input, async () => {
         let beneficiaryId = input.beneficiaryId;

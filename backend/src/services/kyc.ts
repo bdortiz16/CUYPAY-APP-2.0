@@ -2,6 +2,8 @@ import type { KycApplicant, User } from '../domain/types.js';
 import { AppError } from '../lib/errors.js';
 import { assertDeliverableEmail, isPlaceholderEmail } from '../lib/email-validator.js';
 import { mapSumsubEvent, verifySumsubWebhook, type SumsubWebhookPayload } from '../adapters/sumsub/webhook.js';
+import { sameName, toTitleCaseName } from '../lib/names.js';
+import type { KycVerifiedProfile } from '../ports/index.js';
 import type { ServiceDeps } from './deps.js';
 
 export const DEV_SUMSUB_WEBHOOK_SECRET = 'dev-sumsub-webhook-secret';
@@ -12,6 +14,8 @@ export function requireKycApproved(user: User): void {
   if (user.kycStatus === 'pending') throw new AppError('KYC_PENDING', 'Tu verificación de identidad está en revisión');
   throw new AppError('KYC_REQUIRED', 'Debes completar la verificación de identidad', { kycStatus: user.kycStatus });
 }
+
+type VerifiedDoc = Pick<KycApplicant, 'documentType' | 'documentNumber' | 'dateOfBirth' | 'nationality' | 'profileSyncedAt'>;
 
 export class KycService {
   constructor(private readonly d: ServiceDeps) {}
@@ -98,6 +102,74 @@ export class KycService {
     return { processed: true };
   }
 
+  /**
+   * Aplica al usuario (en memoria) el nombre verificado por Sumsub en formato Título y devuelve los datos
+   * del documento para el registro KYC. Los documentos sintéticos del Sandbox (Mock-Doe) no tocan el nombre.
+   */
+  static applyVerifiedIdentity(
+    user: User,
+    profile: KycVerifiedProfile,
+  ): { changed: boolean; nameChanged: boolean; doc: VerifiedDoc | null } {
+    if (profile.isSandboxMockDocument) return { changed: false, nameChanged: false, doc: null };
+    let changed = false;
+    // `nameChanged` = cambio material (no solo mayúsculas/tildes): obliga a re-crear el cardholder.
+    let nameChanged = false;
+    const first = toTitleCaseName(profile.firstName);
+    const last = toTitleCaseName(profile.lastName);
+    if (first && first !== user.firstName) {
+      changed = true;
+      nameChanged = nameChanged || !sameName(first, user.firstName);
+      user.firstName = first;
+    }
+    if (last && last !== user.lastName) {
+      changed = true;
+      nameChanged = nameChanged || !sameName(last, user.lastName);
+      user.lastName = last;
+    }
+    return {
+      changed,
+      nameChanged,
+      doc: {
+        documentType: profile.documentType ?? null,
+        documentNumber: profile.documentNumber ?? null,
+        dateOfBirth: profile.birthdate ?? null,
+        nationality: profile.nationality ?? null,
+      },
+    };
+  }
+
+  /**
+   * Re-sincroniza nombre y documento desde un perfil Sumsub ya consultado (resync admin / migración).
+   * Si el nombre cambia, se limpia el cardholder para que la tarjeta se emita con el nombre verificado.
+   */
+  async syncVerifiedProfile(user: User, profile: KycVerifiedProfile): Promise<{ changed: boolean; nameChanged: boolean }> {
+    const now = this.d.clock.now();
+    const identity = KycService.applyVerifiedIdentity(user, profile);
+    const existing = await this.d.repos.kyc.byUser(user.id);
+    if (existing || identity.doc) {
+      await this.d.repos.kyc.upsert({
+        userId: user.id,
+        provider: 'sumsub',
+        levelName: this.d.config.SUMSUB_LEVEL_NAME,
+        status: user.kycStatus,
+        reviewAnswer: profile.reviewAnswer ?? null,
+        rejectLabels: [],
+        rejectType: null,
+        ...(existing ?? {}),
+        ...(identity.doc ? { ...identity.doc, profileSyncedAt: now } : {}),
+        applicantId: existing?.applicantId ?? profile.applicantId,
+        ...(identity.nameChanged ? { providerCardHolderId: null } : {}),
+        updatedAt: now,
+      });
+    }
+    if (identity.changed) {
+      user.updatedAt = now;
+      await this.d.repos.users.update(user);
+      await this.d.events.publish({ type: 'customer.updated', userId: user.id });
+    }
+    return { changed: identity.changed, nameChanged: identity.nameChanged };
+  }
+
   async applyStatus(
     user: User,
     status: User['kycStatus'],
@@ -109,6 +181,7 @@ export class KycService {
     const existing = await this.d.repos.kyc.byUser(user.id);
     const resolvedApplicantId = info.applicantId ?? existing?.applicantId ?? null;
     let preservedCardHolderId = existing?.providerCardHolderId;
+    let verifiedDoc: VerifiedDoc | null = null;
 
     if (status === 'approved' && this.d.kyc.getApplicantProfile) {
       try {
@@ -117,14 +190,10 @@ export class KycService {
           externalUserId: user.id,
         });
         if (profile) {
-          if (!profile.isSandboxMockDocument) {
-            if (profile.firstName && user.firstName.trim().toLowerCase() === 'usuario') {
-              user.firstName = profile.firstName;
-            }
-            if (profile.lastName && user.lastName.trim().toLowerCase() === 'cuypay') {
-              user.lastName = profile.lastName;
-            }
-          }
+          // Sumsub es la fuente de verdad de la identidad: el nombre SIEMPRE se toma del documento verificado.
+          const identity = KycService.applyVerifiedIdentity(user, profile);
+          if (identity.nameChanged) preservedCardHolderId = null;
+          if (identity.doc) verifiedDoc = { ...identity.doc, profileSyncedAt: now };
 
           const isLive = this.d.config.PROVIDERS_MODE === 'live';
           const isSumsubSandbox = Boolean(this.d.config.SUMSUB_APP_TOKEN?.startsWith('sbx:'));
@@ -166,10 +235,13 @@ export class KycService {
     }
 
     await this.d.repos.kyc.upsert({
+      // Se conservan los datos del documento verificado entre cambios de estado.
+      ...(existing ?? {}),
+      ...(verifiedDoc ?? {}),
       userId: user.id,
       provider: 'sumsub',
       applicantId: resolvedApplicantId,
-      ...(preservedCardHolderId ? { providerCardHolderId: preservedCardHolderId } : {}),
+      providerCardHolderId: preservedCardHolderId ?? null,
       levelName: this.d.config.SUMSUB_LEVEL_NAME,
       status,
       reviewAnswer: info.reviewAnswer ?? existing?.reviewAnswer ?? null,

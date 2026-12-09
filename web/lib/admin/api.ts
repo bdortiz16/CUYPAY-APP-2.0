@@ -15,6 +15,8 @@ import type {
   CardQuery,
   ComplianceAlert,
   CreatedAdmin,
+  KycMigrationReport,
+  KycResyncResult,
   CustomerQuery,
   Dashboard,
   FxConfig,
@@ -67,6 +69,8 @@ export interface AdminApi {
   setLimitOverrides(id: string, items: LimitItem[], reason: string): Promise<void>;
   revokeDevice(id: string, deviceId: string, reason: string): Promise<void>;
   addNote(id: string, text: string): Promise<void>;
+  resyncCustomerKyc(id: string): Promise<KycResyncResult>;
+  migrateKyc(dryRun: boolean): Promise<KycMigrationReport>;
 
   cards(q: CardQuery): Promise<AdminCardsPage>;
   cancelCard(id: string, reason: string): Promise<AdminCard>;
@@ -244,6 +248,8 @@ export function createHttpApi(baseUrl: string): AdminApi {
     revokeDevice: (id, deviceId, reason) =>
       req("POST", `/admin/customers/${encodeURIComponent(id)}/devices/${encodeURIComponent(deviceId)}/revoke`, { reason }),
     addNote: (id, text) => req("POST", `/admin/customers/${encodeURIComponent(id)}/notes`, { text }),
+    resyncCustomerKyc: (id) => req("POST", `/admin/customers/${encodeURIComponent(id)}/kyc/resync`),
+    migrateKyc: (dryRun) => req("POST", "/admin/kyc/migrate", { dryRun }),
     cards: (q) => req("GET", `/admin/cards${qs(q)}`),
     cancelCard: (id, reason) => req("POST", `/admin/cards/${encodeURIComponent(id)}/cancel`, { reason }),
     pixKeys: (status) => req("GET", `/admin/pix-keys${qs({ status })}`),

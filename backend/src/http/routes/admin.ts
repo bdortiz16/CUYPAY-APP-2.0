@@ -239,6 +239,17 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
     return reply.status(204).send();
   });
 
+  // ── Sumsub como fuente de verdad de la identidad (owner / compliance) ──
+  app.post('/admin/customers/:id/kyc/resync', guard('compliance:decide'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    return services.identity.resync(ctx(req), id);
+  });
+
+  app.post('/admin/kyc/migrate', guard('compliance:decide'), async (req) => {
+    const { dryRun } = parse(z.object({ dryRun: z.boolean() }), req.body ?? {});
+    return services.identity.migrate(ctx(req), dryRun);
+  });
+
   app.post('/admin/customers/:id/notes', guard('customers:support'), async (req, reply) => {
     const { id } = parse(IdParam, req.params);
     const b = parse(z.object({ text: z.string().trim().min(3).max(4000) }), req.body);
@@ -348,7 +359,7 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
     const q = parse(
       z.object({
         status: z.enum(['open', 'resolved']).optional(),
-        type: z.enum(['deposit_over_limit', 'aml_hit', 'velocity', 'large_transaction', 'multiple_devices', 'structuring']).optional(),
+        type: z.enum(['deposit_over_limit', 'aml_hit', 'velocity', 'large_transaction', 'multiple_devices', 'structuring', 'face_mismatch']).optional(),
         customerId: Id.optional(),
       }),
       req.query,

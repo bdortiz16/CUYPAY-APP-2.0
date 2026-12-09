@@ -1,6 +1,6 @@
 import { createPrivateKey, sign } from 'node:crypto';
 import http2 from 'node:http2';
-import type { Transaction } from '../domain/types.js';
+import type { Device, Transaction } from '../domain/types.js';
 import type { ServiceDeps } from './deps.js';
 
 function formatCopAmount(amountMinor: bigint): string {
@@ -29,6 +29,8 @@ export class PushNotificationService {
     return this.d.events.subscribe(async (e) => {
       if (e.type === 'transaction.created' && e.txn.type === 'deposit' && e.txn.direction === 'in') {
         await this.notifyIncomingDeposit(e.txn);
+      } else if (e.type === 'security.new_device_login') {
+        await this.notifyNewDeviceLogin(e.userId, e.device);
       }
     });
   }
@@ -109,6 +111,33 @@ export class PushNotificationService {
             );
           },
         ),
+      ),
+    );
+  }
+
+  /** Aviso a los OTROS dispositivos del cliente cuando se vincula uno nuevo (step-up / re-enrolamiento). */
+  async notifyNewDeviceLogin(userId: string, device: Device): Promise<void> {
+    if (!this.isApnsConfigured) return;
+    const others = (await this.d.repos.devices.listByUser(userId)).filter(
+      (dev) => dev.id !== device.id && !dev.revokedAt && Boolean(dev.pushToken),
+    );
+    if (others.length === 0) return;
+    const payload = JSON.stringify({
+      aps: {
+        alert: {
+          title: 'Nuevo inicio de sesión en Neo',
+          body: `Se inició sesión en ${device.name}. Si no fuiste tú, bloquea tu cuenta desde Seguridad.`,
+        },
+        sound: 'default',
+      },
+      type: 'security.new_device_login',
+      deviceId: device.id,
+    });
+    await Promise.all(
+      others.map((dev) =>
+        this.sendApns(dev.pushToken!, dev.pushEnvironment ?? 'production', payload, `newdev-${device.id}`).catch((err) => {
+          this.d.logger.warn({ err: (err as Error).message, deviceId: dev.id }, 'APNs new device push failed');
+        }),
       ),
     );
   }

@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
 import { AppError } from '../../lib/errors.js';
 import { isPlaceholderEmail, validateEmailSyntaxAndDomainRules } from '../../lib/email-validator.js';
-import type { CardHolderDocumentType, KycProvider, KycVerifiedAddress, KycVerifiedProfile } from '../../ports/index.js';
+import type { CardHolderDocumentType, KycActionResult, KycProvider, KycVerifiedAddress, KycVerifiedProfile } from '../../ports/index.js';
 
 /** Firma de peticiones Sumsub: HMAC-SHA256(secret, ts + METHOD + pathWithQuery + body) en hex. */
 export function signSumsubRequest(secret: string, ts: number, method: string, pathWithQuery: string, body = ''): string {
@@ -59,6 +59,40 @@ interface SumsubApplicantResponse {
   phone?: string;
   info?: SumsubApplicantInfoPayload;
   fixedInfo?: SumsubApplicantInfoPayload;
+  review?: { reviewStatus?: string; reviewResult?: { reviewAnswer?: string } };
+}
+
+/** Applicant action (p. ej. `selfieAuth` de face authentication). */
+export interface SumsubApplicantAction {
+  id?: string;
+  externalActionId?: string;
+  applicantId?: string;
+  type?: string;
+  review?: {
+    reviewStatus?: string; // init | pending | queued | onHold | completed …
+    levelName?: string;
+    reviewResult?: { reviewAnswer?: string; rejectLabels?: string[]; reviewRejectType?: string };
+  };
+  checks?: { answer?: string; checkType?: string }[];
+}
+
+/**
+ * Traduce una applicant action de Sumsub a verde / rojo / pendiente.
+ * GREEN solo con revisión `completed`; un FACE_MATCH o FACE_LIVELINESS en RED se trata como rojo aunque
+ * la revisión no esté cerrada (Sumsub no hace face match si el liveness falló).
+ */
+export function mapSumsubActionResult(action: SumsubApplicantAction | null | undefined): KycActionResult {
+  if (!action) return { status: 'pending', actionId: null };
+  const answer = String(action.review?.reviewResult?.reviewAnswer ?? '').toUpperCase();
+  const reviewStatus = String(action.review?.reviewStatus ?? '').toLowerCase();
+  const rejectLabels = action.review?.reviewResult?.rejectLabels ?? [];
+  if (reviewStatus === 'completed' && answer === 'GREEN') return { status: 'green', actionId: action.id ?? null, rejectLabels };
+  if (answer === 'RED') return { status: 'red', actionId: action.id ?? null, rejectLabels };
+  const failedCheck = (action.checks ?? []).some(
+    (c) => ['FACE_MATCH', 'FACE_LIVELINESS'].includes(String(c.checkType ?? '').toUpperCase()) && String(c.answer ?? '').toUpperCase() === 'RED',
+  );
+  if (failedCheck && reviewStatus === 'completed') return { status: 'red', actionId: action.id ?? null, rejectLabels };
+  return { status: 'pending', actionId: action.id ?? null };
 }
 
 function mapSumsubDocumentType(doc?: SumsubIdDocPayload, isSandboxMock = false): CardHolderDocumentType {
@@ -189,17 +223,43 @@ export class LiveSumsubProvider implements KycProvider {
     return { applicantId: json.id };
   }
 
-  async createSdkAccessToken(input: { externalUserId: string; levelName: string; ttlInSecs: number }) {
+  async createSdkAccessToken(input: { externalUserId: string; levelName: string; ttlInSecs: number; externalActionId?: string }) {
     const { status, json } = await this.request<{ token?: string }>('POST', '/resources/accessTokens/sdk', {
       userId: input.externalUserId,
       levelName: input.levelName,
       ttlInSecs: input.ttlInSecs,
+      // Solo para niveles de tipo "Applicant actions" (face authentication); liga el token a la acción.
+      ...(input.externalActionId ? { externalActionId: input.externalActionId } : {}),
     });
     if (status >= 300 || !json.token) {
       this.opts.logger.warn({ status }, 'sumsub access token failed');
       throw new AppError('PROVIDER_ERROR', 'No se pudo obtener el token de Sumsub', { provider: 'sumsub', status });
     }
     return { token: json.token };
+  }
+
+  /**
+   * Resultado de la face authentication: GET /resources/applicantActions/-;applicantId={id}
+   * y se filtra por nuestro externalActionId (único en toda la cuenta Sumsub).
+   */
+  async getActionResult(input: { applicantId: string; externalActionId: string }): Promise<KycActionResult> {
+    const { status, json } = await this.request<{ list?: { items?: SumsubApplicantAction[] }; items?: SumsubApplicantAction[] }>(
+      'GET',
+      `/resources/applicantActions/-;applicantId=${encodeURIComponent(input.applicantId)}?limit=100&offset=0`,
+    );
+    if (status === 404) return { status: 'pending', actionId: null };
+    if (status >= 300) {
+      this.opts.logger.warn({ status }, 'sumsub get applicant actions failed');
+      throw new AppError('PROVIDER_ERROR', 'No se pudo consultar la verificación facial en Sumsub', { provider: 'sumsub', status });
+    }
+    const items = json.list?.items ?? json.items ?? [];
+    const action = items.find((a) => a.externalActionId === input.externalActionId);
+    if (action?.id && !action.review?.reviewResult?.reviewAnswer) {
+      // Detalle completo de la acción (incluye checks) por si la lista vino resumida.
+      const one = await this.request<SumsubApplicantAction>('GET', `/resources/applicantActions/${encodeURIComponent(action.id)}/one`);
+      if (one.status < 300 && one.json?.id) return mapSumsubActionResult(one.json);
+    }
+    return mapSumsubActionResult(action);
   }
 
   async getApplicantProfile(input: { applicantId?: string | null; externalUserId: string }): Promise<KycVerifiedProfile | null> {
@@ -337,19 +397,35 @@ export class LiveSumsubProvider implements KycProvider {
       verifiedEmailFromKyc,
       verifiedPhoneFromKyc,
       address: extractSumsubAddress(info, fixed),
+      reviewAnswer: applicant.review?.reviewResult?.reviewAnswer ?? null,
+      hasIdDocument: docs.some((d) => ['ID_CARD', 'RESIDENCE_PERMIT', 'PASSPORT', 'DRIVERS'].includes(String(d.idDocType ?? '').toUpperCase())),
     };
   }
 }
 
 /** Sumsub simulado: tokens opacos; la aprobación llega por webhook firmado (o /v1/dev/kyc/approve). */
 export class MockSumsubProvider implements KycProvider {
+  readonly isMock = true;
+  /** Perfiles verificados simulados por externalUserId (tests / dev). */
+  readonly profiles = new Map<string, KycVerifiedProfile | null>();
+  /** Resultado simulado de applicant actions por externalActionId (por defecto GREEN). */
+  readonly actionResults = new Map<string, KycActionResult['status']>();
+  defaultActionResult: KycActionResult['status'] = 'green';
+  /** Tokens emitidos (inspección en tests). */
+  readonly issuedTokens: { externalUserId: string; levelName: string; externalActionId?: string }[] = [];
+
   async createApplicant() {
     return { applicantId: `mock_applicant_${randomUUID()}` };
   }
-  async createSdkAccessToken(input: { externalUserId: string }) {
+  async createSdkAccessToken(input: { externalUserId: string; levelName: string; externalActionId?: string }) {
+    this.issuedTokens.push({ externalUserId: input.externalUserId, levelName: input.levelName, externalActionId: input.externalActionId });
     return { token: `_act-sbx-mock-${input.externalUserId}-${randomUUID()}` };
   }
-  async getApplicantProfile(): Promise<KycVerifiedProfile | null> {
-    return null;
+  async getApplicantProfile(input: { externalUserId: string }): Promise<KycVerifiedProfile | null> {
+    return this.profiles.get(input.externalUserId) ?? null;
+  }
+  async getActionResult(input: { applicantId: string; externalActionId: string }): Promise<KycActionResult> {
+    const status = this.actionResults.get(input.externalActionId) ?? this.defaultActionResult;
+    return { status, actionId: `mock_action_${input.externalActionId}` };
   }
 }

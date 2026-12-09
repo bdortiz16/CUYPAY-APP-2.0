@@ -176,7 +176,7 @@ describe('Card & Bre-B lifecycle endpoints', () => {
     expect(storedCardA2.providerCardHolderId).not.toBe(storedCardB.providerCardHolderId);
   });
 
-  it('permite actualizar correo, celular y nombre con PUT /v1/me y regenera el CardHolder al reemplazar la tarjeta', async () => {
+  it('permite actualizar correo y celular con PUT /v1/me (nombre bloqueado tras KYC) y regenera el CardHolder al reemplazar la tarjeta', async () => {
     // Dos usuarios legacy registrados con el correo placeholder 'usuario@cuypay.com' no colisionan
     const legacy1 = await registerUser(env, {
       firstName: 'Usuario',
@@ -209,19 +209,23 @@ describe('Card & Bre-B lifecycle endpoints', () => {
     const badEmailRes = await legacy1.call('PUT', '/v1/me', { email: 'usuario@cuypay.com' });
     expect(badEmailRes.status).toBe(400);
 
-    // Actualiza datos reales del cliente (nombre, correo y celular donde llegan códigos de Apple Pay)
+    // Con KYC aprobado el nombre queda bloqueado (viene del documento verificado por Sumsub)
+    const lockedRes = await legacy1.call('PUT', '/v1/me', { firstName: 'Andrés', lastName: 'Martínez' });
+    expect(lockedRes.status).toBe(403);
+    expect(lockedRes.body.error.code).toBe('IDENTITY_LOCKED');
+
+    // Actualiza datos de contacto reales (correo y celular donde llegan códigos de Apple Pay)
     const updateRes = await legacy1.call('PUT', '/v1/me', {
-      firstName: 'Andrés',
-      lastName: 'Martínez',
       email: 'andres.martinez@gmail.com',
       phone: '+573154103799',
     });
     expect(updateRes.status).toBe(200);
     expect(updateRes.body).toMatchObject({
-      firstName: 'Andrés',
-      lastName: 'Martínez',
+      firstName: 'Usuario',
+      lastName: 'CuyPay',
       email: 'andres.martinez@gmail.com',
       phone: '+573154103799',
+      identityLocked: true,
     });
 
     // Cancela tarjeta anterior y emite una nueva tarjeta vinculada al correo y celular reales
@@ -230,7 +234,7 @@ describe('Card & Bre-B lifecycle endpoints', () => {
 
     const newCardRes = await legacy1.signed('POST', '/v1/cards/virtual', { label: 'CuyPay Virtual' });
     expect(newCardRes.status).toBe(201);
-    expect(newCardRes.body.holderName).toBe('Andrés Martínez');
+    expect(newCardRes.body.holderName).toBe('Usuario CuyPay');
 
     const newStoredCard = (await env.container.deps.repos.cards.byId(newCardRes.body.id))!;
     expect(newStoredCard.providerCardHolderId).toBeTruthy();
