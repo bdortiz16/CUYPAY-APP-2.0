@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { TESTFLIGHT_URL } from "@/components/site/SiteChrome";
+import { APP_IOS_URL } from "@/components/site/SiteChrome";
 import s from "@/app/landing.module.css";
 
 const FAQ_ITEMS: { q: string; a: string }[] = [
@@ -317,20 +317,20 @@ export function ContactDemoSection() {
                 <h3 className={s.formSuccessTitle}>Solicitud preparada</h3>
                 <p className={s.formSuccessDesc}>
                   Gracias, {name}. Seleccionaste <strong>{segment}</strong>. Envía tu solicitud directa a{" "}
-                  <strong>info@neolatam.com</strong> o descarga la beta iOS ahora mismo.
+                  <strong>info@neolatam.com</strong> o descarga la app para iOS ahora mismo.
                 </p>
                 <div className={s.formActionsRow}>
                   <a href={mailtoHref} className={s.btnFormPrimary} style={{ textDecoration: "none" }}>
                     Abrir correo a Neo
                   </a>
                   <a
-                    href={TESTFLIGHT_URL}
+                    href={APP_IOS_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={s.btnFormBack}
                     style={{ textDecoration: "none" }}
                   >
-                    Descargar TestFlight
+                    Descargar App iOS
                   </a>
                 </div>
               </div>

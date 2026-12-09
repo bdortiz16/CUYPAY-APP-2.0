@@ -1,10 +1,9 @@
-import { Calculator } from "@/components/landing/Calculator";
 import {
   ContactDemoSection,
   FaqAccordion,
   UseCasesCarousel,
 } from "@/components/landing/LandingSections";
-import { SiteFooter, SiteHeader, TESTFLIGHT_URL } from "@/components/site/SiteChrome";
+import { APP_IOS_URL, SiteFooter, SiteHeader } from "@/components/site/SiteChrome";
 import s from "./landing.module.css";
 
 const LATAM_MAP_DOTS: [number, number][] = [
@@ -26,7 +25,7 @@ export default function Home() {
       <SiteHeader />
 
       <main>
-        {/* 1. HERO OSCURO ESTILO COBRE */}
+        {/* 1. HERO OSCURO NEO */}
         <section className={s.heroSection}>
           <svg
             className={s.heroArcSvg}
@@ -36,20 +35,20 @@ export default function Home() {
           >
             <path
               d="M -60 220 C 120 40, 210 260, 220 20 M 410 -10 C 440 270, 860 320, 1080 120 C 1220 -10, 1340 40, 1490 210"
-              stroke="rgba(255,255,255,0.12)"
+              stroke="rgba(143,160,255,0.16)"
               strokeWidth="1.2"
             />
             <path
               d="M 960 202 C 1020 170, 1070 130, 1110 92"
               stroke="url(#neoHeroArc)"
-              strokeWidth="2.4"
+              strokeWidth="2.6"
               strokeLinecap="round"
             />
             <defs>
               <linearGradient id="neoHeroArc" x1="960" y1="202" x2="1110" y2="92" gradientUnits="userSpaceOnUse">
-                <stop stopColor="#2EA69C" stopOpacity="0" />
-                <stop offset="0.5" stopColor="#38D2C6" />
-                <stop offset="1" stopColor="#2EA69C" stopOpacity="0" />
+                <stop stopColor="#2B3BFF" stopOpacity="0" />
+                <stop offset="0.5" stopColor="#8FA0FF" />
+                <stop offset="1" stopColor="#FF6A3D" stopOpacity="0.15" />
               </linearGradient>
             </defs>
           </svg>
@@ -71,12 +70,12 @@ export default function Home() {
                   <span aria-hidden>&gt;</span>
                 </a>
                 <a
-                  href={TESTFLIGHT_URL}
+                  href={APP_IOS_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={s.btnDarkOutlinePill}
                 >
-                  Descargar en TestFlight (iOS)
+                  Descargar App iOS
                 </a>
               </div>
             </div>
@@ -101,16 +100,16 @@ export default function Home() {
                 <div className={s.bentoContent}>
                   <h2 className={s.bentoTitle}>Cross Border Payments</h2>
                   <p className={s.bentoLead}>
-                    Convierte COP a BRL sin fricción ni intermediarios Swift
+                    Opera entre Colombia y Brasil sin fricción ni intermediarios Swift
                   </p>
                   <ul className={s.bentoBullets}>
-                    <li>Cambia divisas viendo tu tasa garantizada durante 30 segundos.</li>
+                    <li>Mueve fondos entre rieles regionales con liquidación inmediata.</li>
                     <li>Opera 24/7 entre Colombia y Brasil con menor costo operativo.</li>
-                    <li>Comisión clara de 1% (mín. $2.000 COP) visible antes de confirmar.</li>
-                    <li>Elimina corresponsales y gana trazabilidad total de tus envíos.</li>
+                    <li>Costos transparentes y trazabilidad completa en cada envío.</li>
+                    <li>Elimina corresponsales y gana control total sobre tu liquidez.</li>
                   </ul>
-                  <a href="#simulador" className={s.btnCreamPill}>
-                    <span>Simular conversión</span>
+                  <a href="#contacto" className={s.btnCreamPill}>
+                    <span>Conoce más</span>
                     <span aria-hidden>&gt;</span>
                   </a>
                 </div>
@@ -119,7 +118,7 @@ export default function Home() {
               <article id="billetera" className={s.bentoCard}>
                 <svg className={s.dottedMapSvg} viewBox="0 0 110 110" fill="none" aria-hidden>
                   {LATAM_MAP_DOTS.map(([cx, cy]) => (
-                    <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="2.2" fill="#8EE6DD" />
+                    <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="2.2" fill="#8FA0FF" />
                   ))}
                 </svg>
                 <div className={s.bentoContent}>
@@ -130,8 +129,8 @@ export default function Home() {
                   </p>
                   <ul className={s.bentoBullets}>
                     <li>Recibe pesos colombianos sin costo directo a tu bolsillo COP.</li>
-                    <li>Mantén saldo listo en reales brasileños (BRL) cuando convenga la tasa.</li>
-                    <li>Aprueba cada conversión o envío mediante firma biométrica Face ID.</li>
+                    <li>Mantén saldo disponible en reales brasileños (BRL) cuando lo necesites.</li>
+                    <li>Aprueba cada envío o movimiento mediante firma biométrica Face ID.</li>
                   </ul>
                   <a href="#contacto" className={s.btnCreamPill}>
                     <span>Conoce más</span>
@@ -186,7 +185,7 @@ export default function Home() {
 
               <article id="connect" className={s.bentoCard}>
                 <div className={s.bentoContent}>
-                  <h2 className={s.bentoTitle}>Tarjetas &amp; Connect</h2>
+                  <h2 className={s.bentoTitle}>Tarjetas &amp; App iOS</h2>
                   <p className={s.bentoLead}>
                     Emite tarjetas virtuales y consolida tus saldos al instante
                   </p>
@@ -212,8 +211,8 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 3. EMPRESAS + SIMULADOR EN VIVO COP -> BRL */}
-        <section id="simulador" className={s.enterpriseSection}>
+        {/* 3. EMPRESAS Y ALTO FLUJO TRANSACCIONAL */}
+        <section id="empresas" className={s.enterpriseSection}>
           <div className="container">
             <div className={s.enterpriseGrid}>
               <div>
@@ -221,7 +220,7 @@ export default function Home() {
                   Para personas y empresas con alto flujo transaccional
                 </h2>
                 <p className={s.sectionSubtitle}>
-                  Optimiza tus recaudos Bre-B, dispersiones directas y cambios COP ↔ BRL con visibilidad total.
+                  Optimiza tus recaudos Bre-B, dispersiones directas y pagos regionales COP ↔ BRL con visibilidad total.
                 </p>
 
                 <div className={s.enterpriseList}>
@@ -271,14 +270,54 @@ export default function Home() {
                 </a>
               </div>
 
-              <div className={s.calculatorCol}>
-                <Calculator />
+              <div className={s.enterpriseVisualCol} aria-label="Flujo operativo Neo">
+                <div className={s.enterprisePanelCard}>
+                  <div className={s.panelHeader}>
+                    <span className={s.panelEyebrow}>Operación en vivo · Neo</span>
+                    <span className={s.panelStatusBadge}>24/7 Activo</span>
+                  </div>
+
+                  <div className={s.panelTxList}>
+                    <div className={s.panelTxCard}>
+                      <div>
+                        <strong>Recaudo Bre-B · Llave @tienda.neo</strong>
+                        <span>Acreditación inmediata en COP</span>
+                      </div>
+                      <div className={s.panelTxRight}>
+                        <strong className="num">+$ 4.850.000</strong>
+                        <span>Confirmado · 3s</span>
+                      </div>
+                    </div>
+
+                    <div className={s.panelTxCard}>
+                      <div>
+                        <strong>Dispersión directa · Mono Bre-B</strong>
+                        <span>Titular verificado y firmado con Face ID</span>
+                      </div>
+                      <div className={s.panelTxRight}>
+                        <strong className="num">-$ 1.250.000</strong>
+                        <span>Liquidado · 4s</span>
+                      </div>
+                    </div>
+
+                    <div className={s.panelTxCard}>
+                      <div>
+                        <strong>Pago regional · PIX Brasil</strong>
+                        <span>Sin intermediación corresponsal Swift</span>
+                      </div>
+                      <div className={s.panelTxRight}>
+                        <strong className="num">R$ 3.420,00</strong>
+                        <span>Enviado · 24/7</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 4. SEGURIDAD Y CUMPLIMIENTO (OSCURO + CARDS SLATE-TEAL) */}
+        {/* 4. SEGURIDAD Y CUMPLIMIENTO (AZUL MARINO NEO) */}
         <section id="seguridad" className={s.securitySection}>
           <div className="container">
             <div className={s.securityHeader}>
@@ -339,8 +378,8 @@ export default function Home() {
                 <div className={s.aiCol}>
                   <div className={s.aiGlyph} aria-hidden>
                     <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
-                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.1" stroke="#38D2C6" />
-                      <path d="M21 12l8 3v6c0 4.8-3.4 8.7-8 10-4.6-1.3-8-5.2-8-10v-6l8-3z" fill="#1A6660" stroke="#8EE6DD" strokeWidth="1.5" />
+                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.08" stroke="#8FA0FF" />
+                      <path d="M21 12l8 3v6c0 4.8-3.4 8.7-8 10-4.6-1.3-8-5.2-8-10v-6l8-3z" fill="#2B3BFF" stroke="#8FA0FF" strokeWidth="1.5" />
                       <path d="M18 21l2.2 2.2 4-4.2" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </div>
@@ -353,8 +392,8 @@ export default function Home() {
                 <div className={s.aiCol}>
                   <div className={s.aiGlyph} aria-hidden>
                     <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
-                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.1" stroke="#38D2C6" />
-                      <rect x="13" y="13" width="16" height="16" rx="3" fill="#1A6660" stroke="#8EE6DD" strokeWidth="1.5" />
+                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.08" stroke="#8FA0FF" />
+                      <rect x="13" y="13" width="16" height="16" rx="3" fill="#2B3BFF" stroke="#8FA0FF" strokeWidth="1.5" />
                       <path d="M17 18h8M17 22h8M17 26h5" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
                     </svg>
                   </div>
@@ -367,9 +406,9 @@ export default function Home() {
                 <div className={s.aiCol}>
                   <div className={s.aiGlyph} aria-hidden>
                     <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
-                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.1" stroke="#38D2C6" />
-                      <path d="M13 27l5-6 4 3 7-9" stroke="#8EE6DD" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      <circle cx="29" cy="15" r="2.2" fill="#38D2C6" />
+                      <rect x="7" y="7" width="28" height="28" rx="8" fill="#ffffff" fillOpacity="0.08" stroke="#8FA0FF" />
+                      <path d="M13 27l5-6 4 3 7-9" stroke="#8FA0FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      <circle cx="29" cy="15" r="2.5" fill="#FF6A3D" />
                     </svg>
                   </div>
                   <h4>Monitoreo continuo 24/7</h4>
@@ -382,7 +421,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 5. ¿POR QUÉ ELEGIR NEO? (CREMA) */}
+        {/* 5. ¿POR QUÉ ELEGIR NEO? */}
         <section className={s.whySection}>
           <div className="container">
             <div className={s.whyLayout}>
@@ -406,7 +445,7 @@ export default function Home() {
                   </span>
                   <h3>Plataforma modular y directa</h3>
                   <p>
-                    Integra en una sola experiencia llaves Bre-B, conversión COP ↔ BRL, dispersiones y tarjetas virtuales sin fricción operativa.
+                    Integra en una sola experiencia llaves Bre-B, envíos PIX, dispersiones y tarjetas virtuales sin fricción operativa.
                   </p>
                 </div>
 
@@ -431,7 +470,7 @@ export default function Home() {
                   </span>
                   <h3>Visibilidad y control centralizados</h3>
                   <p>
-                    Consulta saldos COP y BRL, cotizaciones bloqueadas y trazabilidad por operación con reportes y conciliación inmediata.
+                    Consulta saldos COP y BRL, movimientos y trazabilidad por operación con reportes y conciliación inmediata.
                   </p>
                 </div>
 
@@ -446,9 +485,9 @@ export default function Home() {
                       <line x1="15" y1="20" x2="15" y2="23" />
                     </svg>
                   </span>
-                  <h3>Tasas claras sin intermediarios Swift</h3>
+                  <h3>Sin intermediarios Swift</h3>
                   <p>
-                    Visualiza cada comisión y el monto exacto en destino antes de aprobar, eliminando cobros sorpresa de corresponsalía.
+                    Conecta directamente sobre rieles inmediatos regionales con transparencia total y cero cobros sorpresa de corresponsalía.
                   </p>
                 </div>
               </div>

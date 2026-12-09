@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Isotype } from "./Logo";
 import s from "./site.module.css";
 
-export const TESTFLIGHT_URL =
+export const APP_IOS_URL =
   process.env.NEXT_PUBLIC_TESTFLIGHT_URL || "https://testflight.apple.com/join/cuypay";
 
 type OpenMenu = "productos" | "recursos" | null;
@@ -32,7 +32,7 @@ export function SiteHeader() {
 
   return (
     <div className={s.chromeWrap} onMouseLeave={() => setOpenMenu(null)}>
-      {/* Barra superior de anuncio estilo Cobre */}
+      {/* Barra superior de anuncio Neo */}
       <div className={s.announcementBar}>
         <div className={s.announcementInner}>
           <span>
@@ -44,7 +44,7 @@ export function SiteHeader() {
         </div>
       </div>
 
-      {/* Navegación principal oscura */}
+      {/* Navegación principal Neo */}
       <header className={s.siteHeader}>
         <div className={`container ${s.headerInner}`}>
           <div className={s.headerLeft}>
@@ -121,8 +121,8 @@ export function SiteHeader() {
                 )}
               </div>
 
-              <Link href="/#simulador" className={s.navLink} onClick={closeAll}>
-                Simulador FX
+              <Link href="/#empresas" className={s.navLink} onClick={closeAll}>
+                Empresas
               </Link>
             </nav>
           </div>
@@ -165,7 +165,7 @@ export function SiteHeader() {
           </div>
         </div>
 
-        {/* Mega-menú Productos estilo Cobre */}
+        {/* Mega-menú Productos */}
         {openMenu === "productos" && (
           <div className={s.megaMenuWrap}>
             <div className={`container ${s.megaMenuPanel}`}>
@@ -184,11 +184,11 @@ export function SiteHeader() {
                     </div>
                     <strong className={s.megaBannerTitle}>Corredor COP ↔ BRL</strong>
                     <p className={s.megaBannerSub}>
-                      Recibe con llave Bre-B, convierte con tasa bloqueada y envía por PIX o Bre-B en tiempo real.
+                      Recibe con llave Bre-B, dispersa 24/7 y envía por PIX o Bre-B en tiempo real.
                     </p>
                   </div>
                 </div>
-                <Link href="/#simulador" className={s.megaBannerBtn} onClick={closeAll}>
+                <Link href="/#empresas" className={s.megaBannerBtn} onClick={closeAll}>
                   Conoce más
                 </Link>
               </div>
@@ -204,7 +204,7 @@ export function SiteHeader() {
                     </span>
                     <div>
                       <strong>Cross Border Payments</strong>
-                      <p>Convierte COP ↔ BRL y mueve fondos sin costo Swift.</p>
+                      <p>Mueve fondos entre Colombia y Brasil sin costo Swift.</p>
                     </div>
                   </Link>
                 </div>
@@ -243,7 +243,7 @@ export function SiteHeader() {
                       </svg>
                     </span>
                     <div>
-                      <strong>Tarjetas &amp; Connect</strong>
+                      <strong>Tarjetas &amp; App iOS</strong>
                       <p>Tarjetas virtuales Visa, Apple Pay y saldos unificados.</p>
                     </div>
                   </Link>
@@ -282,7 +282,7 @@ export function SiteHeader() {
         {mobileOpen && (
           <div className={s.mobileDrawer}>
             <Link href="/#productos" onClick={closeAll}>Productos</Link>
-            <Link href="/#simulador" onClick={closeAll}>Simulador COP → BRL</Link>
+            <Link href="/#empresas" onClick={closeAll}>Empresas</Link>
             <Link href="/#seguridad" onClick={closeAll}>Seguridad y Sumsub</Link>
             <Link href="/#faq" onClick={closeAll}>Preguntas frecuentes</Link>
             <Link href="/privacidad/" onClick={closeAll}>Privacidad</Link>
@@ -360,7 +360,7 @@ export function SiteFooter() {
               <h4>Plataforma</h4>
               <ul>
                 <li><Link href="/#productos">Visión general</Link></li>
-                <li><Link href="/#simulador">Simulador COP → BRL</Link></li>
+                <li><Link href="/#empresas">Empresas</Link></li>
                 <li><Link href="/#seguridad">Seguridad y Cumplimiento</Link></li>
                 <li><Link href="/#faq">Preguntas frecuentes</Link></li>
               </ul>
@@ -372,7 +372,7 @@ export function SiteFooter() {
                 <li><Link href="/#local-payments">Local Payments · Bre-B</Link></li>
                 <li><Link href="/#cross-border">Cross Border · PIX</Link></li>
                 <li><Link href="/#connect">Tarjetas &amp; Apple Pay</Link></li>
-                <li><a href={TESTFLIGHT_URL} target="_blank" rel="noopener noreferrer">App iOS (TestFlight)</a></li>
+                <li><a href={APP_IOS_URL} target="_blank" rel="noopener noreferrer">App iOS</a></li>
               </ul>
             </div>
 

@@ -35,20 +35,9 @@
   --font-serif-editorial: var(--font-serif), Georgia, "Times New Roman", serif;
   --font-mono: var(--font-mono-jb), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Paleta editorial Neo (ritmo oscuro + crema cálida + verde bosque) */
-  --cobre-dark: #191a19;
-  --cobre-dark-2: #222423;
-  --cobre-card-teal: #1d2625;
-  --cobre-cream: #f4f3ef;
-  --cobre-cream-2: #ebe9e1;
-  --cobre-teal: #1a6660;
-  --cobre-teal-deep: #103431;
-  --cobre-teal-border: #245e59;
-  --cobre-teal-bright: #2ea69c;
-  --cobre-teal-glow: #38d2c6;
-  --cobre-ink: #1a1a19;
-  --cobre-muted: #52524e;
-  --cobre-divider: rgba(26, 26, 25, 0.14);
+  --navy-deep: #070d2b;
+  --ink-muted: rgba(11, 18, 56, 0.68);
+  --ink-divider: rgba(11, 18, 56, 0.12);
 
   --radius-s: 10px;
   --radius-m: 16px;
