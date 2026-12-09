@@ -439,7 +439,7 @@ export interface ComplianceAlert {
 }
 
 export interface ProviderStatus {
-  id: "coinsenda" | "sumsub" | "sartblock" | "brl_partner" | "otp";
+  id: "coinsenda" | "mono" | "sumsub" | "sartblock" | "brl_partner" | "otp";
   name: string;
   status: "operational" | "degraded" | "down";
   mode: "mock" | "live";

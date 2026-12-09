@@ -214,6 +214,9 @@ export interface BrebResolution {
   merchantName?: string | null;
   suggestedAmountMinor?: number | null;
   suggestedReference?: string | null;
+  /** ID de destino resuelto en Mono (`bbtgt_...`) para evitar re-resolución en el envío. */
+  providerTargetId?: string | null;
+  providerPaymentId?: string | null;
   raw: unknown;
   expiresAt: Date;
   createdAt: Date;

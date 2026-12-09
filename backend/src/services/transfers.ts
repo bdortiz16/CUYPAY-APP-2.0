@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
+import { parseMonoWebhookEvent, verifyMonoWebhookSignature } from '../adapters/mono/webhook.js';
 import { presentTransaction, type TransactionJson } from '../domain/presenters.js';
 import type { Transaction, User } from '../domain/types.js';
 import { newId } from '../lib/clock.js';
 import { AppError, isAppError } from '../lib/errors.js';
-import type { WithdrawState } from '../ports/index.js';
+import type { MonoTransferState, WithdrawState } from '../ports/index.js';
 import type { BeneficiaryService } from './beneficiaries.js';
 import type { KeyedMutex, ServiceDeps } from './deps.js';
 import type { IdempotencyService } from './idempotency.js';
@@ -15,7 +17,7 @@ import { assertNotFrozen } from './runtime-config.js';
 const FINAL_OK: WithdrawState[] = ['accepted'];
 const FINAL_FAIL: WithdrawState[] = ['rejected', 'canceled', 'failed'];
 
-/** Envíos Bre-B (salida COP). */
+/** Envíos Bre-B (salida COP): Mono directo (Bre-B Participant) o Coinsenda fallback. */
 export class TransferService {
   constructor(
     private readonly d: ServiceDeps,
@@ -85,7 +87,10 @@ export class TransferService {
     return this.mutex.run(user.id, () =>
       this.idem.run(user.id, 'transfer', input.idempotencyKey, input, async () => {
         let beneficiaryId = input.beneficiaryId;
+        let resolvedTargetId: string | null = null;
         if (!beneficiaryId && input.resolutionId) {
+          const res = await this.d.repos.resolutions.byId(input.resolutionId);
+          resolvedTargetId = res?.providerTargetId ?? null;
           const { beneficiary, aml } = await this.beneficiaries.create(user, { resolutionId: input.resolutionId });
           const { presentBeneficiary } = await import('../domain/presenters.js');
           const json = presentBeneficiary(beneficiary, aml);
@@ -106,6 +111,7 @@ export class TransferService {
         }
         const txn = await this.doExecute(user, {
           beneficiaryId,
+          targetId: resolvedTargetId,
           amountMinor: input.amountMinor,
           description: input.description,
           idempotencyKey: input.idempotencyKey,
@@ -117,7 +123,7 @@ export class TransferService {
 
   private async doExecute(
     user: User,
-    input: { beneficiaryId: string; amountMinor: number; description?: string; idempotencyKey: string },
+    input: { beneficiaryId: string; targetId?: string | null; amountMinor: number; description?: string; idempotencyKey: string },
   ): Promise<Transaction> {
     await assertNotFrozen(this.d, user.id);
     const b = await this.activeBeneficiary(user.id, input.beneficiaryId);
@@ -157,6 +163,53 @@ export class TransferService {
     await this.limits.record(user.id, 'transfer_out', amount, txn.id);
     await this.d.events.publish({ type: 'transaction.created', txn: { ...txn } });
 
+    if (this.d.mono) {
+      try {
+        const result = await this.d.mono.createOutgoingTransfer({
+          targetId: input.targetId ?? null,
+          queryValue: input.targetId ? null : b.alias,
+          amountMinor: amount,
+          externalId: txn.id,
+          idempotencyKey: input.idempotencyKey || randomUUID(),
+          description: txn.description ?? `Envío Bre-B · ${b.alias}`,
+          expectedCreditor: input.targetId
+            ? null
+            : {
+                documentType: b.documentType,
+                documentNumber: b.documentNumber,
+              },
+        });
+        if (result.transferId) {
+          txn.providerRef = result.transferId;
+          await this.d.repos.transactions.update(txn);
+        }
+        if (result.batchStatus === 'rejected') {
+          await this.fail(txn, result.rejectionReason ?? result.rejectionCode ?? 'mono_rejected');
+          const msg =
+            result.rejectionCode === 'target_creditor_mismatch'
+              ? 'El titular de la llave Bre-B cambió; vuelve a consultar la llave antes de enviar.'
+              : 'No se pudo completar el envío por Bre-B con Mono';
+          throw new AppError('PROVIDER_ERROR', msg, {
+            transactionId: txn.id,
+            provider: 'mono',
+            code: result.rejectionCode ?? null,
+          });
+        }
+        await this.applyMonoTransferState(txn, result.state, result.rejectionReason ?? null);
+        return txn;
+      } catch (err) {
+        if (isAppError(err) && err.code === 'PROVIDER_ERROR' && err.details?.transactionId === txn.id) {
+          throw err;
+        }
+        await this.fail(txn, isAppError(err) ? err.message : 'mono_provider_error');
+        this.d.logger.error({ txnId: txn.id, err: (err as Error).message }, 'mono transfer failed');
+        throw new AppError('PROVIDER_ERROR', 'No se pudo completar el envío con el proveedor', {
+          transactionId: txn.id,
+          provider: 'mono',
+        });
+      }
+    }
+
     try {
       const readyBen = b.providerWithdrawAccountId ? b : await this.beneficiaries.ensureWithdrawAccount(b);
       const w = await this.d.coinsenda.createWithdraw({
@@ -170,7 +223,6 @@ export class TransferService {
       await this.applyWithdrawState(txn, confirmed.state);
     } catch (err) {
       // Si Coinsenda no confirmó el retiro: se revierte la retención y se anula el uso de límites.
-      // TODO(coinsenda): si createWithdraw tuvo éxito pero confirm falló por red, consultar el retiro antes de revertir.
       await this.fail(txn, isAppError(err) ? err.message : 'provider_error');
       this.d.logger.error({ txnId: txn.id, err: (err as Error).message }, 'transfer failed at provider');
       throw new AppError('PROVIDER_ERROR', 'No se pudo completar el envío con el proveedor', {
@@ -195,6 +247,122 @@ export class TransferService {
     }
   }
 
+  /**
+   * Aplica el ciclo de vida completo de Mono Outgoing Transfers:
+   * `created -> processing -> target_resolved -> held -> sent_to_breb_provider -> successful | failed`
+   * más los eventos de reconciliación tardía (`reversed`, `reapplied`).
+   */
+  async applyMonoTransferState(txn: Transaction, state: MonoTransferState, reason: string | null = null): Promise<void> {
+    const now = this.d.clock.now();
+
+    if (state === 'successful') {
+      if (txn.status === 'pending') {
+        await this.ledger.settleHold(txn.userId, txn.currency, txn.amountMinor, txn.feeMinor, txn.id);
+        txn.status = 'completed';
+        txn.failureReason = null;
+        txn.updatedAt = now;
+        await this.d.repos.transactions.update(txn);
+        await this.d.events.publish({ type: 'transaction.updated', txn: { ...txn } });
+      }
+      return;
+    }
+
+    if (state === 'failed' || state === 'canceled') {
+      if (txn.status === 'pending') {
+        await this.fail(txn, reason ?? `mono_${state}`);
+      }
+      return;
+    }
+
+    if (state === 'reversed') {
+      if (txn.status === 'completed') {
+        await this.ledger.reverseTransaction(txn.id);
+        await this.limits.voidFor(txn.id);
+        txn.status = 'reversed';
+        txn.failureReason = reason ?? 'mono_reversed';
+        txn.updatedAt = now;
+        await this.d.repos.transactions.update(txn);
+        await this.d.events.publish({ type: 'transaction.updated', txn: { ...txn } });
+        this.d.logger.warn({ txnId: txn.id, providerRef: txn.providerRef }, 'mono transfer reversed by reconciliation webhook');
+      } else if (txn.status === 'pending') {
+        await this.fail(txn, reason ?? 'mono_reversed');
+      }
+      return;
+    }
+
+    if (state === 'reapplied') {
+      if (txn.status === 'reversed') {
+        await this.ledger.hold(txn.userId, txn.currency, txn.amountMinor + txn.feeMinor, txn.id);
+        await this.ledger.settleHold(txn.userId, txn.currency, txn.amountMinor, txn.feeMinor, txn.id);
+        await this.limits.record(txn.userId, 'transfer_out', txn.amountMinor, txn.id);
+        txn.status = 'completed';
+        txn.failureReason = null;
+        txn.updatedAt = now;
+        await this.d.repos.transactions.update(txn);
+        await this.d.events.publish({ type: 'transaction.updated', txn: { ...txn } });
+        this.d.logger.info({ txnId: txn.id, providerRef: txn.providerRef }, 'mono transfer reapplied by reconciliation webhook');
+      } else if (txn.status === 'pending') {
+        await this.ledger.settleHold(txn.userId, txn.currency, txn.amountMinor, txn.feeMinor, txn.id);
+        txn.status = 'completed';
+        txn.failureReason = null;
+        txn.updatedAt = now;
+        await this.d.repos.transactions.update(txn);
+        await this.d.events.publish({ type: 'transaction.updated', txn: { ...txn } });
+      }
+    }
+  }
+
+  /** Procesa webhooks entrantes de Mono validando firma HMAC-SHA256 `Mono-Signature`. */
+  async handleMonoWebhook(
+    rawBody: Buffer | undefined,
+    signatureHeader: string | undefined,
+    payload: unknown,
+  ): Promise<{ ok: true; kind: string; matched?: boolean }> {
+    const valid = this.d.mono
+      ? this.d.mono.verifyWebhookSignature(rawBody, signatureHeader)
+      : verifyMonoWebhookSignature(this.d.config.MONO_WEBHOOK_SECRET, rawBody, signatureHeader);
+    if (!valid) {
+      throw new AppError('UNAUTHORIZED', 'Firma Mono-Signature inválida');
+    }
+
+    const parsed = parseMonoWebhookEvent(payload);
+    if (parsed.kind === 'target_resolution') {
+      this.d.logger.info(
+        { eventName: parsed.eventName, targetId: parsed.targetId, state: parsed.resolutionState },
+        'mono target_resolution webhook processed',
+      );
+      return { ok: true, kind: 'target_resolution' };
+    }
+
+    if (parsed.kind !== 'outgoing_transfer') {
+      return { ok: true, kind: parsed.kind };
+    }
+
+    let txn: Transaction | null = parsed.externalId ? await this.d.repos.transactions.byId(parsed.externalId) : null;
+    if (!txn && parsed.transferId) {
+      txn = (await this.d.repos.transactions.listAll()).find((t) => t.providerRef === parsed.transferId) ?? null;
+    }
+    if (!txn || txn.type !== 'transfer') {
+      this.d.logger.warn(
+        { externalId: parsed.externalId, transferId: parsed.transferId, eventName: parsed.eventName },
+        'mono webhook transfer not found locally',
+      );
+      return { ok: true, kind: 'outgoing_transfer', matched: false };
+    }
+
+    await this.mutex.run(txn.userId, async () => {
+      const fresh = await this.d.repos.transactions.byId(txn!.id);
+      if (!fresh) return;
+      if (parsed.transferId && !fresh.providerRef) {
+        fresh.providerRef = parsed.transferId;
+        await this.d.repos.transactions.update(fresh);
+      }
+      await this.applyMonoTransferState(fresh, parsed.state, parsed.failureReason);
+    });
+
+    return { ok: true, kind: 'outgoing_transfer', matched: true };
+  }
+
   private async fail(txn: Transaction, reason: string): Promise<void> {
     await this.ledger.releaseHold(txn.userId, txn.currency, txn.amountMinor + txn.feeMinor, txn.id);
     await this.limits.voidFor(txn.id);
@@ -205,12 +373,30 @@ export class TransferService {
     await this.d.events.publish({ type: 'transaction.updated', txn: { ...txn } });
   }
 
-  /** Job: consulta en Coinsenda los envíos que siguen pendientes. */
+  /** Job: consulta en Mono o Coinsenda los envíos que siguen pendientes. */
   async syncPending(): Promise<number> {
     let changed = 0;
     for (const txn of await this.d.repos.transactions.listPendingTransfers()) {
-      if (!txn.providerRef) continue;
       try {
+        if (this.d.mono && !txn.providerRef?.startsWith('wd_')) {
+          const lookup = txn.providerRef
+            ? await this.d.mono.getOutgoingTransfer(txn.providerRef)
+            : (await this.d.mono.listOutgoingTransfersByExternalId(txn.id))[0] ?? null;
+          if (!lookup) continue;
+          await this.mutex.run(txn.userId, async () => {
+            const fresh = await this.d.repos.transactions.byId(txn.id);
+            if (!fresh || fresh.status !== 'pending') return;
+            if (lookup.transferId && !fresh.providerRef) {
+              fresh.providerRef = lookup.transferId;
+              await this.d.repos.transactions.update(fresh);
+            }
+            await this.applyMonoTransferState(fresh, lookup.state, lookup.failureReason ?? null);
+            if (fresh.status !== 'pending') changed++;
+          });
+          continue;
+        }
+
+        if (!txn.providerRef) continue;
         const w = await this.d.coinsenda.getWithdraw(txn.providerRef);
         if (!w) continue;
         await this.mutex.run(txn.userId, async () => {
@@ -221,7 +407,7 @@ export class TransferService {
           }
         });
       } catch (err) {
-        this.d.logger.warn({ txnId: txn.id, err: (err as Error).message }, 'withdraw sync failed');
+        this.d.logger.warn({ txnId: txn.id, err: (err as Error).message }, 'transfer sync failed');
       }
     }
     return changed;

@@ -4,9 +4,11 @@ import type { AppConfig } from './config.js';
 import { systemClock, type Clock } from './lib/clock.js';
 import { createMemoryRepositories } from './repositories/memory.js';
 import type { Repositories } from './repositories/types.js';
-import type { AmlProvider, BrlLiquidityProvider, CoinsendaGateway, EmailOtpSender, KycProvider, OtpSender } from './ports/index.js';
+import type { AmlProvider, BrlLiquidityProvider, CoinsendaGateway, EmailOtpSender, KycProvider, MonoGateway, OtpSender } from './ports/index.js';
 import { MockCoinsendaGateway } from './adapters/coinsenda/mock.js';
 import { LiveCoinsendaGateway } from './adapters/coinsenda/live.js';
+import { MockMonoGateway } from './adapters/mono/mock.js';
+import { LiveMonoGateway } from './adapters/mono/live.js';
 import { LiveSumsubProvider, MockSumsubProvider } from './adapters/sumsub/provider.js';
 import { LiveSartblockProvider, MockAmlProvider } from './adapters/sartblock/provider.js';
 import { LiveBrlLiquidityProvider, MockBrlLiquidityProvider } from './adapters/brl/provider.js';
@@ -85,6 +87,7 @@ export interface ContainerOverrides {
   repos?: Repositories;
   logger?: Logger;
   coinsenda?: CoinsendaGateway;
+  mono?: MonoGateway | null;
   kyc?: KycProvider;
   aml?: AmlProvider;
   brl?: BrlLiquidityProvider;
@@ -113,6 +116,27 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
           logger,
         })
       : new MockCoinsendaGateway(clock));
+
+  const monoExplicitOff = config.BREB_PAYOUT_PROVIDER === 'coinsenda';
+  const hasMonoCreds = Boolean(config.MONO_CLIENT_ID && config.MONO_CLIENT_SECRET);
+  const useMono = o.mono !== undefined ? Boolean(o.mono) : !monoExplicitOff && (config.BREB_PAYOUT_PROVIDER === 'mono' || hasMonoCreds);
+  const mono: MonoGateway | null =
+    o.mono !== undefined
+      ? o.mono
+      : !useMono
+        ? null
+        : live && hasMonoCreds
+          ? new LiveMonoGateway({
+              baseUrl: config.MONO_BASE_URL,
+              clientId: config.MONO_CLIENT_ID!,
+              clientSecret: config.MONO_CLIENT_SECRET!,
+              scope: config.MONO_SCOPE,
+              tenantAccountId: config.MONO_TENANT_ACCOUNT_ID,
+              webhookSecret: config.MONO_WEBHOOK_SECRET,
+              logger,
+            })
+          : new MockMonoGateway(clock);
+
   const kyc =
     o.kyc ??
     (live && config.SUMSUB_APP_TOKEN && config.SUMSUB_SECRET_KEY
@@ -156,7 +180,7 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
 
   const repos = o.repos ?? createMemoryRepositories();
   const events = o.events ?? new EventBus(logger);
-  const deps: ServiceDeps = { config, repos, clock, logger, coinsenda, kyc, aml, brl, otp, emailOtp, events };
+  const deps: ServiceDeps = { config, repos, clock, logger, coinsenda, mono, kyc, aml, brl, otp, emailOtp, events };
   const mutex = new KeyedMutex();
   const ledger = new LedgerService(deps);
   const limits = new LimitsService(deps);

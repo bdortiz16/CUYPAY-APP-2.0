@@ -1,0 +1,540 @@
+import { randomUUID } from 'node:crypto';
+import type { Logger } from 'pino';
+import { AppError } from '../../lib/errors.js';
+import type {
+  BrebAliasHolder,
+  MonoGateway,
+  MonoOutgoingTransferResult,
+  MonoTenantAccount,
+  MonoTransferLookup,
+} from '../../ports/index.js';
+import { normalizeMonoTransferState, verifyMonoWebhookSignature } from './webhook.js';
+
+export interface LiveMonoOptions {
+  baseUrl: string;
+  clientId: string;
+  clientSecret: string;
+  scope?: string;
+  tenantAccountId?: string;
+  webhookSecret?: string;
+  logger: Logger;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+
+/** Formatea llaves móviles CO según regla de Mono (`+573XXXXXXXXX`). */
+export function formatMonoPlainKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
+  if (trimmed.startsWith('@') || trimmed.includes('@')) return trimmed;
+  const compact = trimmed.replace(/[\s()-]/g, '');
+  if (/^\+573\d{9}$/.test(compact)) return compact;
+  if (/^573\d{9}$/.test(compact)) return `+${compact}`;
+  if (/^3\d{9}$/.test(compact)) return `+57${compact}`;
+  return trimmed;
+}
+
+/** Normaliza el alias al formato canónico interno de Neo (celulares de 10 dígitos sin +57, @alias en minúsculas). */
+function canonicalAliasFromMono(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('@')) return trimmed.toLowerCase();
+  if (trimmed.includes('@')) return trimmed.replace(/\s+/g, '').toLowerCase();
+  const compact = trimmed.replace(/[\s()-]/g, '');
+  if (/^\+?573\d{9}$/.test(compact)) return compact.replace(/^\+?57/, '');
+  return trimmed.replace(/[\s-]/g, '');
+}
+
+function splitFullName(full: string): { firstName: string; lastName: string } {
+  const tokens = full.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return { firstName: '', lastName: '' };
+  if (tokens.length === 1) return { firstName: tokens[0]!, lastName: '' };
+  return { firstName: tokens[0]!, lastName: tokens.slice(1).join(' ') };
+}
+
+export class LiveMonoGateway implements MonoGateway {
+  private readonly baseUrl: string;
+  private readonly scope: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
+
+  private cachedToken: { token: string; expiresAtMs: number } | null = null;
+  private tokenInFlight: Promise<string> | null = null;
+  private cachedTenantAccountId: string | null;
+
+  constructor(private readonly opts: LiveMonoOptions) {
+    this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
+    this.scope = opts.scope?.trim() || 'outgoing_transfers target_resolutions tenant_accounts';
+    this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.timeoutMs = opts.timeoutMs ?? 12_000;
+    this.cachedTenantAccountId = opts.tenantAccountId?.trim() || null;
+  }
+
+  verifyWebhookSignature(rawBody: Buffer | undefined, signatureHeader: string | undefined): boolean {
+    return verifyMonoWebhookSignature(this.opts.webhookSecret, rawBody, signatureHeader);
+  }
+
+  private async getAccessToken(forceRefresh = false): Promise<string> {
+    const now = Date.now();
+    if (!forceRefresh && this.cachedToken && this.cachedToken.expiresAtMs > now + 60_000) {
+      return this.cachedToken.token;
+    }
+    if (this.tokenInFlight) return this.tokenInFlight;
+
+    this.tokenInFlight = (async () => {
+      try {
+        const res = await this.fetchWithTimeout(`${this.baseUrl}/api/v1/oauth/token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            grant_type: 'client_credentials',
+            client_id: this.opts.clientId,
+            client_secret: this.opts.clientSecret,
+            scope: this.scope,
+          }),
+        });
+        const body = await this.safeJson(res);
+        if (!res.ok) {
+          this.opts.logger.error({ status: res.status, body }, 'mono oauth token failed');
+          throw new AppError('PROVIDER_ERROR', `No se pudo autenticar con Mono (HTTP ${res.status})`, {
+            provider: 'mono',
+            status: res.status,
+          });
+        }
+        const token = String((body as Record<string, unknown>)?.access_token ?? '');
+        const expiresIn = Number((body as Record<string, unknown>)?.expires_in ?? 3600);
+        if (!token) {
+          throw new AppError('PROVIDER_ERROR', 'Mono no devolvió access_token', { provider: 'mono' });
+        }
+        this.cachedToken = {
+          token,
+          expiresAtMs: Date.now() + Math.max(120, Number.isFinite(expiresIn) ? expiresIn : 3600) * 1000,
+        };
+        return token;
+      } finally {
+        this.tokenInFlight = null;
+      }
+    })();
+
+    return this.tokenInFlight;
+  }
+
+  private async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    timer.unref?.();
+    try {
+      return await this.fetchImpl(url, { ...init, signal: controller.signal });
+    } catch (err) {
+      throw new AppError('PROVIDER_ERROR', 'Mono no está respondiendo en este momento. Intenta de nuevo en unos segundos.', {
+        provider: 'mono',
+        cause: (err as Error).message,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async safeJson(res: Response): Promise<unknown> {
+    const text = await res.text();
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { rawText: text };
+    }
+  }
+
+  private async request(
+    method: 'GET' | 'POST',
+    path: string,
+    opts: { body?: unknown; idempotencyKey?: string; allowNotFound?: boolean; allowBadState400?: boolean } = {},
+  ): Promise<{ status: number; data: unknown }> {
+    const executeOnce = async (forceRefresh: boolean) => {
+      const token = await this.getAccessToken(forceRefresh);
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+      };
+      if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+      if (opts.idempotencyKey) headers['X-Idempotency-Key'] = opts.idempotencyKey;
+
+      return this.fetchWithTimeout(`${this.baseUrl}${path}`, {
+        method,
+        headers,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      });
+    };
+
+    let attempt = 0;
+    while (true) {
+      attempt++;
+      let res = await executeOnce(false);
+      if (res.status === 401) {
+        this.cachedToken = null;
+        res = await executeOnce(true);
+      }
+
+      const data = await this.safeJson(res);
+      if (res.ok || (opts.allowNotFound && res.status === 404) || (opts.allowBadState400 && res.status === 400)) {
+        return { status: res.status, data };
+      }
+
+      // Reintento solo en errores transitorios (502/503/504). Nunca en 4xx (regla de oro de Mono).
+      if (TRANSIENT_STATUSES.has(res.status) && attempt < 2) {
+        await new Promise((r) => setTimeout(r, 250));
+        continue;
+      }
+
+      this.opts.logger.warn({ method, path, status: res.status, data }, 'mono api error');
+      const errInfo = this.extractError(data);
+
+      if (res.status === 409) {
+        throw new AppError('CONFLICT', errInfo.message || 'Conflicto de idempotencia en Mono', {
+          provider: 'mono',
+          status: res.status,
+          code: errInfo.code,
+        });
+      }
+      if (res.status === 400 || res.status === 422) {
+        throw new AppError('VALIDATION_ERROR', errInfo.message || `Datos rechazados por Mono (HTTP ${res.status})`, {
+          provider: 'mono',
+          status: res.status,
+          code: errInfo.code,
+        });
+      }
+      if (res.status === 401 || res.status === 403) {
+        throw new AppError('PROVIDER_ERROR', errInfo.message || `Acceso rechazado por Mono (HTTP ${res.status})`, {
+          provider: 'mono',
+          status: res.status,
+          code: errInfo.code,
+        });
+      }
+      throw new AppError('PROVIDER_ERROR', errInfo.message || `Error del proveedor Mono (HTTP ${res.status})`, {
+        provider: 'mono',
+        status: res.status,
+        code: errInfo.code,
+      });
+    }
+  }
+
+  private extractError(data: unknown): { code: string | null; message: string | null } {
+    if (!data || typeof data !== 'object') return { code: null, message: null };
+    const d = data as Record<string, unknown>;
+    const nested = (d.error && typeof d.error === 'object' ? d.error : null) as Record<string, unknown> | null;
+    const errorsArr = Array.isArray(d.errors) ? d.errors : null;
+    const firstErr = errorsArr?.[0] && typeof errorsArr[0] === 'object' ? (errorsArr[0] as Record<string, unknown>) : null;
+    const code =
+      (typeof nested?.code === 'string' && nested.code) ||
+      (typeof d.code === 'string' && d.code) ||
+      (typeof d.error_code === 'string' && d.error_code) ||
+      (typeof firstErr?.code === 'string' && firstErr.code) ||
+      null;
+    const message =
+      (typeof nested?.message === 'string' && nested.message) ||
+      (typeof d.message === 'string' && d.message) ||
+      (typeof d.detail === 'string' && d.detail) ||
+      (typeof firstErr?.message === 'string' && firstErr.message) ||
+      (typeof firstErr?.detail === 'string' && firstErr.detail) ||
+      null;
+    return { code, message };
+  }
+
+  async getTenantAccounts(): Promise<MonoTenantAccount[]> {
+    const { data } = await this.request('GET', '/api/v1/tenant/accounts');
+    const list = Array.isArray(data)
+      ? data
+      : Array.isArray((data as Record<string, unknown>)?.data)
+        ? ((data as Record<string, unknown>).data as unknown[])
+        : Array.isArray((data as Record<string, unknown>)?.accounts)
+          ? ((data as Record<string, unknown>).accounts as unknown[])
+          : [];
+
+    return list
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item) => {
+        const rawBal =
+          (item.balance as Record<string, unknown> | undefined)?.amount ??
+          (item.available_balance as Record<string, unknown> | undefined)?.amount ??
+          item.balance_amount ??
+          null;
+        const balanceMinor = rawBal !== null && Number.isFinite(Number(rawBal)) ? BigInt(Math.round(Number(rawBal))) : null;
+        return {
+          id: String(item.id ?? ''),
+          balanceMinor,
+          currency: 'COP' as const,
+          raw: item,
+        };
+      })
+      .filter((a) => Boolean(a.id));
+  }
+
+  private async resolveTenantAccountId(): Promise<string> {
+    if (this.cachedTenantAccountId) return this.cachedTenantAccountId;
+    const accounts = await this.getTenantAccounts();
+    const first = accounts[0];
+    if (!first) {
+      throw new AppError('PROVIDER_ERROR', 'No hay cuentas originadoras disponibles en Mono', { provider: 'mono' });
+    }
+    this.cachedTenantAccountId = first.id;
+    return first.id;
+  }
+
+  async resolveTarget(input: {
+    value: string;
+    format?: 'plain_key' | 'emvco_qr';
+    tenantAccountId?: string;
+  }): Promise<BrebAliasHolder | null> {
+    const tenantAccountId = input.tenantAccountId ?? (await this.resolveTenantAccountId());
+    const formattedValue =
+      input.format === 'emvco_qr' ? input.value.trim() : formatMonoPlainKey(input.value);
+
+    let res: { status: number; data: unknown };
+    try {
+      res = await this.request('POST', '/api/v1/targets/resolve', {
+        idempotencyKey: randomUUID(),
+        allowNotFound: true,
+        body: {
+          tenant_account_id: tenantAccountId,
+          format: input.format ?? 'plain_key',
+          value: formattedValue,
+        },
+      });
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'VALIDATION_ERROR') {
+        const errCode = String(err.details?.code ?? '').toLowerCase();
+        if (errCode.includes('key_not_found') || errCode.includes('target_not_found')) {
+          return null;
+        }
+        if (errCode.includes('key_suspended')) {
+          throw new AppError('BREB_ALIAS_NOT_FOUND', 'La llave Bre-B está suspendida o inactiva', {
+            provider: 'mono',
+            code: errCode,
+          });
+        }
+      }
+      throw err;
+    }
+
+    if (res.status === 404) return null;
+
+    const payload = (res.data ?? {}) as Record<string, unknown>;
+    const errInfo = this.extractError(payload);
+    if (errInfo.code?.toLowerCase().includes('key_not_found') || errInfo.code?.toLowerCase().includes('target_not_found')) {
+      return null;
+    }
+    if (errInfo.code?.toLowerCase().includes('key_suspended')) {
+      throw new AppError('BREB_ALIAS_NOT_FOUND', 'La llave Bre-B está suspendida o inactiva', {
+        provider: 'mono',
+        code: errInfo.code,
+      });
+    }
+
+    const target = (payload.target && typeof payload.target === 'object' ? payload.target : payload) as Record<string, unknown>;
+    const creditor = (
+      target.creditor && typeof target.creditor === 'object'
+        ? target.creditor
+        : payload.creditor && typeof payload.creditor === 'object'
+          ? payload.creditor
+          : {}
+    ) as Record<string, unknown>;
+    const institution = (
+      target.financial_institution && typeof target.financial_institution === 'object'
+        ? target.financial_institution
+        : payload.financial_institution && typeof payload.financial_institution === 'object'
+          ? payload.financial_institution
+          : {}
+    ) as Record<string, unknown>;
+
+    const targetId = typeof target.id === 'string' ? target.id : typeof payload.target_id === 'string' ? payload.target_id : null;
+    const paymentId = typeof payload.payment_id === 'string' ? payload.payment_id : typeof target.payment_id === 'string' ? target.payment_id : null;
+
+    let firstName = String(creditor.first_name ?? creditor.firstName ?? '').trim();
+    let lastName = String(creditor.last_name ?? creditor.lastName ?? '').trim();
+    const fullName = String(creditor.full_name ?? creditor.fullName ?? creditor.name ?? creditor.business_name ?? '').trim();
+    if (!firstName && !lastName && fullName) {
+      const split = splitFullName(fullName);
+      firstName = split.firstName;
+      lastName = split.lastName;
+    }
+
+    const docType = String(creditor.document_type ?? creditor.documentType ?? 'CC').trim() || 'CC';
+    const docNum = String(creditor.document_number ?? creditor.documentNumber ?? '').trim();
+    const bankName =
+      String(
+        institution.name ??
+          institution.short_name ??
+          target.bank_name ??
+          target.participant_name ??
+          payload.bank_name ??
+          'Bre-B',
+      ).trim() || 'Bre-B';
+
+    const resolvedKey =
+      String(target.key_value ?? target.value ?? formattedValue).trim() || formattedValue;
+
+    return {
+      alias: canonicalAliasFromMono(resolvedKey),
+      firstName: firstName || 'Titular',
+      lastName,
+      documentType: docType,
+      documentNumber: docNum,
+      bankName,
+      targetId,
+      paymentId,
+      raw: payload,
+    };
+  }
+
+  async createOutgoingTransfer(input: {
+    targetId?: string | null;
+    queryValue?: string | null;
+    amountMinor: bigint;
+    externalId: string;
+    idempotencyKey: string;
+    description?: string;
+    expectedCreditor?: { documentType: string; documentNumber: string } | null;
+  }): Promise<MonoOutgoingTransferResult> {
+    const tenantAccountId = await this.resolveTenantAccountId();
+
+    const item: Record<string, unknown> = {
+      amount: {
+        amount: Number(input.amountMinor),
+        currency: 'COP',
+      },
+      external_id: input.externalId,
+      description: input.description?.trim() || `Envío Neo ${input.externalId}`,
+    };
+
+    if (input.targetId) {
+      item.target_id = input.targetId;
+    } else if (input.queryValue) {
+      item.query = { value: formatMonoPlainKey(input.queryValue) };
+      if (input.expectedCreditor?.documentNumber && input.expectedCreditor.documentNumber !== '0000') {
+        item.expected_creditor = {
+          document_type: input.expectedCreditor.documentType || 'CC',
+          document_number: input.expectedCreditor.documentNumber,
+        };
+      }
+    } else {
+      throw new AppError('VALIDATION_ERROR', 'Falta target_id o query para crear la transferencia en Mono');
+    }
+
+    const { data } = await this.request('POST', '/api/v1/outgoing_transfers', {
+      idempotencyKey: input.idempotencyKey,
+      body: {
+        tenant_account_id: tenantAccountId,
+        description: input.description?.trim() || `Dispersión Neo ${input.externalId}`,
+        transfers: [item],
+      },
+    });
+
+    const d = (data ?? {}) as Record<string, unknown>;
+    const accepted = Array.isArray(d.accepted_transfers) ? (d.accepted_transfers as Record<string, unknown>[]) : [];
+    const duplicated = Array.isArray(d.duplicated_transfers) ? (d.duplicated_transfers as Record<string, unknown>[]) : [];
+    const rejected = Array.isArray(d.rejected_transfers) ? (d.rejected_transfers as Record<string, unknown>[]) : [];
+    const legacyList = Array.isArray(d.transfers) ? (d.transfers as Record<string, unknown>[]) : [];
+
+    if (rejected.length > 0 && accepted.length === 0 && duplicated.length === 0) {
+      const rej = rejected[0]!;
+      const errObj = (rej.error && typeof rej.error === 'object' ? rej.error : rej) as Record<string, unknown>;
+      return {
+        transferId: String(rej.id ?? ''),
+        externalId: String(rej.external_id ?? input.externalId),
+        state: 'failed',
+        batchStatus: 'rejected',
+        rejectionCode: typeof errObj.code === 'string' ? errObj.code : null,
+        rejectionReason:
+          (typeof errObj.message === 'string' && errObj.message) ||
+          (typeof errObj.reason === 'string' && errObj.reason) ||
+          'transfer_rejected_by_mono',
+        raw: d,
+      };
+    }
+
+    const isDup = duplicated.length > 0 && accepted.length === 0;
+    const itemOut = accepted[0] ?? duplicated[0] ?? legacyList[0] ?? (typeof d.id === 'string' ? d : null);
+    if (!itemOut) {
+      throw new AppError('PROVIDER_ERROR', 'Respuesta inesperada de Mono al crear la transferencia', {
+        provider: 'mono',
+        raw: d,
+      });
+    }
+
+    return {
+      transferId: String(itemOut.id ?? ''),
+      externalId: String(itemOut.external_id ?? input.externalId),
+      state: normalizeMonoTransferState(typeof itemOut.state === 'string' ? itemOut.state : 'created'),
+      batchStatus: isDup ? 'duplicated' : 'accepted',
+      raw: d,
+    };
+  }
+
+  private parseTransferLookup(obj: Record<string, unknown>): MonoTransferLookup {
+    const amtObj = obj.amount && typeof obj.amount === 'object' ? (obj.amount as Record<string, unknown>) : null;
+    const rawAmt = amtObj?.amount ?? obj.amount_minor ?? null;
+    const amountMinor = rawAmt !== null && Number.isFinite(Number(rawAmt)) ? BigInt(Math.round(Number(rawAmt))) : null;
+    const errObj = obj.error && typeof obj.error === 'object' ? (obj.error as Record<string, unknown>) : null;
+    return {
+      transferId: String(obj.id ?? ''),
+      externalId: typeof obj.external_id === 'string' ? obj.external_id : null,
+      state: normalizeMonoTransferState(typeof obj.state === 'string' ? obj.state : typeof obj.status === 'string' ? obj.status : null),
+      amountMinor,
+      failureReason:
+        (typeof obj.failure_reason === 'string' && obj.failure_reason) ||
+        (typeof errObj?.code === 'string' && errObj.code) ||
+        (typeof errObj?.message === 'string' && errObj.message) ||
+        null,
+      raw: obj,
+    };
+  }
+
+  async getOutgoingTransfer(transferId: string): Promise<MonoTransferLookup | null> {
+    const { status, data } = await this.request('GET', `/api/v1/outgoing_transfers/${encodeURIComponent(transferId)}`, {
+      allowNotFound: true,
+    });
+    if (status === 404 || !data || typeof data !== 'object') return null;
+    return this.parseTransferLookup(data as Record<string, unknown>);
+  }
+
+  async findSuccessfulTransferByExternalId(
+    externalId: string,
+  ): Promise<{ found: true; transferId: string; state: 'successful'; raw: unknown } | { found: false; badState?: string; raw?: unknown }> {
+    const { status, data } = await this.request(
+      'GET',
+      `/api/v1/outgoing_transfers/find_successful_by?external_id=${encodeURIComponent(externalId)}`,
+      { allowNotFound: true, allowBadState400: true },
+    );
+    if (status === 404) return { found: false, raw: data };
+    if (status === 400) {
+      const errInfo = this.extractError(data);
+      return { found: false, badState: errInfo.code ?? 'outgoing_transfer_bad_state', raw: data };
+    }
+    const obj = (data ?? {}) as Record<string, unknown>;
+    return { found: true, transferId: String(obj.id ?? ''), state: 'successful', raw: data };
+  }
+
+  async listOutgoingTransfersByExternalId(externalId: string): Promise<MonoTransferLookup[]> {
+    const { data } = await this.request(
+      'GET',
+      `/api/v1/outgoing_transfers?external_id=${encodeURIComponent(externalId)}&page_size=20`,
+    );
+    const items = Array.isArray(data)
+      ? data
+      : Array.isArray((data as Record<string, unknown>)?.data)
+        ? ((data as Record<string, unknown>).data as unknown[])
+        : Array.isArray((data as Record<string, unknown>)?.transfers)
+          ? ((data as Record<string, unknown>).transfers as unknown[])
+          : Array.isArray((data as Record<string, unknown>)?.items)
+            ? ((data as Record<string, unknown>).items as unknown[])
+            : [];
+    return items
+      .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+      .map((x) => this.parseTransferLookup(x));
+  }
+
+  async healthCheck(): Promise<void> {
+    await this.getTenantAccounts();
+  }
+}

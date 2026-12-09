@@ -74,7 +74,7 @@ const EnvSchema = z
     CORS_ORIGINS: z.string().optional(), // vacío = CORS desactivado
     ADMIN_API_KEY: z.string().min(24).optional(),
 
-    // Coinsenda
+    // Coinsenda (recaudo Bre-B + tarjetas virtuales + fallback envíos)
     COINSENDA_DOMAIN: z.string().default('bitsenda.com'),
     COINSENDA_EMAIL: z.string().email().optional(),
     COINSENDA_PRIVATE_KEY_PEM: z.string().optional(),
@@ -82,6 +82,15 @@ const EnvSchema = z
     COINSENDA_COP_ACCOUNT_ID: z.string().optional(),
     COINSENDA_BREB_WITHDRAW_PROVIDER_ID: z.string().optional(),
     DEPOSIT_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5_000),
+
+    // Mono directo (Bre-B Participant · Resolución de llaves y dispersiones COP)
+    BREB_PAYOUT_PROVIDER: z.enum(['coinsenda', 'mono']).optional(),
+    MONO_BASE_URL: z.string().url().default('https://breb-participant.sandbox.mono.la'),
+    MONO_CLIENT_ID: z.string().optional(),
+    MONO_CLIENT_SECRET: z.string().optional(),
+    MONO_TENANT_ACCOUNT_ID: z.string().optional(),
+    MONO_WEBHOOK_SECRET: z.string().optional(),
+    MONO_SCOPE: z.string().default('outgoing_transfers target_resolutions tenant_accounts'),
 
     // Sumsub
     SUMSUB_APP_TOKEN: z.string().optional(),
@@ -164,6 +173,14 @@ const EnvSchema = z
       ] as const;
       for (const key of required) {
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} es obligatorio con PROVIDERS_MODE=live` });
+      }
+      if (env.BREB_PAYOUT_PROVIDER === 'mono') {
+        if (!env.MONO_CLIENT_ID) {
+          ctx.addIssue({ code: 'custom', path: ['MONO_CLIENT_ID'], message: 'MONO_CLIENT_ID es obligatorio con BREB_PAYOUT_PROVIDER=mono' });
+        }
+        if (!env.MONO_CLIENT_SECRET) {
+          ctx.addIssue({ code: 'custom', path: ['MONO_CLIENT_SECRET'], message: 'MONO_CLIENT_SECRET es obligatorio con BREB_PAYOUT_PROVIDER=mono' });
+        }
       }
     }
   });

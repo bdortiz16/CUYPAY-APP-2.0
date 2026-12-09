@@ -221,13 +221,24 @@ export class TreasuryService {
       }
     }
 
-    // 3) Retiros Coinsenda de los últimos 30 días.
+    // 3) Retiros Coinsenda / Dispersiones Mono de los últimos 30 días.
     for (const t of all) {
       if (t.type !== 'transfer' || isInternalRef(t.providerRef) || now.getTime() - t.createdAt.getTime() > RECON_LOOKBACK_MS) continue;
       if (t.status !== 'completed' && t.status !== 'pending') continue;
       if (!t.providerRef) {
         if (t.status === 'completed') {
           breaks.push({ kind: 'missing_in_provider', reference: t.id, amountMinor: t.amountMinor, currency: t.currency, detail: 'Envío completado sin id de retiro' });
+        }
+        continue;
+      }
+      if (this.d.mono && !t.providerRef.startsWith('wd_')) {
+        const m = await this.d.mono.getOutgoingTransfer(t.providerRef);
+        if (!m) {
+          breaks.push({ kind: 'missing_in_provider', reference: t.providerRef, amountMinor: t.amountMinor, currency: t.currency, detail: `Transacción ${t.id} (Mono)` });
+        } else if (t.status === 'completed' && m.state !== 'successful' && m.state !== 'reapplied') {
+          breaks.push({ kind: 'status_mismatch', reference: t.providerRef, amountMinor: t.amountMinor, currency: t.currency, detail: `Ledger completed vs. Mono ${m.state}` });
+        } else if (t.status === 'pending' && ['successful', 'failed', 'canceled', 'reversed', 'reapplied'].includes(m.state)) {
+          breaks.push({ kind: 'status_mismatch', reference: t.providerRef, amountMinor: t.amountMinor, currency: t.currency, detail: `Ledger pending vs. Mono ${m.state}` });
         }
         continue;
       }

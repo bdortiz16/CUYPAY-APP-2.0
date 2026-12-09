@@ -90,7 +90,9 @@ export class BeneficiaryService {
     let resolvedAlias = candidates[0]!;
     let holder: Awaited<ReturnType<ServiceDeps['coinsenda']['resolveBrebAlias']>> = null;
     for (const candidate of candidates) {
-      holder = await this.d.coinsenda.resolveBrebAlias(candidate);
+      holder = this.d.mono
+        ? await this.d.mono.resolveTarget({ value: candidate, format: 'plain_key' })
+        : await this.d.coinsenda.resolveBrebAlias(candidate);
       if (holder) {
         resolvedAlias = normalizeBeneficiaryAlias(holder.alias || candidate) || candidate;
         break;
@@ -131,6 +133,8 @@ export class BeneficiaryService {
       merchantName: activeParsed.merchantName ?? (isMerchant ? `${firstName} ${lastName}`.trim() || null : null),
       suggestedAmountMinor: activeParsed.amountMinor,
       suggestedReference: activeParsed.reference,
+      providerTargetId: holder.targetId ?? null,
+      providerPaymentId: holder.paymentId ?? null,
       raw: holder.raw,
       expiresAt: new Date(now.getTime() + RESOLUTION_TTL_MS),
       createdAt: now,
@@ -151,7 +155,7 @@ export class BeneficiaryService {
       (b) => b.alias === res.alias && !b.deletedAt && b.status !== 'rejected',
     );
     if (existing) {
-      if (existing.status === 'active' && !existing.providerWithdrawAccountId) {
+      if (!this.d.mono && existing.status === 'active' && !existing.providerWithdrawAccountId) {
         try {
           await this.ensureWithdrawAccount(existing);
         } catch (err) {
@@ -199,7 +203,7 @@ export class BeneficiaryService {
       deletedAt: null,
     };
 
-    if (beneficiary.status === 'active') {
+    if (!this.d.mono && beneficiary.status === 'active') {
       try {
         beneficiary.providerWithdrawAccountId = await this.registerWithdrawAccount(res, beneficiary);
       } catch (err) {
@@ -218,7 +222,7 @@ export class BeneficiaryService {
   }
 
   async ensureWithdrawAccount(b: Beneficiary): Promise<Beneficiary> {
-    if (b.providerWithdrawAccountId) return b;
+    if (this.d.mono || b.providerWithdrawAccountId) return b;
     const parts = b.holderName.trim().split(/\s+/);
     const firstName = parts[0] ?? b.holderName;
     const lastName = parts.slice(1).join(' ');
@@ -272,7 +276,7 @@ export class BeneficiaryService {
     const b = await this.getOwned(userId, id);
     b.deletedAt = this.d.clock.now();
     await this.d.repos.beneficiaries.update(b);
-    if (b.providerWithdrawAccountId) {
+    if (!this.d.mono && b.providerWithdrawAccountId) {
       try {
         await this.d.coinsenda.hideWithdrawAccount(b.providerWithdrawAccountId);
       } catch (err) {

@@ -81,7 +81,10 @@ export class BrebService {
   private async isFree(alias: string): Promise<boolean> {
     if (await this.d.repos.brebKeys.byAlias(alias)) return false;
     try {
-      return (await withTimeout(this.d.coinsenda.resolveBrebAlias(alias), 3_500)) === null;
+      const holder = this.d.mono
+        ? await withTimeout(this.d.mono.resolveTarget({ value: alias, format: 'plain_key' }), 3_500)
+        : await withTimeout(this.d.coinsenda.resolveBrebAlias(alias), 3_500);
+      return holder === null;
     } catch (err) {
       if (isAppError(err) && err.code === 'BREB_ALIAS_TAKEN') return false;
       return true;

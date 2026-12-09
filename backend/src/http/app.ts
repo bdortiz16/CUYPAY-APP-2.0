@@ -12,6 +12,7 @@ import { registerAccountRoutes } from './routes/account.js';
 import { registerKycRoutes } from './routes/kyc.js';
 import { registerMoneyRoutes } from './routes/money.js';
 import { registerSavingsRoutes } from './routes/savings.js';
+import { registerWebhookRoutes } from './routes/webhooks.js';
 import { registerLoanRoutes } from './routes/loans.js';
 import { registerDevRoutes } from './routes/dev.js';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -183,6 +184,7 @@ export async function buildApp(container: Container): Promise<FastifyInstance> {
       registerMoneyRoutes(v1, container, helpers);
       registerSavingsRoutes(v1, container, helpers);
       registerLoanRoutes(v1, container, helpers);
+      registerWebhookRoutes(v1, container);
       registerAdminRoutes(v1, container, helpers);
       if (config.devRoutes || config.ADMIN_API_KEY) registerDevRoutes(v1, container, helpers);
     },

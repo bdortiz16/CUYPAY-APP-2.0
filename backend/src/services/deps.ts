@@ -7,6 +7,7 @@ import type {
   CoinsendaGateway,
   EmailOtpSender,
   KycProvider,
+  MonoGateway,
   OtpSender,
 } from '../ports/index.js';
 import type { Repositories } from '../repositories/types.js';
@@ -19,6 +20,7 @@ export interface ServiceDeps {
   clock: Clock;
   logger: Logger;
   coinsenda: CoinsendaGateway;
+  mono?: MonoGateway | null;
   kyc: KycProvider;
   aml: AmlProvider;
   brl: BrlLiquidityProvider;
