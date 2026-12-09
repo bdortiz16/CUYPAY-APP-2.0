@@ -81,6 +81,7 @@ export interface RefreshTokenRepo {
   markUsed(id: string, at: Date): Promise<boolean>;
   revokeFamily(familyId: string, at: Date): Promise<void>;
   revokeByDevice(deviceId: string, at: Date): Promise<void>;
+  revokeByUser(userId: string, at: Date): Promise<void>;
 }
 
 export interface NonceRepo {

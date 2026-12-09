@@ -57,7 +57,13 @@ export class ComplianceService {
       });
     } else if (e.type === 'security.face_mismatch') {
       const where =
-        e.context === 'login' ? 'inicio de sesión en dispositivo nuevo' : e.context === 'password_change' ? 'cambio de contraseña' : 'cambio de celular/correo';
+        e.context === 'login'
+          ? 'inicio de sesión en dispositivo nuevo'
+          : e.context === 'password_reset'
+            ? 'recuperación de contraseña'
+            : e.context === 'password_change'
+              ? 'cambio de contraseña'
+              : 'cambio de celular/correo';
       await this.raise({
         type: 'face_mismatch',
         severity: 'high',

@@ -304,6 +304,10 @@ export function createMemoryRepositories(): Repositories {
         for (const t of refresh.values()) if (t.deviceId === deviceId && !t.revokedAt) t.revokedAt = at;
         save();
       },
+      async revokeByUser(userId, at) {
+        for (const t of refresh.values()) if (t.userId === userId && !t.revokedAt) t.revokedAt = at;
+        save();
+      },
     },
     nonces: {
       async register(deviceId, nonce, expiresAt, now) {

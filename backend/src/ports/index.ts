@@ -304,7 +304,7 @@ export interface EmailOtpSender {
   healthCheck?(): Promise<void>;
 }
 
-export type EmailOtpPurpose = 'verify_email' | 'change_contact' | 'login';
+export type EmailOtpPurpose = 'verify_email' | 'change_contact' | 'login' | 'password_reset';
 
 export interface SecurityNoticeEmail {
   email: string;

@@ -21,7 +21,7 @@ export type DomainEvent =
   /** Nuevo dispositivo vinculado tras step-up / re-enrolamiento (aviso push a los demás dispositivos). */
   | { type: 'security.new_device_login'; userId: string; device: Device }
   /** Verificación facial en RED (posible suplantación): alerta de cumplimiento. */
-  | { type: 'security.face_mismatch'; userId: string; ticketId: string; context: 'login' | FacePurpose }
+  | { type: 'security.face_mismatch'; userId: string; ticketId: string; context: 'login' | 'password_reset' | FacePurpose }
   | { type: 'provider.status'; status: unknown }
   | { type: 'treasury.updated'; snapshot: unknown };
 

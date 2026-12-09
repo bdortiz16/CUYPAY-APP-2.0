@@ -45,6 +45,12 @@ const StepUpVerifyReq = z.object({
   emailCode: z.string().regex(/^\d{4,8}$/).optional(),
 });
 const StepUpTicketReq = z.object({ ticketId: TicketId });
+const ForgotPasswordReq = z.object({
+  phone: Phone,
+  newPassword: z.string().min(4).max(64),
+  deviceName: z.string().trim().max(100).optional(),
+  devicePublicKey: z.string().min(80).max(120).optional(),
+});
 
 export function registerAuthRoutes(app: FastifyInstance, { services }: Container, h: RouteHelpers) {
   const rl = { config: h.authRateLimit };
@@ -71,6 +77,13 @@ export function registerAuthRoutes(app: FastifyInstance, { services }: Container
     const r = await services.auth.loginWithPassword(body);
     if (r.kind === 'session') return presentSession(r.session);
     return { stepUp: { ...r.stepUp, expiresAt: r.stepUp.expiresAt.toISOString() } };
+  });
+
+  // Recuperar contraseña: siempre abre el mismo step-up (códigos celular + correo [+ rostro]).
+  app.post('/auth/password/forgot', rl, async (req) => {
+    const body = parse(ForgotPasswordReq, req.body);
+    const stepUp = await services.auth.forgotPassword(body);
+    return { stepUp: { ...stepUp, expiresAt: stepUp.expiresAt.toISOString() } };
   });
 
   app.post('/auth/login/step-up/verify', rl, async (req) => {

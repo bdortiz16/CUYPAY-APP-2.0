@@ -401,3 +401,152 @@ describe('Identidad bancaria: migración KYC a Sumsub (admin)', () => {
     expect(nf.status).toBe(404);
   });
 });
+
+describe('Identidad bancaria: cierre de brechas y recuperación de contraseña', () => {
+  it('/v1/kyc/approve responde 404 en modo live (sin AUTO_APPROVE_KYC)', async () => {
+    env = await makeEnv();
+    const c = await registerUser(env);
+    const prev = env.container.deps.config.PROVIDERS_MODE;
+    env.container.deps.config.PROVIDERS_MODE = 'live';
+    try {
+      const r = await c.call('POST', '/v1/kyc/approve');
+      expect(r.status).toBe(404);
+    } finally {
+      env.container.deps.config.PROVIDERS_MODE = prev;
+    }
+  });
+
+  it('register rechaza re-enrolar cuentas con contraseña o KYC aprobado (409 ACCOUNT_EXISTS) sin quemar el OTP', async () => {
+    env = await makeEnv();
+    const c = await registerUser(env);
+    await setPassword(c);
+    const phone = await phoneOf(c);
+    const otp = await post('/v1/auth/otp/request', { phone });
+    const dev = new TestDevice();
+    const blocked = await post('/v1/auth/register', {
+      otpId: otp.body.otpId,
+      otpCode: '123456',
+      phone,
+      email: 'otro@test.cuypay.com',
+      firstName: 'Otro',
+      lastName: 'Nombre',
+      country: 'CO',
+      deviceName: 'Atacante',
+      devicePublicKey: dev.publicKeyX963,
+      password: 'OtraClave123',
+    });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('ACCOUNT_EXISTS');
+    // No tocó ni la contraseña ni el OTP
+    const otpRecord = await env.container.deps.repos.otps.byId(otp.body.otpId);
+    expect(otpRecord!.consumedAt).toBeNull();
+    const loginOld = await passwordLogin(phone, c.session.device);
+    expect(loginOld.status).toBe(200);
+    expect(loginOld.body.accessToken).toBeTruthy();
+
+    // Cuenta sin contraseña pero con KYC aprobado también bloquea
+    const kycOnly = await registerUser(env);
+    await approveKyc(env, kycOnly);
+    const kycPhone = await phoneOf(kycOnly);
+    const otp2 = await post('/v1/auth/otp/request', { phone: kycPhone });
+    const blocked2 = await post('/v1/auth/register', {
+      otpId: otp2.body.otpId,
+      otpCode: '123456',
+      phone: kycPhone,
+      email: 'nuevo@test.cuypay.com',
+      firstName: 'X',
+      lastName: 'Y',
+      country: 'CO',
+      deviceName: 'iPhone',
+      devicePublicKey: new TestDevice().publicKeyX963,
+    });
+    expect(blocked2.status).toBe(409);
+    expect(blocked2.body.error.code).toBe('ACCOUNT_EXISTS');
+  });
+
+  it('forgot password: 404 si no existe; desde dispositivo conocido exige step-up + rostro, cambia clave y revoca refresh previos', async () => {
+    env = await makeEnv({ SUMSUB_FACE_LEVEL_NAME: FACE_LEVEL });
+    const unknown = await post('/v1/auth/password/forgot', { phone: '+573999999999', newPassword: 'Nueva-Clave-99' });
+    expect(unknown.status).toBe(404);
+
+    const c = await registerUser(env);
+    await setPassword(c);
+    await approveKyc(env, c);
+    const phone = await phoneOf(c);
+    const oldRefresh = c.session.refreshToken;
+
+    // Incluso desde el dispositivo ya vinculado exige step-up + rostro
+    const forgot = await post('/v1/auth/password/forgot', {
+      phone,
+      newPassword: 'Nueva-Clave-99',
+      deviceName: 'iPhone de prueba',
+      devicePublicKey: c.session.device.publicKeyX963,
+    });
+    expect(forgot.status).toBe(200);
+    expect(forgot.body.stepUp).toMatchObject({ requiresFace: true });
+    const ticketId = forgot.body.stepUp.ticketId as string;
+
+    const badCodes = await post('/v1/auth/login/step-up/verify', { ticketId, phoneCode: '000000', emailCode: '123456' });
+    expect(badCodes.status).toBe(401);
+    expect(badCodes.body.error.code).toBe('OTP_INVALID');
+
+    const v = await post('/v1/auth/login/step-up/verify', { ticketId, phoneCode: '123456', emailCode: '123456' });
+    expect(v.status).toBe(200);
+    expect(v.body.face.ticketId).toBe(ticketId);
+
+    const done = await post('/v1/auth/login/step-up/complete', { ticketId });
+    expect(done.status).toBe(200);
+    expect(done.body.accessToken).toBeTruthy();
+    // Reutilizó el dispositivo conocido (sin cooldown)
+    expect(done.body.deviceId).toBe(c.session.deviceId);
+    const dev = await env.container.deps.repos.devices.byId(c.session.deviceId);
+    expect(dev!.cooldownFrom ?? null).toBeNull();
+
+    // Refresh token previo quedó revocado
+    const staleRefresh = await post('/v1/auth/refresh', { refreshToken: oldRefresh });
+    expect(staleRefresh.status).toBe(401);
+
+    // Correo de aviso de cambio de contraseña enviado
+    const mail = env.container.deps.emailOtp as unknown as MockEmailOtpSender;
+    expect(mail.notices.at(-1)!.subject).toBe('Cambiaste tu contraseña de Neo');
+
+    // Ahora la contraseña nueva funciona y la vieja falla
+    const oldLogin = await passwordLogin(phone, c.session.device);
+    expect(oldLogin.status).toBe(401);
+    const newLogin = await post('/v1/auth/login/password', { phone, password: 'Nueva-Clave-99', devicePublicKey: c.session.device.publicKeyX963 });
+    expect(newLogin.status).toBe(200);
+    expect(newLogin.body.accessToken).toBeTruthy();
+  });
+
+  it('forgot password con dispositivo nuevo crea dispositivo con cooldown; rostro RED quema ticket y no cambia clave', async () => {
+    env = await makeEnv({ SUMSUB_FACE_LEVEL_NAME: FACE_LEVEL });
+    const c = await registerUser(env);
+    await setPassword(c);
+    await approveKyc(env, c);
+    const phone = await phoneOf(c);
+
+    // 1) Rostro RED quema ticket y mantiene contraseña original
+    const f1 = await post('/v1/auth/password/forgot', { phone, newPassword: 'Clave-Atacante-1', devicePublicKey: new TestDevice().publicKeyX963 });
+    const t1 = f1.body.stepUp.ticketId as string;
+    await post('/v1/auth/login/step-up/verify', { ticketId: t1, phoneCode: '123456', emailCode: '123456' });
+    sumsub().actionResults.set(t1, 'red');
+    const red = await post('/v1/auth/login/step-up/complete', { ticketId: t1 });
+    expect(red.status).toBe(403);
+    expect(red.body.error.code).toBe('FACE_MISMATCH');
+    const alerts = await env.container.deps.repos.alerts.list();
+    expect(alerts.some((a) => a.type === 'face_mismatch' && a.description.includes('recuperación de contraseña'))).toBe(true);
+    expect((await passwordLogin(phone, c.session.device)).status).toBe(200);
+
+    // 2) Desde dispositivo nuevo con rostro GREEN crea dispositivo nuevo con cooldown
+    const newDev = new TestDevice();
+    const f2 = await post('/v1/auth/password/forgot', { phone, newPassword: 'Nueva-Clave-Ok', deviceName: 'iPhone 16', devicePublicKey: newDev.publicKeyX963 });
+    const t2 = f2.body.stepUp.ticketId as string;
+    await post('/v1/auth/login/step-up/verify', { ticketId: t2, phoneCode: '123456', emailCode: '123456' });
+    const ok = await post('/v1/auth/login/step-up/complete', { ticketId: t2 });
+    expect(ok.status).toBe(200);
+    expect(ok.body.deviceId).not.toBe(c.session.deviceId);
+    const createdDev = await env.container.deps.repos.devices.byId(ok.body.deviceId);
+    expect(createdDev!.cooldownFrom).toBeTruthy();
+  });
+});
+

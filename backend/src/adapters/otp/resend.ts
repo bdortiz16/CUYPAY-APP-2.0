@@ -60,9 +60,11 @@ export class ResendEmailOtpSender implements EmailOtpSender {
     const actionText =
       input.purpose === 'change_contact'
         ? 'confirmar la actualización de tu correo electrónico en Neo'
-        : input.purpose === 'login'
-          ? 'iniciar sesión en Neo desde un dispositivo nuevo'
-          : 'verificar tu correo electrónico en Neo';
+        : input.purpose === 'password_reset'
+          ? 'restablecer tu contraseña de Neo'
+          : input.purpose === 'login'
+            ? 'iniciar sesión en Neo desde un dispositivo nuevo'
+            : 'verificar tu correo electrónico en Neo';
 
     const subject = `${input.code} es tu código de verificación de Neo`;
     const text = `${greeting}\n\nUsa el siguiente código para ${actionText}:\n\n${input.code}\n\nEste código vence en 10 minutos. Si no solicitaste este cambio, ignora este mensaje.\n\nEquipo Neo`;

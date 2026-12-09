@@ -32,7 +32,8 @@ export type ErrorCode =
   | 'FACE_MISMATCH'
   | 'FACE_REQUIRED'
   | 'NEW_DEVICE_COOLDOWN'
-  | 'IDENTITY_LOCKED';
+  | 'IDENTITY_LOCKED'
+  | 'ACCOUNT_EXISTS';
 
 const STATUS: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
@@ -68,6 +69,7 @@ const STATUS: Record<ErrorCode, number> = {
   FACE_REQUIRED: 403,
   NEW_DEVICE_COOLDOWN: 403,
   IDENTITY_LOCKED: 403,
+  ACCOUNT_EXISTS: 409,
 };
 
 export class AppError extends Error {

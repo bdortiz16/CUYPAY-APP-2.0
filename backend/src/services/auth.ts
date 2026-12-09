@@ -55,6 +55,7 @@ export const STEP_UP_MAX_ATTEMPTS = 5;
 export const STEP_UP_MAX_SENDS = 4;
 export const STEP_UP_RESEND_COOLDOWN_MS = 30_000;
 const STEP_UP_EXPIRED_MESSAGE = 'Tu verificación venció. Por seguridad, inicia sesión de nuevo.';
+const ACCOUNT_EXISTS_MESSAGE = 'Ya tienes una cuenta con este celular. Ingresa con tu contraseña o recupérala.';
 
 export class AuthService {
   private readonly jwtKey: Uint8Array;
@@ -221,6 +222,18 @@ export class AuthService {
     // 1) Validar la clave y verificar el OTP primero (sin marcarlo consumido aún).
     p256PublicKeyFromX963(input.devicePublicKey);
     const otp = await this.verifyOtp(input.otpId, input.phone, input.otpCode);
+
+    // 1b) Una cuenta protegida (con contraseña o KYC aprobado) no se re-enrola con solo un OTP de WhatsApp:
+    // debe ingresar con contraseña (step-up de dispositivo nuevo) o recuperarla. Se corta antes de consumir el OTP.
+    const existing = await this.d.repos.users.byPhone(input.phone);
+    const isDemoAccount =
+      this.d.config.PROVIDERS_MODE !== 'live' &&
+      existing?.email === 'ana.gomez@demo.cuypay.com' &&
+      !existing.passwordHash;
+    if (existing && !isDemoAccount && (existing.passwordHash || existing.kycStatus === 'approved')) {
+      this.d.logger.warn({ security: 'register_existing_account', userId: existing.id }, 'register blocked: account exists');
+      throw new AppError('ACCOUNT_EXISTS', ACCOUNT_EXISTS_MESSAGE);
+    }
 
     // 2) Validar que el correo exista antes de consumir el OTP (así un typo en el correo permite corregir y reintentar).
     const rawEmail = input.email.trim().toLowerCase();
@@ -713,7 +726,35 @@ export class AuthService {
     return { kind: 'step_up', stepUp };
   }
 
-  // ───────────── Step-up de dispositivo nuevo ─────────────
+  /**
+   * Recuperación de contraseña: abre siempre el step-up completo (códigos celular + correo y rostro
+   * si aplica), aunque el dispositivo ya esté vinculado. La nueva contraseña se guarda hasheada en el
+   * ticket y solo se aplica al completar el reto.
+   */
+  async forgotPassword(input: {
+    phone: string;
+    newPassword: string;
+    deviceName?: string;
+    devicePublicKey?: string;
+  }): Promise<StepUpChallenge> {
+    const user = await this.d.repos.users.byPhone(input.phone);
+    if (!user) {
+      throw new AppError('NOT_FOUND', 'No encontramos una cuenta con ese celular.');
+    }
+    await assertNotFrozen(this.d, user.id);
+
+    const trimmedPubKey = input.devicePublicKey?.trim() || null;
+    if (trimmedPubKey) p256PublicKeyFromX963(trimmedPubKey);
+
+    return this.createStepUp(user, {
+      purpose: 'password_reset',
+      deviceName: input.deviceName,
+      devicePublicKey: trimmedPubKey,
+      pendingPasswordHash: this.hashPassword(user.id, input.newPassword),
+    });
+  }
+
+  // ───────────── Step-up de dispositivo nuevo / recuperación ─────────────
 
   /** El correo puede recibir códigos (no es un marcador de posición y hay proveedor de correo). */
   private canEmailUser(user: User): boolean {
@@ -722,15 +763,16 @@ export class AuthService {
 
   private async createStepUp(
     user: User,
-    input: { deviceName?: string; devicePublicKey: string | null; pendingPasswordHash: string | null },
+    input: { purpose?: 'login' | 'password_reset'; deviceName?: string; devicePublicKey: string | null; pendingPasswordHash: string | null },
   ): Promise<StepUpChallenge> {
     const now = this.d.clock.now();
+    const purpose = input.purpose ?? 'login';
     const ticket: SecurityTicket = {
       id: newId('lst', now),
       kind: 'login_step_up',
       userId: user.id,
       status: 'pending',
-      purpose: 'login',
+      purpose,
       requiresFace: await isFaceRequired(this.d, user),
       requiresEmail: this.canEmailUser(user),
       deviceName: (input.deviceName?.trim() || 'iPhone').slice(0, 100),
@@ -747,7 +789,10 @@ export class AuthService {
     };
     await this.d.repos.securityTickets.create(ticket);
     await this.sendStepUpCodes(user, ticket);
-    this.d.logger.info({ security: 'step_up_started', userId: user.id, ticketId: ticket.id, requiresFace: ticket.requiresFace }, 'new device login step-up');
+    this.d.logger.info(
+      { security: purpose === 'password_reset' ? 'password_reset_started' : 'step_up_started', userId: user.id, ticketId: ticket.id, requiresFace: ticket.requiresFace },
+      purpose === 'password_reset' ? 'password reset step-up' : 'new device login step-up',
+    );
     return this.presentStepUp(user, ticket);
   }
 
@@ -818,7 +863,12 @@ export class AuthService {
         consumedAt: null,
         createdAt: now,
       });
-      await this.d.emailOtp.sendEmailOtp({ email: user.email, code: emailCode, purpose: 'login', firstName: user.firstName });
+      await this.d.emailOtp.sendEmailOtp({
+        email: user.email,
+        code: emailCode,
+        purpose: t.purpose === 'password_reset' ? 'password_reset' : 'login',
+        firstName: user.firstName,
+      });
       t.emailOtpId = emailOtpId;
     }
 
@@ -932,7 +982,7 @@ export class AuthService {
     if (result === 'pending') throw new AppError('FACE_PENDING', FACE_PENDING_MESSAGE);
     if (result === 'red') {
       await this.burnStepUp(t);
-      await this.face.reportMismatch(user, t.id, 'login');
+      await this.face.reportMismatch(user, t.id, t.purpose === 'password_reset' ? 'password_reset' : 'login');
       throw new AppError('FACE_MISMATCH', FACE_MISMATCH_MESSAGE);
     }
     return this.completeStepUpLogin(t, user);
@@ -962,7 +1012,7 @@ export class AuthService {
     await this.d.repos.securityTickets.update(t);
   }
 
-  /** Crea el dispositivo (con enfriamiento), avisa al cliente y emite la sesión. */
+  /** Completa el step-up (login de dispositivo nuevo o recuperación de contraseña) y emite la sesión. */
   private async completeStepUpLogin(t: SecurityTicket, user: User): Promise<AuthSessionResult> {
     const now = this.d.clock.now();
     // Doble verificación contra completados concurrentes del mismo ticket.
@@ -974,25 +1024,50 @@ export class AuthService {
     t.updatedAt = now;
     await this.d.repos.securityTickets.update(t);
 
-    if (t.pendingPasswordHash && !user.passwordHash) {
+    const isReset = t.purpose === 'password_reset';
+    if (isReset && t.pendingPasswordHash) {
+      user.passwordHash = t.pendingPasswordHash;
+      user.updatedAt = now;
+      await this.d.repos.users.update(user);
+      // Cierra sesiones previas antes de emitir la nueva.
+      await this.d.repos.refreshTokens.revokeByUser(user.id, now);
+    } else if (t.pendingPasswordHash && !user.passwordHash) {
       user.passwordHash = t.pendingPasswordHash;
       user.updatedAt = now;
       await this.d.repos.users.update(user);
     }
-    const device: Device = {
-      id: newId('dev', now),
-      userId: user.id,
-      name: t.deviceName || 'iPhone',
-      publicKey: t.devicePublicKey ?? '',
-      createdAt: now,
-      lastUsedAt: now,
-      revokedAt: null,
-      cooldownFrom: now,
-    };
-    await this.d.repos.devices.create(device);
-    this.d.logger.info({ security: 'step_up_completed', userId: user.id, deviceId: device.id, face: Boolean(t.requiresFace) }, 'new device linked via step-up');
-    await this.d.events.publish({ type: 'device.created', device });
-    await this.notifyNewDevice(user, device);
+
+    let device: Device | undefined;
+    if (isReset && t.devicePublicKey) {
+      const existing = await this.d.repos.devices.listByUser(user.id);
+      device = existing.find((d) => !d.revokedAt && d.publicKey === t.devicePublicKey);
+    }
+
+    if (device) {
+      device.lastUsedAt = now;
+      await this.d.repos.devices.update(device);
+    } else {
+      device = {
+        id: newId('dev', now),
+        userId: user.id,
+        name: t.deviceName || 'iPhone',
+        publicKey: t.devicePublicKey ?? '',
+        createdAt: now,
+        lastUsedAt: now,
+        revokedAt: null,
+        cooldownFrom: now,
+      };
+      await this.d.repos.devices.create(device);
+      await this.d.events.publish({ type: 'device.created', device });
+      await this.notifyNewDevice(user, device);
+    }
+
+    if (isReset) {
+      await this.notifyPasswordChanged(user, device, now);
+      this.d.logger.info({ security: 'password_reset_completed', userId: user.id, deviceId: device.id, face: Boolean(t.requiresFace) }, 'password reset via step-up');
+    } else {
+      this.d.logger.info({ security: 'step_up_completed', userId: user.id, deviceId: device.id, face: Boolean(t.requiresFace) }, 'new device linked via step-up');
+    }
     return this.issueSession(user, device, newId('sfm', now));
   }
 
@@ -1011,6 +1086,22 @@ export class AuthService {
       });
     } catch (err) {
       this.d.logger.warn({ userId: user.id, err: (err as Error).message }, 'new device login email failed');
+    }
+  }
+
+  private async notifyPasswordChanged(user: User, device: Device, at: Date): Promise<void> {
+    if (!this.d.emailOtp?.sendSecurityNotice || AuthService.isPlaceholderEmail(user.email)) return;
+    const when = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', dateStyle: 'long', timeStyle: 'short' }).format(at);
+    try {
+      await this.d.emailOtp.sendSecurityNotice({
+        email: user.email,
+        firstName: user.firstName,
+        subject: 'Cambiaste tu contraseña de Neo',
+        title: 'Tu contraseña de Neo fue actualizada.',
+        lines: [`Dispositivo: ${device.name}`, `Fecha: ${when} (hora de Colombia)`],
+      });
+    } catch (err) {
+      this.d.logger.warn({ userId: user.id, err: (err as Error).message }, 'password changed email failed');
     }
   }
 

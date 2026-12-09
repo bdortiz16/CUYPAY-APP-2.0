@@ -113,7 +113,7 @@ export interface SecurityTicket {
   kind: 'login_step_up' | 'face_action' | 'face_proof';
   userId: string;
   status: 'pending' | 'codes_ok' | 'completed' | 'burned';
-  purpose?: FacePurpose | 'login' | null;
+  purpose?: FacePurpose | 'login' | 'password_reset' | null;
   requiresFace?: boolean;
   requiresEmail?: boolean;
   deviceName?: string | null;

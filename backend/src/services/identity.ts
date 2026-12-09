@@ -85,7 +85,7 @@ export class FaceVerifier {
   }
 
   /** Rostro que no coincide: registro de seguridad + alerta de cumplimiento (sin congelar automáticamente). */
-  async reportMismatch(user: User, ticketId: string, context: 'login' | FacePurpose): Promise<void> {
+  async reportMismatch(user: User, ticketId: string, context: 'login' | 'password_reset' | FacePurpose): Promise<void> {
     this.d.logger.warn({ security: 'face_mismatch', userId: user.id, ticketId, context }, 'security: face authentication RED');
     await this.d.events.publish({ type: 'security.face_mismatch', userId: user.id, ticketId, context });
   }
