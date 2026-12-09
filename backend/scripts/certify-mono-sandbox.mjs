@@ -207,6 +207,111 @@ async function main() {
   const sig = createHmac('sha256', sampleSecret).update(sampleBody).digest('hex');
   record('10. Mono-Signature HMAC-SHA256 sanity', sig.length === 64, 'HMAC SHA-256 listo');
 
+  // 11-13. Dispersión fallida en liquidación (tx_creditor_account_not_found, tx_risk_control, tx_breb_timeout)
+  for (const [idx, errTag] of ['tx_creditor_account_not_found', 'tx_risk_control', 'tx_breb_timeout'].entries()) {
+    const resFailTgt = await api('POST', '/api/v1/targets/resolve', {
+      token,
+      idem: randomUUID(),
+      body: { tenant_account_id: tenantAccountId, format: 'plain_key', value: TARGET_KEY },
+    });
+    const failTargetId = resFailTgt.json?.target?.id || resFailTgt.json?.target_id;
+    const failExtId = `neo_cert_fail_${errTag}_${Date.now()}`;
+    const failCreate = await api('POST', '/api/v1/outgoing_transfers', {
+      token,
+      idem: randomUUID(),
+      body: {
+        tenant_account_id: tenantAccountId,
+        description: `Certificacion fallo ${errTag}`,
+        transfers: [
+          {
+            target_id: failTargetId,
+            amount: { amount: AMOUNT_MINOR, currency: 'COP' },
+            external_id: failExtId,
+            description: errTag,
+          },
+        ],
+      },
+    });
+    const fId = failCreate.json?.accepted_transfers?.[0]?.id;
+    let fState = failCreate.json?.accepted_transfers?.[0]?.state || 'created';
+    let fReason = failCreate.json?.accepted_transfers?.[0]?.state_reason || '';
+    if (fId) {
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const poll = await api('GET', `/api/v1/outgoing_transfers/${encodeURIComponent(fId)}`, { token });
+        fState = poll.json?.state || fState;
+        fReason = poll.json?.state_reason || poll.json?.failure_reason || poll.json?.error?.code || fReason;
+        if (fState === 'failed' || fState === 'successful' || fState === 'canceled') break;
+        await sleep(2000);
+      }
+    }
+    record(
+      `${11 + idx}. Dispersión fallida (${errTag}) -> failed + state_reason`,
+      fState === 'failed' && String(fReason).includes(errTag),
+      `id=${fId ?? 'none'}, state=${fState}, state_reason=${fReason || 'none'}`,
+    );
+  }
+
+  // 14. Titular distinto: sandbox@key_target_creditor_mismatch.err + expected_creditor
+  const mismatchExtId = `neo_cert_mismatch_${Date.now()}`;
+  const mismatchRes = await api('POST', '/api/v1/outgoing_transfers', {
+    token,
+    idem: randomUUID(),
+    body: {
+      tenant_account_id: tenantAccountId,
+      description: 'Certificacion target_creditor_mismatch',
+      transfers: [
+        {
+          query: { format: 'plain_key', value: 'sandbox@key_target_creditor_mismatch.err' },
+          expected_creditor: { document_type: 'CC', document_number: '10203040' },
+          amount: { amount: AMOUNT_MINOR, currency: 'COP' },
+          external_id: mismatchExtId,
+          description: 'Certificacion titular distinto',
+        },
+      ],
+    },
+  });
+  let mismatchText = JSON.stringify(mismatchRes.json ?? {});
+  const mismatchAccId = mismatchRes.json?.accepted_transfers?.[0]?.id;
+  if (mismatchAccId && !mismatchText.includes('target_creditor_mismatch')) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const poll = await api('GET', `/api/v1/outgoing_transfers/${encodeURIComponent(mismatchAccId)}`, { token });
+      mismatchText = JSON.stringify(poll.json ?? {});
+      if (poll.json?.state === 'failed' || poll.json?.state === 'successful') break;
+      await sleep(2000);
+    }
+  }
+  record(
+    '14. Titular distinto (target_creditor_mismatch)',
+    mismatchText.includes('target_creditor_mismatch'),
+    `HTTP ${mismatchRes.status} (${mismatchText.slice(0, 180)})`,
+  );
+
+  // 15. Error de llave suspendida: sandbox@key_suspended.err
+  const suspRes = await api('POST', '/api/v1/targets/resolve', {
+    token,
+    idem: randomUUID(),
+    body: { tenant_account_id: tenantAccountId, format: 'plain_key', value: 'sandbox@key_suspended.err' },
+  });
+  const suspText = JSON.stringify(suspRes.json ?? {});
+  record(
+    '15. Error de llave (key_suspended)',
+    suspRes.status >= 400 && suspText.toLowerCase().includes('key_suspended'),
+    `HTTP ${suspRes.status} (${suspText.slice(0, 140)})`,
+  );
+
+  // 16. Error de proveedor no disponible: sandbox@key_provider_unavailable.err
+  const unavailRes = await api('POST', '/api/v1/targets/resolve', {
+    token,
+    idem: randomUUID(),
+    body: { tenant_account_id: tenantAccountId, format: 'plain_key', value: 'sandbox@key_provider_unavailable.err' },
+  });
+  const unavailText = JSON.stringify(unavailRes.json ?? {});
+  record(
+    '16. Error de llave (key_provider_unavailable)',
+    unavailRes.status >= 400 && unavailText.toLowerCase().includes('key_provider_unavailable'),
+    `HTTP ${unavailRes.status} (${unavailText.slice(0, 140)})`,
+  );
+
   const failed = results.filter((r) => !r.ok);
   console.log(`\nResumen: ${results.length - failed.length}/${results.length} verificaciones aprobadas.`);
   if (failed.length > 0) process.exit(1);

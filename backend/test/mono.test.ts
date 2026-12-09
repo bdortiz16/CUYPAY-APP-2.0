@@ -450,15 +450,17 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
       expect(list.find((x) => x.id === txnId)?.status).toBe('pending');
     }
 
-    // Webhook final failed -> libera retención completa
+    // Webhook final failed con state_reason -> libera retención completa y guarda motivo exacto
     const failWh = await postWh({
       event: 'outgoing_transfer.failed',
-      data: { id: providerRef, external_id: txnId, state: 'failed', failure_reason: 'breb_participant_timeout' },
+      data: { id: providerRef, external_id: txnId, state: 'failed', state_reason: 'tx_risk_control' },
     });
     expect(failWh.statusCode).toBe(200);
 
     const list = (await c.call('GET', '/v1/transactions')).body.items as Array<{ id: string; status: string }>;
     expect(list.find((x) => x.id === txnId)?.status).toBe('failed');
+    const updatedStored = await env.container.deps.repos.transactions.byId(txnId);
+    expect(updatedStored?.failureReason).toBe('tx_risk_control');
     const wallets = (await c.call('GET', '/v1/wallets')).body.items;
     expect(wallets[0]).toMatchObject({ balanceMinor: 25_000_000, availableMinor: 25_000_000, heldMinor: 0 });
   });
@@ -482,5 +484,49 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
 
     const wallets = (await c.call('GET', '/v1/wallets')).body.items;
     expect(wallets[0]).toMatchObject({ balanceMinor: 12_000_000, availableMinor: 12_000_000, heldMinor: 0 });
+  });
+
+  it('mapea key_suspended y key_provider_unavailable sin reintentar a ciegas', async () => {
+    let resolveCalls = 0;
+    const mono = new LiveMonoGateway({
+      baseUrl: 'https://breb-participant.sandbox.mono.la',
+      clientId: 'cli_test',
+      clientSecret: 'sec_test',
+      logger: pino({ level: 'silent' }),
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith('/api/v1/oauth/token')) {
+          return new Response(JSON.stringify({ access_token: 'tok_err', expires_in: 3600 }), { status: 200 });
+        }
+        if (url.endsWith('/api/v1/tenant/accounts')) {
+          return new Response(JSON.stringify([{ id: 'bbtacc_1' }]), { status: 200 });
+        }
+        if (url.endsWith('/api/v1/targets/resolve')) {
+          resolveCalls++;
+          const body = JSON.parse(String(init?.body ?? '{}')) as { value?: string };
+          if (body.value === 'sandbox@key_suspended.err') {
+            return new Response(JSON.stringify({ code: 'key_suspended', message: 'Key suspended' }), { status: 422 });
+          }
+          if (body.value === 'sandbox@key_provider_unavailable.err') {
+            return new Response(JSON.stringify({ code: 'key_provider_unavailable', message: 'Provider unavailable' }), {
+              status: 422,
+            });
+          }
+        }
+        return new Response('{}', { status: 404 });
+      },
+    });
+
+    await expect(mono.resolveTarget({ value: 'sandbox@key_suspended.err' })).rejects.toMatchObject({
+      code: 'BREB_ALIAS_NOT_FOUND',
+      details: { code: 'key_suspended' },
+    });
+    expect(resolveCalls).toBe(1);
+
+    await expect(mono.resolveTarget({ value: 'sandbox@key_provider_unavailable.err' })).rejects.toMatchObject({
+      code: 'PROVIDER_ERROR',
+      details: { code: 'key_provider_unavailable' },
+    });
+    expect(resolveCalls).toBe(2);
   });
 });

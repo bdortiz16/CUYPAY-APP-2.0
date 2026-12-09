@@ -121,10 +121,12 @@ export function parseMonoWebhookEvent(payload: unknown): ParsedMonoWebhook {
     );
     const errObj = data.error && typeof data.error === 'object' ? (data.error as Record<string, unknown>) : null;
     const failureReason =
+      (typeof data.state_reason === 'string' && data.state_reason) ||
       (typeof data.failure_reason === 'string' && data.failure_reason) ||
       (typeof data.error_code === 'string' && data.error_code) ||
       (typeof errObj?.code === 'string' && errObj.code) ||
       (typeof errObj?.message === 'string' && errObj.message) ||
+      (typeof data.reason === 'string' && data.reason) ||
       null;
 
     return {
@@ -148,9 +150,12 @@ export function parseMonoWebhookEvent(payload: unknown): ParsedMonoWebhook {
           : 'unknown';
     const errObj = data.error && typeof data.error === 'object' ? (data.error as Record<string, unknown>) : null;
     const failureReason =
+      (typeof data.state_reason === 'string' && data.state_reason) ||
       (typeof data.failure_reason === 'string' && data.failure_reason) ||
+      (typeof data.error_code === 'string' && data.error_code) ||
       (typeof errObj?.code === 'string' && errObj.code) ||
       (typeof errObj?.message === 'string' && errObj.message) ||
+      (typeof data.reason === 'string' && data.reason) ||
       null;
     const targetObj = data.target && typeof data.target === 'object' ? (data.target as Record<string, unknown>) : null;
 

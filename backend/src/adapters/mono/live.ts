@@ -304,7 +304,7 @@ export class LiveMonoGateway implements MonoGateway {
         },
       });
     } catch (err) {
-      if (err instanceof AppError && err.code === 'VALIDATION_ERROR') {
+      if (err instanceof AppError && (err.code === 'VALIDATION_ERROR' || err.code === 'PROVIDER_ERROR')) {
         const errCode = String(err.details?.code ?? '').toLowerCase();
         if (errCode.includes('key_not_found') || errCode.includes('target_not_found')) {
           return null;
@@ -315,6 +315,13 @@ export class LiveMonoGateway implements MonoGateway {
             code: errCode,
           });
         }
+        if (errCode.includes('key_provider_unavailable')) {
+          throw new AppError(
+            'PROVIDER_ERROR',
+            'La entidad destino de la llave Bre-B no está disponible temporalmente. Intenta de nuevo en unos minutos.',
+            { provider: 'mono', code: errCode },
+          );
+        }
       }
       throw err;
     }
@@ -323,14 +330,22 @@ export class LiveMonoGateway implements MonoGateway {
 
     const payload = (res.data ?? {}) as Record<string, unknown>;
     const errInfo = this.extractError(payload);
-    if (errInfo.code?.toLowerCase().includes('key_not_found') || errInfo.code?.toLowerCase().includes('target_not_found')) {
+    const errCodeLower = errInfo.code?.toLowerCase() ?? '';
+    if (errCodeLower.includes('key_not_found') || errCodeLower.includes('target_not_found')) {
       return null;
     }
-    if (errInfo.code?.toLowerCase().includes('key_suspended')) {
+    if (errCodeLower.includes('key_suspended')) {
       throw new AppError('BREB_ALIAS_NOT_FOUND', 'La llave Bre-B está suspendida o inactiva', {
         provider: 'mono',
         code: errInfo.code,
       });
+    }
+    if (errCodeLower.includes('key_provider_unavailable')) {
+      throw new AppError(
+        'PROVIDER_ERROR',
+        'La entidad destino de la llave Bre-B no está disponible temporalmente. Intenta de nuevo en unos minutos.',
+        { provider: 'mono', code: errInfo.code },
+      );
     }
 
     const target = (payload.target && typeof payload.target === 'object' ? payload.target : payload) as Record<string, unknown>;
@@ -447,10 +462,12 @@ export class LiveMonoGateway implements MonoGateway {
         state: 'failed',
         batchStatus: 'rejected',
         rejectionCode:
+          (typeof rej.state_reason === 'string' && rej.state_reason) ||
           (typeof errObj.error_code === 'string' && errObj.error_code) ||
           (typeof errObj.code === 'string' && errObj.code) ||
           null,
         rejectionReason:
+          (typeof rej.state_reason === 'string' && rej.state_reason) ||
           (typeof errObj.message === 'string' && errObj.message) ||
           (typeof errObj.reason === 'string' && errObj.reason) ||
           'transfer_rejected_by_mono',
@@ -487,7 +504,9 @@ export class LiveMonoGateway implements MonoGateway {
       state: normalizeMonoTransferState(typeof obj.state === 'string' ? obj.state : typeof obj.status === 'string' ? obj.status : null),
       amountMinor,
       failureReason:
+        (typeof obj.state_reason === 'string' && obj.state_reason) ||
         (typeof obj.failure_reason === 'string' && obj.failure_reason) ||
+        (typeof obj.error_code === 'string' && obj.error_code) ||
         (typeof errObj?.code === 'string' && errObj.code) ||
         (typeof errObj?.message === 'string' && errObj.message) ||
         null,
