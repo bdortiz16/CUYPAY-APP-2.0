@@ -221,12 +221,17 @@ struct ProfileView: View {
             KYCFlowSheet()
                 .presentationDragIndicator(.visible)
         }
-        .confirmationDialog("¿Salir de Neo?", isPresented: $confirmLogout, titleVisibility: .visible) {
-            Button("Cerrar sesión", role: .destructive) {
-                Task { await app.logout() }
+        .sheet(isPresented: $confirmLogout) {
+            BankingConfirmationSheet(
+                icon: "rectangle.portrait.and.arrow.right",
+                tint: Theme.negative,
+                title: "¿Quieres cerrar tu sesión?",
+                message: "Tu cuenta y la llave segura seguirán vinculadas a este iPhone. Podrás volver a entrar rápido con Face ID o tu contraseña.",
+                confirmTitle: "Cerrar sesión",
+                cancelTitle: "Seguir en Neo"
+            ) {
+                await app.logout()
             }
-        } message: {
-            Text("Podrás volver a entrar rápidamente con Face ID o tu contraseña.")
         }
         .task {
             await app.refreshUser()
@@ -1009,12 +1014,17 @@ private struct SecurityCenterView: View {
         } message: { _ in
             Text("Ese dispositivo perderá acceso inmediato a tu cuenta. Confirmaremos con Face ID.")
         }
-        .confirmationDialog("¿Desvincular este iPhone?", isPresented: $confirmForget, titleVisibility: .visible) {
-            Button("Desvincular dispositivo", role: .destructive) {
-                Task { await app.forgetDevice() }
+        .sheet(isPresented: $confirmForget) {
+            BankingConfirmationSheet(
+                icon: "iphone.slash",
+                tint: Theme.negative,
+                title: "¿Desvincular este iPhone?",
+                message: "Se eliminará la llave segura de este dispositivo y deberás volver a iniciar sesión para usarlo.",
+                confirmTitle: "Desvincular dispositivo",
+                cancelTitle: "Cancelar"
+            ) {
+                await app.forgetDevice()
             }
-        } message: {
-            Text("Se eliminará la llave criptográfica de este dispositivo y deberás volver a iniciar sesión.")
         }
         .task {
             if ![0, 60, 300, 900].contains(autoLockInterval) {

@@ -176,6 +176,7 @@ final class OnboardingModel {
             )
             let session = try await app.api.register(request)
             app.user = session.user
+            app.rememberProfileHint(session.user)
             path.append(.kycIntro)
         } catch let error as APIError where error.code == .otpInvalid {
             try? app.deviceKeys.deleteKey()

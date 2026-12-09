@@ -339,3 +339,80 @@ struct CloseToolbarButton: View {
         .accessibilityLabel(Text("Cerrar"))
     }
 }
+
+// MARK: - Ventana modal de confirmación bancaria
+
+struct BankingConfirmationSheet: View {
+    let icon: String
+    var tint: Color = Theme.negative
+    let title: LocalizedStringKey
+    let message: LocalizedStringKey
+    let confirmTitle: LocalizedStringKey
+    var cancelTitle: LocalizedStringKey = "Cancelar"
+    let onConfirm: () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var isWorking = false
+
+    var body: some View {
+        ZStack {
+            BrandBackground()
+            VStack(spacing: 18) {
+                Image(systemName: icon)
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 60, height: 60)
+                    .background(tint.opacity(0.12), in: .circle)
+
+                VStack(spacing: 6) {
+                    Text(title)
+                        .font(Theme.font(21, weight: .bold, relativeTo: .title3))
+                        .foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center)
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(spacing: 10) {
+                    Button {
+                        Task {
+                            isWorking = true
+                            await onConfirm()
+                            isWorking = false
+                            dismiss()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isWorking {
+                                ProgressView().tint(.white)
+                            }
+                            Text(confirmTitle)
+                                .font(Theme.font(16, weight: .bold, relativeTo: .body))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(tint)
+                    .controlSize(.large)
+                    .buttonBorderShape(.capsule)
+                    .disabled(isWorking)
+
+                    SecondaryButton(title: cancelTitle) {
+                        dismiss()
+                    }
+                    .disabled(isWorking)
+                }
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 22)
+        }
+        .presentationDetents([.height(340)])
+        .presentationDragIndicator(.visible)
+    }
+}
