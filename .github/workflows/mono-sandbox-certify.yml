@@ -1,0 +1,54 @@
+name: Mono Sandbox Certify
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_key:
+        description: "Llave Bre-B de prueba en Mono Sandbox"
+        required: true
+        default: "@boo062"
+
+jobs:
+  certify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Run Mono Sandbox Certification Checklist
+        env:
+          MONO_BASE_URL: ${{ vars.MONO_BASE_URL || 'https://breb-participant.sandbox.mono.la' }}
+          MONO_CLIENT_ID: ${{ secrets.MONO_CLIENT_ID }}
+          MONO_CLIENT_SECRET: ${{ secrets.MONO_CLIENT_SECRET }}
+          MONO_TENANT_ACCOUNT_ID: ${{ secrets.MONO_TENANT_ACCOUNT_ID }}
+          MONO_WEBHOOK_SECRET: ${{ secrets.MONO_WEBHOOK_SECRET }}
+          MONO_CERT_KEY: ${{ github.event.inputs.target_key }}
+        run: npm run mono:certify
+
+      - name: Verify Live Webhook Endpoint on www.neolatam.com/Webhook
+        env:
+          MONO_WEBHOOK_SECRET: ${{ secrets.MONO_WEBHOOK_SECRET }}
+        run: |
+          node -e '
+            const { createHmac } = require("node:crypto");
+            (async () => {
+              const url = "https://www.neolatam.com/Webhook";
+              const payload = JSON.stringify({ event: "target_resolution.resolved", data: { target_id: "bbtgt_gh_check", state: "resolved" } });
+              const bad = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "mono-signature": "deadbeef" }, body: payload });
+              console.log("Webhook invalid sig status:", bad.status);
+              if (bad.status !== 401) process.exit(1);
+
+              const sig = createHmac("sha256", process.env.MONO_WEBHOOK_SECRET).update(payload).digest("hex");
+              const ok = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "mono-signature": sig }, body: payload });
+              const text = await ok.text();
+              console.log("Webhook valid sig status:", ok.status, text);
+              if (ok.status < 200 || ok.status >= 300) process.exit(1);
+            })().catch((e) => { console.error(e); process.exit(1); });
+          '

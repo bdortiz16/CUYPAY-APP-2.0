@@ -231,8 +231,10 @@ describe('Mono directo · LiveMonoGateway (OAuth2, Targets, Outgoing Transfers, 
     const secret = 'mono_wh_secret_123';
     const raw = Buffer.from('{"event":"outgoing_transfer.successful","data":{"id":"bbtrf_1"}}', 'utf8');
     const hex = createHmac('sha256', secret).update(raw).digest('hex');
+    const b64 = createHmac('sha256', secret).update(raw).digest('base64');
     expect(verifyMonoWebhookSignature(secret, raw, hex)).toBe(true);
     expect(verifyMonoWebhookSignature(secret, raw, `sha256=${hex}`)).toBe(true);
+    expect(verifyMonoWebhookSignature(secret, raw, b64)).toBe(true);
 
     const ts = '1733750000';
     const v1 = createHmac('sha256', secret).update(`${ts}.${raw.toString('utf8')}`).digest('hex');

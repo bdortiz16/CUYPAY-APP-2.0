@@ -19,7 +19,7 @@ export function verifyMonoWebhookSignature(
 
   const candidates: Array<{ sigHex: string; payload: Buffer | string }> = [];
 
-  if (header.includes('=')) {
+  if (/^(t|v1|sha256|hmac-sha256)=/i.test(header) || header.includes(',')) {
     const parts = header.split(',').map((p) => p.trim());
     let timestamp: string | null = null;
     const sigs: string[] = [];
@@ -42,10 +42,14 @@ export function verifyMonoWebhookSignature(
   }
 
   for (const c of candidates) {
-    if (!/^[0-9a-fA-F]+$/.test(c.sigHex) || c.sigHex.length % 2 !== 0) continue;
     const expected = createHmac('sha256', secret).update(c.payload).digest();
-    const given = Buffer.from(c.sigHex, 'hex');
-    if (given.length === expected.length && timingSafeEqual(given, expected)) {
+    let given: Buffer | null = null;
+    if (/^[0-9a-fA-F]+$/.test(c.sigHex) && c.sigHex.length % 2 === 0) {
+      given = Buffer.from(c.sigHex, 'hex');
+    } else if (/^[A-Za-z0-9+/]+={0,2}$/.test(c.sigHex)) {
+      given = Buffer.from(c.sigHex, 'base64');
+    }
+    if (given && given.length === expected.length && timingSafeEqual(given, expected)) {
       return true;
     }
   }
