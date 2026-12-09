@@ -327,6 +327,18 @@ export class TransferService {
       ? this.d.mono.verifyWebhookSignature(rawBody, signatureHeader)
       : verifyMonoWebhookSignature(this.d.config.MONO_WEBHOOK_SECRET, rawBody, signatureHeader);
     if (!valid) {
+      this.d.logger.warn(
+        {
+          hasSecret: Boolean(this.d.config.MONO_WEBHOOK_SECRET),
+          secretLen: this.d.config.MONO_WEBHOOK_SECRET?.trim().length ?? 0,
+          hasRawBody: Boolean(rawBody),
+          rawBodyLen: rawBody?.length ?? 0,
+          hasSigHeader: Boolean(signatureHeader),
+          sigHeaderLen: signatureHeader?.length ?? 0,
+          hasTimestampFormat: Boolean(signatureHeader?.includes('t=') && signatureHeader?.includes('v1=')),
+        },
+        'mono webhook signature rejected',
+      );
       throw new AppError('UNAUTHORIZED', 'Firma Mono-Signature inválida');
     }
 

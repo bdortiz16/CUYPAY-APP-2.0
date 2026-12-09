@@ -91,10 +91,11 @@ jobs:
               console.log("Webhook invalid sig status:", bad.status);
               if (bad.status !== 401) process.exit(1);
 
-              const sig = createHmac("sha256", process.env.MONO_WEBHOOK_SECRET).update(payload).digest("hex");
-              const ok = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "mono-signature": sig }, body: payload });
+              const ts = Math.floor(Date.now() / 1000).toString();
+              const sig = createHmac("sha256", process.env.MONO_WEBHOOK_SECRET.trim()).update(`${ts}.${payload}`).digest("hex");
+              const ok = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "mono-signature": `t=${ts},v1=${sig}` }, body: payload });
               const text = await ok.text();
-              console.log("Webhook valid sig status:", ok.status, text);
+              console.log("Webhook valid sig (t=,v1=) status:", ok.status, text);
               if (ok.status < 200 || ok.status >= 300) process.exit(1);
             })().catch((e) => { console.error(e); process.exit(1); });
           '

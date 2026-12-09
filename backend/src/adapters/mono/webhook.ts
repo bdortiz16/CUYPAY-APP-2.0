@@ -13,11 +13,12 @@ export function verifyMonoWebhookSignature(
   rawBody: Buffer | undefined,
   signatureHeader: string | undefined,
 ): boolean {
-  if (!secret || !rawBody || !signatureHeader) return false;
+  const cleanSecret = secret?.trim();
+  if (!cleanSecret || !rawBody || !signatureHeader) return false;
   const header = signatureHeader.trim();
   if (!header) return false;
 
-  const candidates: Array<{ sigHex: string; payload: Buffer | string }> = [];
+  const candidates: Array<{ sigHex: string; payload: Buffer }> = [];
 
   if (/^(t|v1|sha256|hmac-sha256)=/i.test(header) || header.includes(',')) {
     const parts = header.split(',').map((p) => p.trim());
@@ -33,7 +34,10 @@ export function verifyMonoWebhookSignature(
     }
     for (const sigHex of sigs) {
       if (timestamp) {
-        candidates.push({ sigHex, payload: `${timestamp}.${rawBody.toString('utf8')}` });
+        candidates.push({
+          sigHex,
+          payload: Buffer.concat([Buffer.from(`${timestamp}.`, 'utf8'), rawBody]),
+        });
       }
       candidates.push({ sigHex, payload: rawBody });
     }
@@ -42,7 +46,7 @@ export function verifyMonoWebhookSignature(
   }
 
   for (const c of candidates) {
-    const expected = createHmac('sha256', secret).update(c.payload).digest();
+    const expected = createHmac('sha256', cleanSecret).update(c.payload).digest();
     let given: Buffer | null = null;
     if (/^[0-9a-fA-F]+$/.test(c.sigHex) && c.sigHex.length % 2 === 0) {
       given = Buffer.from(c.sigHex, 'hex');
