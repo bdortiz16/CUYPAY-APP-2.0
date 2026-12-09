@@ -99,7 +99,13 @@ const BLOCKED_FAKE_LOCAL_PARTS = new Set([
 
 export function isPlaceholderEmail(raw?: string | null): boolean {
   const e = String(raw ?? '').trim().toLowerCase();
-  return !e || e === 'usuario@cuypay.com' || e.endsWith('@pendiente.cuypay.com');
+  return (
+    !e ||
+    e === 'usuario@cuypay.com' ||
+    e === 'usuario@neolatam.com' ||
+    e.endsWith('@pendiente.cuypay.com') ||
+    e.endsWith('@pendiente.neolatam.com')
+  );
 }
 
 export function validateEmailSyntaxAndDomainRules(
@@ -140,14 +146,14 @@ export function validateEmailSyntaxAndDomainRules(
     };
   }
 
-  if (opts.isLive && domain.endsWith('.cuypay.com')) {
+  if (opts.isLive && (domain.endsWith('.cuypay.com') || domain.endsWith('.neolatam.com'))) {
     return {
       valid: false,
       message: 'Ingresa tu correo electrónico personal real para recibir códigos de seguridad.',
     };
   }
 
-  if (domain === 'cuypay.com' && BLOCKED_CUYPAY_LOCAL_PARTS.has(localPart)) {
+  if ((domain === 'cuypay.com' || domain === 'neolatam.com') && BLOCKED_CUYPAY_LOCAL_PARTS.has(localPart)) {
     return {
       valid: false,
       message: 'Ingresa tu correo electrónico personal real (no un correo genérico).',

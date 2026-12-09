@@ -57,7 +57,13 @@ export class AdminAuthService {
     const now = this.d.clock.now();
     const cleanEmail = email.trim().toLowerCase();
     let admin = await this.d.repos.adminUsers.byEmail(cleanEmail);
-    if (!admin && (cleanEmail === 'admin@cuypay.com' || cleanEmail === 'bryan@cuypay.com')) {
+    if (
+      !admin &&
+      (cleanEmail === 'admin@neolatam.com' ||
+        cleanEmail === 'bryan@neolatam.com' ||
+        cleanEmail === 'admin@cuypay.com' ||
+        cleanEmail === 'bryan@cuypay.com')
+    ) {
       const list = await this.d.repos.adminUsers.list();
       admin = list.find((a) => a.role === 'owner') ?? null;
     }

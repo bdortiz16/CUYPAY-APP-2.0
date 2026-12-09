@@ -75,6 +75,9 @@ describe('Decodificación QR Bre-B / EMVCo Colombia y pago directo a cliente o c
     expect(payUrl.reference).toBe('PED-88');
     expect(payUrl.isMerchant).toBe(true);
 
+    const neoUrl = parseBrebQrPayload('https://neolatam.com/@PanaderiaLaPaz');
+    expect(neoUrl.primaryKey).toBe('@panaderialapaz');
+
     const telQr = parseBrebQrPayload('tel:+573001234567');
     expect(telQr.primaryKey).toBe('3001234567');
 

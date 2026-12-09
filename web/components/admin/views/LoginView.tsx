@@ -8,11 +8,11 @@ import type { Role } from "@/lib/admin/types";
 import { cx, errorMessage, css as s } from "../ui";
 
 const DEMO: { email: string; role: Role }[] = [
-  { email: "owner@cuypay.com", role: "owner" },
-  { email: "cumplimiento@cuypay.com", role: "compliance" },
-  { email: "tesoreria@cuypay.com", role: "treasury" },
-  { email: "soporte@cuypay.com", role: "support" },
-  { email: "lectura@cuypay.com", role: "viewer" },
+  { email: "owner@neolatam.com", role: "owner" },
+  { email: "cumplimiento@neolatam.com", role: "compliance" },
+  { email: "tesoreria@neolatam.com", role: "treasury" },
+  { email: "soporte@neolatam.com", role: "support" },
+  { email: "lectura@neolatam.com", role: "viewer" },
 ];
 
 export function LoginView() {
@@ -80,7 +80,7 @@ export function LoginView() {
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nombre@cuypay.com"
+                placeholder="nombre@neolatam.com"
                 required
                 autoFocus
               />

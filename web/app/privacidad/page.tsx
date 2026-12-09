@@ -31,10 +31,10 @@ export default function PrivacidadPage() {
       <p>
         <strong>XATECH SERVICES S.A.S.</strong> (en adelante, &quot;Neo&quot;), sociedad colombiana, es la responsable del
         tratamiento de los datos personales recolectados a través de la aplicación Neo para iPhone, el sitio web
-        www.cuypay.com y los canales de atención.
+        www.neolatam.com y los canales de atención.
       </p>
       <ul>
-        <li>Correo para asuntos de datos personales: <a href="mailto:info@cuypay.com">info@cuypay.com</a></li>
+        <li>Correo para asuntos de datos personales: <a href="mailto:info@neolatam.com">info@neolatam.com</a></li>
         <li>Domicilio: Bogotá D.C., Colombia. [NIT y dirección física pendientes de completar]</li>
       </ul>
 
@@ -150,7 +150,7 @@ export default function PrivacidadPage() {
 
       <h2 id="procedimiento">9. Consultas y reclamos</h2>
       <p>
-        Escríbenos a <a href="mailto:info@cuypay.com">info@cuypay.com</a> desde el correo registrado, indicando tu nombre,
+        Escríbenos a <a href="mailto:info@neolatam.com">info@neolatam.com</a> desde el correo registrado, indicando tu nombre,
         número de documento y la solicitud.
       </p>
       <ul>

@@ -82,10 +82,15 @@ export async function buildApp(container: Container): Promise<FastifyInstance> {
         const origin = req.headers.origin;
         const path = req.url ?? '';
         const isWildcard = config.corsOrigins.includes('*') || config.adminOrigins.includes('*');
-        const isCuypayOrigin = !!origin && (origin.endsWith('cuypay.com') || origin.includes('localhost') || origin.includes('127.0.0.1'));
+        const isBrandOrigin =
+          !!origin &&
+          (origin.endsWith('neolatam.com') ||
+            origin.endsWith('cuypay.com') ||
+            origin.includes('localhost') ||
+            origin.includes('127.0.0.1'));
         const allowed =
           isWildcard ||
-          isCuypayOrigin ||
+          isBrandOrigin ||
           (!!origin && (config.corsOrigins.includes(origin) || (config.adminOrigins.includes(origin) && path.startsWith('/v1/admin'))));
         cb(null, { origin: allowed ? (origin ?? true) : false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], credentials: true });
       },

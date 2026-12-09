@@ -57,7 +57,10 @@ final class OnboardingModel {
     var isPasswordValid: Bool { password.count >= 4 && password == confirmPassword }
     var isEmailValid: Bool {
         let clean = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard clean != "usuario@cuypay.com", !clean.hasSuffix("@pendiente.cuypay.com") else {
+        guard clean != "usuario@cuypay.com",
+              clean != "usuario@neolatam.com",
+              !clean.hasSuffix("@pendiente.cuypay.com"),
+              !clean.hasSuffix("@pendiente.neolatam.com") else {
             return false
         }
         let parts = clean.split(separator: "@")

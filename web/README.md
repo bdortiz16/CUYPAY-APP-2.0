@@ -1,6 +1,6 @@
-# CuyPay Web — www.cuypay.com
+# Neo Web — www.neolatam.com
 
-Sitio público y back-office de CuyPay. **Next.js (App Router, TypeScript)** exportado como sitio **100 % estático**
+Sitio público y back-office de Neo. **Next.js (App Router, TypeScript)** exportado como sitio **100 % estático**
 (`output: 'export'`, `trailingSlash: true`) y desplegado en **Cloudflare Pages**. CSS vanilla (CSS Modules), sin Tailwind.
 
 | Ruta | Contenido |
@@ -31,20 +31,20 @@ npm run build        # genera out/
 
 | Variable | Uso |
 |---|---|
-| `NEXT_PUBLIC_ADMIN_API_BASE` | Base del API, ej. `https://api.cuypay.com/v1`. Si no se define → **modo demo** |
+| `NEXT_PUBLIC_ADMIN_API_BASE` | Base del API, ej. `https://api.cuypay.com/v1` (o `https://api.neolatam.com/v1` tras migrar DNS). Si no se define → **modo demo** |
 | `NEXT_PUBLIC_ADMIN_MOCK=1` | Fuerza el modo demo aunque haya base URL |
-| `NEXT_PUBLIC_TESTFLIGHT_URL` | Enlace público de TestFlight (si falta, el botón abre un correo a info@cuypay.com) |
+| `NEXT_PUBLIC_TESTFLIGHT_URL` | Enlace público de TestFlight (si falta, el botón abre un correo a info@neolatam.com) |
 
 **Modo demo:** datos realistas generados en el navegador (`lib/admin/mock.ts`) con eventos SSE simulados.
-Usuarios: `admin@` / `owner@` (owner), `cumplimiento@`, `tesoreria@`, `soporte@`, `lectura@cuypay.com` · contraseña
+Usuarios: `admin@` / `owner@` (owner), `cumplimiento@`, `tesoreria@`, `soporte@`, `lectura@neolatam.com` · contraseña
 cualquiera · TOTP: cualquier código de 6 dígitos.
 
-**Backend local (dev):** el seed del backend crea `admin@cuypay.com` / `CuyPay-Admin-Dev-2026!` con secreto TOTP
+**Backend local (dev):** el seed del backend crea `admin@cuypay.com` / `CuyPay-Admin-Dev-2026!` (también acepta alias `@neolatam.com`) con secreto TOTP
 `CUYPAYDEVADMINTOTPSECRET234567AB` (solo desarrollo; nunca en producción). Login en dos pasos
 (`/admin/auth/login` → `/admin/auth/mfa`); tras el MFA el portal llama `GET /admin/me` y usa `permissions` para el RBAC.
 Toda mutación pide un motivo (`reason`, 3–1000 caracteres) que queda en el audit log.
 
-> El API debe permitir CORS desde `https://www.cuypay.com` (con `credentials`) y `/admin-portal*` + `/v1/admin*` deben ir detrás de Cloudflare Access.
+> El API debe permitir CORS desde `https://www.neolatam.com` (con `credentials`) y `/admin-portal*` + `/v1/admin*` deben ir detrás de Cloudflare Access.
 
 ## Despliegue
 

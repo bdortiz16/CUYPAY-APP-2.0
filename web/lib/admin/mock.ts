@@ -246,17 +246,17 @@ function seed(): State {
     maxAmountMinor: 2_000_000_000,
     enabled: true,
     updatedAt: iso(now - 2 * DAY),
-    updatedBy: "tesoreria@cuypay.com",
+    updatedBy: "tesoreria@neolatam.com",
   };
 
   const admins: State["admins"] = [
-    { id: "adm_dev", email: "admin@cuypay.com", name: "Admin (dev)", role: "owner", status: "active", lastLoginAt: iso(now - 2 * DAY), createdAt: iso(now - 130 * DAY) },
-    { id: "adm_owner", email: "owner@cuypay.com", name: "Brayan Ortiz", role: "owner", status: "active", lastLoginAt: iso(now - 3_600_000), createdAt: iso(now - 120 * DAY) },
-    { id: "adm_comp", email: "cumplimiento@cuypay.com", name: "Laura Restrepo", role: "compliance", status: "active", lastLoginAt: iso(now - 5 * 3_600_000), createdAt: iso(now - 90 * DAY) },
-    { id: "adm_treas", email: "tesoreria@cuypay.com", name: "Andrés Mejía", role: "treasury", status: "active", lastLoginAt: iso(now - DAY), createdAt: iso(now - 80 * DAY) },
-    { id: "adm_supp", email: "soporte@cuypay.com", name: "Camila Ospina", role: "support", status: "active", lastLoginAt: iso(now - 2 * 3_600_000), createdAt: iso(now - 60 * DAY) },
-    { id: "adm_view", email: "lectura@cuypay.com", name: "Auditor externo", role: "viewer", status: "active", lastLoginAt: null, createdAt: iso(now - 10 * DAY) },
-    { id: "adm_old", email: "exempleado@cuypay.com", name: "Pedro Salazar", role: "support", status: "disabled", lastLoginAt: iso(now - 45 * DAY), createdAt: iso(now - 200 * DAY) },
+    { id: "adm_dev", email: "admin@neolatam.com", name: "Admin (dev)", role: "owner", status: "active", lastLoginAt: iso(now - 2 * DAY), createdAt: iso(now - 130 * DAY) },
+    { id: "adm_owner", email: "owner@neolatam.com", name: "Brayan Ortiz", role: "owner", status: "active", lastLoginAt: iso(now - 3_600_000), createdAt: iso(now - 120 * DAY) },
+    { id: "adm_comp", email: "cumplimiento@neolatam.com", name: "Laura Restrepo", role: "compliance", status: "active", lastLoginAt: iso(now - 5 * 3_600_000), createdAt: iso(now - 90 * DAY) },
+    { id: "adm_treas", email: "tesoreria@neolatam.com", name: "Andrés Mejía", role: "treasury", status: "active", lastLoginAt: iso(now - DAY), createdAt: iso(now - 80 * DAY) },
+    { id: "adm_supp", email: "soporte@neolatam.com", name: "Camila Ospina", role: "support", status: "active", lastLoginAt: iso(now - 2 * 3_600_000), createdAt: iso(now - 60 * DAY) },
+    { id: "adm_view", email: "lectura@neolatam.com", name: "Auditor externo", role: "viewer", status: "active", lastLoginAt: null, createdAt: iso(now - 10 * DAY) },
+    { id: "adm_old", email: "exempleado@neolatam.com", name: "Pedro Salazar", role: "support", status: "disabled", lastLoginAt: iso(now - 45 * DAY), createdAt: iso(now - 200 * DAY) },
   ];
 
   const customers: CustomerRec[] = [];
@@ -1701,7 +1701,7 @@ export function createMockApi(): AdminApi {
       await latency();
       requirePerm("admins:manage");
       requireReason(reason);
-      if (!/^[^@\s]+@cuypay\.com$/i.test(body.email)) throw new ApiError(400, "VALIDATION_ERROR", "Solo se permiten correos @cuypay.com.");
+      if (!/^[^@\s]+@(neolatam|cuypay)\.com$/i.test(body.email)) throw new ApiError(400, "VALIDATION_ERROR", "Solo se permiten correos @neolatam.com.");
       if (s.admins.some((a) => a.email.toLowerCase() === body.email.toLowerCase()))
         throw new ApiError(409, "CONFLICT", "Ya existe un usuario con ese correo.");
       const a: Admin = { id: id("adm"), email: body.email.toLowerCase(), name: body.name, role: body.role, status: "active", lastLoginAt: null, createdAt: new Date().toISOString() };

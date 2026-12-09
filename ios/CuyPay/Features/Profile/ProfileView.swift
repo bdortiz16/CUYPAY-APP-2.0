@@ -139,9 +139,9 @@ struct ProfileView: View {
                         Divider().padding(.leading, 56)
 
                         ShareLink(
-                            item: URL(string: "https://cuypay.com")!,
+                            item: URL(string: "https://neolatam.com")!,
                             subject: Text("Únete a Neo"),
-                            message: Text("Envía y recibe al instante con Bre-B, usa tu tarjeta virtual en Apple Pay y ahorra sin 4x1000 en Neo: https://cuypay.com")
+                            message: Text("Envía y recibe al instante con Bre-B, usa tu tarjeta virtual en Apple Pay y ahorra sin 4x1000 en Neo: https://neolatam.com")
                         ) {
                             hubRowContent(
                                 icon: "person.badge.plus",
@@ -1275,7 +1275,7 @@ private struct LegalDocumentsHubView: View {
                 .listRowBackground(Rectangle().fill(.thinMaterial))
 
                 Section("Marco Legal y Privacidad") {
-                    Link(destination: URL(string: "https://cuypay.com/terminos")!) {
+                    Link(destination: URL(string: "https://neolatam.com/terminos")!) {
                         HStack {
                             Label("Términos y Condiciones de Uso", systemImage: "book.closed")
                             Spacer()
@@ -1286,7 +1286,7 @@ private struct LegalDocumentsHubView: View {
                     }
                     .foregroundStyle(.primary)
 
-                    Link(destination: URL(string: "https://cuypay.com/privacidad")!) {
+                    Link(destination: URL(string: "https://neolatam.com/privacidad")!) {
                         HStack {
                             Label("Política de Tratamiento de Datos (Habeas Data)", systemImage: "hand.raised")
                             Spacer()
@@ -1341,9 +1341,9 @@ private struct HelpSupportSheet: View {
 
                                 Divider()
 
-                                Link(destination: URL(string: "mailto:soporte@cuypay.com")!) {
+                                Link(destination: URL(string: "mailto:soporte@neolatam.com")!) {
                                     HStack {
-                                        Label("soporte@cuypay.com", systemImage: "envelope.fill")
+                                        Label("soporte@neolatam.com", systemImage: "envelope.fill")
                                             .font(.subheadline.weight(.semibold))
                                         Spacer()
                                         Image(systemName: "arrow.up.right")
@@ -1353,9 +1353,9 @@ private struct HelpSupportSheet: View {
                                 }
                                 .foregroundStyle(Theme.spruce)
 
-                                Link(destination: URL(string: "https://cuypay.com")!) {
+                                Link(destination: URL(string: "https://neolatam.com")!) {
                                     HStack {
-                                        Label("Centro web cuypay.com", systemImage: "globe")
+                                        Label("Centro web neolatam.com", systemImage: "globe")
                                             .font(.subheadline.weight(.semibold))
                                         Spacer()
                                         Image(systemName: "arrow.up.right")
@@ -1545,7 +1545,10 @@ struct EditContactProfileSheet: View {
     }
 
     private var isEmailValid: Bool {
-        guard cleanEmail != "usuario@cuypay.com", !cleanEmail.hasSuffix("@pendiente.cuypay.com") else {
+        guard cleanEmail != "usuario@cuypay.com",
+              cleanEmail != "usuario@neolatam.com",
+              !cleanEmail.hasSuffix("@pendiente.cuypay.com"),
+              !cleanEmail.hasSuffix("@pendiente.neolatam.com") else {
             return false
         }
         let parts = cleanEmail.split(separator: "@")

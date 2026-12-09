@@ -7,7 +7,7 @@ import { Isotype } from "@/components/site/Logo";
 import type { Permission } from "@/lib/admin/rbac";
 import { ROLE_LABEL } from "@/lib/admin/rbac";
 import { AdminSessionProvider, useSession, useStreamEvent } from "@/lib/admin/session";
-import { setMockMode } from "@/lib/admin/api";
+import { getAdminApiBase, setMockMode } from "@/lib/admin/api";
 import { cx, css as s, errorMessage, ToastProvider, useToast } from "./ui";
 
 const NAV: { group: string; items: { href: string; label: string; perm: Permission; countKey?: "compliance" | "savings" | "loans" }[] }[] = [
@@ -87,6 +87,13 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
   const canCompliance = can("compliance:read");
   const canTreasury = can("treasury:read");
   const [now, setNow] = useState(() => Date.now());
+  const apiHost = (() => {
+    try {
+      return new URL(getAdminApiBase()).host;
+    } catch {
+      return "api.cuypay.com";
+    }
+  })();
 
   useEffect(() => {
     const iv = setInterval(() => setNow(Date.now()), 15_000);
@@ -165,10 +172,10 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
           );
         })}
         <div className={s.sideFoot}>
-          {mock ? "Modo demo · datos simulados" : "Conectado a api.cuypay.com"}
+          {mock ? "Modo demo · datos simulados" : `Conectado a ${apiHost}`}
           <br />
           <Link href="/" className={s.faint}>
-            ← Ir a cuypay.com
+            ← Ir a neolatam.com
           </Link>
         </div>
       </aside>
@@ -183,14 +190,14 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
               style={{ background: "#2B3BFF", color: "#FFFFFF", fontWeight: 700, border: "none", cursor: "pointer", padding: "4px 12px", borderRadius: 6 }}
               onClick={() => setMockMode(false)}
             >
-              Conectar a Backend Real (api.cuypay.com)
+              Conectar a Backend Real ({apiHost})
             </button>
           </div>
         ) : (
           <div style={{ background: "#141E52", color: "#8FA0FF", padding: "8px 16px", fontSize: 13, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid rgba(143, 160, 255, 0.22)", flexWrap: "wrap", gap: 10 }}>
             <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#FF6A3D", display: "inline-block" }} />
-              <strong>Conectado en vivo:</strong> api.cuypay.com (Datos reales del backend y Coinsenda)
+              <strong>Conectado en vivo:</strong> {apiHost} (Datos reales del backend y Coinsenda)
             </span>
             <button
               type="button"
