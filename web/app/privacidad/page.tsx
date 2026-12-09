@@ -35,7 +35,7 @@ export default function PrivacidadPage() {
       </p>
       <ul>
         <li>Correo para asuntos de datos personales: <a href="mailto:info@neolatam.com">info@neolatam.com</a></li>
-        <li>Domicilio: Bogotá D.C., Colombia. [NIT y dirección física pendientes de completar]</li>
+        <li>NIT: 901799579 · Domicilio: Bogotá D.C., Colombia. [Dirección física pendiente de completar]</li>
       </ul>
 
       <h2 id="marco">2. Marco legal</h2>

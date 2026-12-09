@@ -1,11 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { JetBrains_Mono, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
   variable: "--font-jakarta",
+  display: "swap",
+});
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-serif",
   display: "swap",
 });
 const mono = JetBrains_Mono({
@@ -18,13 +25,13 @@ const mono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.neolatam.com"),
   title: {
-    default: "Neo — Recibe pesos con Bre-B y conviértelos a reales",
+    default: "Neo — Pagos inmediatos Bre-B, PIX y divisas sin fronteras",
     template: "%s · Neo",
   },
   description:
-    "Billetera para iPhone: recibe COP con tu propia llave Bre-B, convierte a BRL con tasa transparente y envía por Bre-B. Face ID, KYC y límites claros.",
+    "Plataforma de pagos inmediatos y conversión COP ↔ BRL: recibe con llave Bre-B, dispersa 24/7, paga por PIX y gestiona tarjetas virtuales con Apple Pay y Face ID.",
   applicationName: "Neo",
-  keywords: ["Bre-B", "COP a BRL", "pesos a reales", "billetera", "Colombia", "Brasil", "llave Bre-B", "Neo"],
+  keywords: ["Bre-B", "COP a BRL", "PIX", "pagos inmediatos", "Colombia", "Brasil", "llave Bre-B", "Neo"],
   authors: [{ name: "XATECH SERVICES S.A.S." }],
   alternates: { canonical: "/" },
   icons: {
@@ -36,28 +43,28 @@ export const metadata: Metadata = {
     locale: "es_CO",
     url: "https://www.neolatam.com/",
     siteName: "Neo",
-    title: "Neo — Tus pesos, en reales, sin vueltas",
+    title: "Neo — Pagos inmediatos Bre-B, PIX y divisas sin fronteras",
     description:
-      "Recibe COP con tu llave Bre-B, conviértelos a BRL con comisión visible y envía cuando quieras. Desde tu iPhone.",
+      "Centraliza tu operación en COP y BRL con llaves Bre-B, PIX, tarjetas virtuales y firma biométrica.",
     images: [{ url: "/brand/neo-isotipo.png", width: 1024, height: 1024, alt: "Neo" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Neo — Tus pesos, en reales, sin vueltas",
-    description: "Recibe COP con tu llave Bre-B y conviértelos a BRL desde tu iPhone.",
+    title: "Neo — Pagos inmediatos Bre-B, PIX y divisas sin fronteras",
+    description: "Recibe COP con llave Bre-B, convierte a BRL al instante y opera 24/7.",
     images: ["/brand/neo-isotipo.png"],
   },
   formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B1238",
+  themeColor: "#191A19",
   colorScheme: "dark light",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es-CO" className={`${jakarta.variable} ${mono.variable}`}>
+    <html lang="es-CO" className={`${jakarta.variable} ${newsreader.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );
