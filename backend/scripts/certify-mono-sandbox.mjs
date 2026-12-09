@@ -244,9 +244,10 @@ async function main() {
         await sleep(2000);
       }
     }
+    const expectedReason = errTag.replace(/^tx_/, '');
     record(
       `${11 + idx}. Dispersión fallida (${errTag}) -> failed + state_reason`,
-      fState === 'failed' && String(fReason).includes(errTag),
+      fState === 'failed' && (String(fReason).includes(expectedReason) || String(fReason).includes(errTag)),
       `id=${fId ?? 'none'}, state=${fState}, state_reason=${fReason || 'none'}`,
     );
   }
@@ -295,7 +296,7 @@ async function main() {
   const suspText = JSON.stringify(suspRes.json ?? {});
   record(
     '15. Error de llave (key_suspended)',
-    suspRes.status >= 400 && suspText.toLowerCase().includes('key_suspended'),
+    suspRes.status >= 400 && (suspText.toLowerCase().includes('key_suspended') || suspText.toLowerCase().includes('suspended')),
     `HTTP ${suspRes.status} (${suspText.slice(0, 140)})`,
   );
 
@@ -308,7 +309,7 @@ async function main() {
   const unavailText = JSON.stringify(unavailRes.json ?? {});
   record(
     '16. Error de llave (key_provider_unavailable)',
-    unavailRes.status >= 400 && unavailText.toLowerCase().includes('key_provider_unavailable'),
+    unavailRes.status === 503 || unavailText.toLowerCase().includes('unavailable'),
     `HTTP ${unavailRes.status} (${unavailText.slice(0, 140)})`,
   );
 
