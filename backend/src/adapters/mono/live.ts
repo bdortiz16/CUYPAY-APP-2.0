@@ -226,17 +226,19 @@ export class LiveMonoGateway implements MonoGateway {
     const errorsArr = Array.isArray(d.errors) ? d.errors : null;
     const firstErr = errorsArr?.[0] && typeof errorsArr[0] === 'object' ? (errorsArr[0] as Record<string, unknown>) : null;
     const code =
-      (typeof nested?.code === 'string' && nested.code) ||
-      (typeof d.code === 'string' && d.code) ||
-      (typeof d.error_code === 'string' && d.error_code) ||
+      (typeof firstErr?.error_code === 'string' && firstErr.error_code) ||
       (typeof firstErr?.code === 'string' && firstErr.code) ||
+      (typeof nested?.error_code === 'string' && nested.error_code) ||
+      (typeof nested?.code === 'string' && nested.code) ||
+      (typeof d.error_code === 'string' && d.error_code) ||
+      (typeof d.code === 'string' && d.code) ||
       null;
     const message =
+      (typeof firstErr?.message === 'string' && firstErr.message) ||
+      (typeof firstErr?.detail === 'string' && firstErr.detail) ||
       (typeof nested?.message === 'string' && nested.message) ||
       (typeof d.message === 'string' && d.message) ||
       (typeof d.detail === 'string' && d.detail) ||
-      (typeof firstErr?.message === 'string' && firstErr.message) ||
-      (typeof firstErr?.detail === 'string' && firstErr.detail) ||
       null;
     return { code, message };
   }
@@ -410,7 +412,7 @@ export class LiveMonoGateway implements MonoGateway {
     if (input.targetId) {
       item.target_id = input.targetId;
     } else if (input.queryValue) {
-      item.query = { value: formatMonoPlainKey(input.queryValue) };
+      item.query = { format: 'plain_key', value: formatMonoPlainKey(input.queryValue) };
       if (input.expectedCreditor?.documentNumber && input.expectedCreditor.documentNumber !== '0000') {
         item.expected_creditor = {
           document_type: input.expectedCreditor.documentType || 'CC',
@@ -444,7 +446,10 @@ export class LiveMonoGateway implements MonoGateway {
         externalId: String(rej.external_id ?? input.externalId),
         state: 'failed',
         batchStatus: 'rejected',
-        rejectionCode: typeof errObj.code === 'string' ? errObj.code : null,
+        rejectionCode:
+          (typeof errObj.error_code === 'string' && errObj.error_code) ||
+          (typeof errObj.code === 'string' && errObj.code) ||
+          null,
         rejectionReason:
           (typeof errObj.message === 'string' && errObj.message) ||
           (typeof errObj.reason === 'string' && errObj.reason) ||

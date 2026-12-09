@@ -121,9 +121,9 @@ const EnvSchema = z
     TWILIO_WHATSAPP_CONTENT_SID: z.string().optional(),
     TWILIO_SMS_FROM: z.string().optional(),
 
-    // OTP Correo electrónico (Resend — dominio cuypay.com)
+    // OTP Correo electrónico (Resend — dominio verificado neolatam.com)
     RESEND_API_KEY: z.string().optional(),
-    RESEND_FROM_EMAIL: z.string().default('Neo <no-reply@cuypay.com>'),
+    RESEND_FROM_EMAIL: z.string().default('Neo <no-reply@neolatam.com>'),
 
     // APNs Push Notifications (iOS)
     APNS_KEY_ID: z.string().optional(),

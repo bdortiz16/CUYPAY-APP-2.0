@@ -213,7 +213,7 @@ export class MockMonoGateway implements MonoGateway {
       }
     }
 
-    const transferId = `bbtrf_mock_${randomUUID().slice(0, 12)}`;
+    const transferId = `bbot_mock_${randomUUID().slice(0, 12)}`;
     const record: StoredMockTransfer = {
       id: transferId,
       externalId: input.externalId,

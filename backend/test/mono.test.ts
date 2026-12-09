@@ -277,7 +277,7 @@ describe('Mono directo · Flujo E2E de envíos Bre-B, webhooks y reconciliación
     const txnId = tr.body.id as string;
     const storedTxn = await env.container.deps.repos.transactions.byId(txnId);
     const providerRef = storedTxn?.providerRef as string;
-    expect(providerRef).toMatch(/^bbtrf_mock_/);
+    expect(providerRef).toMatch(/^bbot_mock_/);
 
     // Saldo disponible bajó a 20M (10M retenidos)
     let wallets = (await c.call('GET', '/v1/wallets')).body.items;

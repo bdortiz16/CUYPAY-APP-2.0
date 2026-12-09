@@ -19,6 +19,8 @@ const FINAL_FAIL: WithdrawState[] = ['rejected', 'canceled', 'failed'];
 
 /** Envíos Bre-B (salida COP): Mono directo (Bre-B Participant) o Coinsenda fallback. */
 export class TransferService {
+  private readonly consumedTargetIds = new Set<string>();
+
   constructor(
     private readonly d: ServiceDeps,
     private readonly ledger: LedgerService,
@@ -90,7 +92,10 @@ export class TransferService {
         let resolvedTargetId: string | null = null;
         if (!beneficiaryId && input.resolutionId) {
           const res = await this.d.repos.resolutions.byId(input.resolutionId);
-          resolvedTargetId = res?.providerTargetId ?? null;
+          if (res?.providerTargetId && !this.consumedTargetIds.has(res.providerTargetId)) {
+            resolvedTargetId = res.providerTargetId;
+            this.consumedTargetIds.add(res.providerTargetId);
+          }
           const { beneficiary, aml } = await this.beneficiaries.create(user, { resolutionId: input.resolutionId });
           const { presentBeneficiary } = await import('../domain/presenters.js');
           const json = presentBeneficiary(beneficiary, aml);
