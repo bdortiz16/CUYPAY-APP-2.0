@@ -3,6 +3,13 @@ import {
   FaqAccordion,
   UseCasesCarousel,
 } from "@/components/landing/LandingSections";
+import {
+  ApplePayLogo,
+  BreBLogo,
+  MonoLogo,
+  PixLogo,
+  SumsubLogo,
+} from "@/components/site/PartnerLogos";
 import { APP_IOS_URL, SiteFooter, SiteHeader } from "@/components/site/SiteChrome";
 import s from "./landing.module.css";
 
@@ -80,13 +87,13 @@ export default function Home() {
               </div>
             </div>
 
-            <div className={s.trustStrip} aria-label="Rieles e infraestructura conectados">
+            <div className={s.trustStrip} aria-label="Rieles e infraestructura integrados">
               <span className={s.trustLabel}>Rieles e infraestructura integrados</span>
-              <span className={s.trustItem}>Bre-B Colombia</span>
-              <span className={s.trustItem}>PIX Brasil</span>
-              <span className={s.trustItem}>Apple Pay</span>
-              <span className={s.trustItem}>Sumsub KYC</span>
-              <span className={s.trustItem}>Mono Directo</span>
+              <span className={s.trustItem}><BreBLogo /></span>
+              <span className={s.trustItem}><PixLogo /></span>
+              <span className={s.trustItem}><ApplePayLogo /></span>
+              <span className={s.trustItem}><SumsubLogo /></span>
+              <span className={s.trustItem}><MonoLogo /></span>
             </div>
           </div>
         </section>

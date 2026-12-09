@@ -122,11 +122,13 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--ink-2);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  opacity: 0.92;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.trustItem:hover {
+  opacity: 1;
+  transform: translateY(-1px);
 }
 
 .trustLabel {
