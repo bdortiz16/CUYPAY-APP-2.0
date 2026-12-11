@@ -696,27 +696,66 @@ export interface KycResyncResult {
   changed: boolean;
 }
 
-// ---------- Neo Empresas (recaudo Bre-B vía Mono) ----------
-export type BusinessStatus = "email_pending" | "pending_review" | "approved" | "rejected";
+// ---------- Neo Empresas (recaudo Bre-B vía Mono + invitaciones + controles) ----------
+export type BusinessStatus = "email_pending" | "pending_review" | "approved" | "rejected" | "suspended" | "blocked";
+export interface BusinessFeatures {
+  receiveBreb: boolean;
+  sendBreb: boolean;
+  issueCards: boolean;
+}
+export interface BusinessKeyDto {
+  id: string;
+  status: string;
+  key: string | null;
+  kind: "name" | "document" | "number" | null;
+  collectionId: string;
+  createdAt: string;
+}
 export interface AdminBusiness {
   id: string;
   legalName: string;
   nit: string;
   representativeName: string;
+  representativeDocType?: "CC" | "CE" | "PA" | "NIT" | null;
+  representativeDocNumber?: string | null;
+  address?: string | null;
+  city?: string | null;
   email: string;
   phone: string;
   status: BusinessStatus;
+  features?: BusinessFeatures;
+  documents?: { hasFront: boolean; hasBack: boolean };
   reviewNote: string | null;
   createdAt: string;
   balanceMinor: string;
-  key: {
+  key: BusinessKeyDto | null;
+}
+export interface AdminBusinessDetail extends AdminBusiness {
+  heldMinor: string;
+  keys: BusinessKeyDto[];
+  recentTransactions: {
     id: string;
+    payerName: string;
+    amountMinor: string;
+    currency: "COP";
     status: string;
-    key: string | null;
-    kind: "name" | "document" | "number" | null;
-    collectionId: string;
+    flagged: boolean;
+    providerRef: string | null;
     createdAt: string;
-  } | null;
+  }[];
+}
+export interface BusinessInviteDto {
+  id: string;
+  hintEmail: string | null;
+  hintCompanyName: string | null;
+  note: string | null;
+  status: "active" | "used" | "expired" | "revoked";
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  usedByUserId: string | null;
+  revokedAt: string | null;
 }
 export interface CreateBusinessInput {
   legalName: string;

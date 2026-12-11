@@ -26,6 +26,7 @@ import type {
   RefreshToken,
   SavingsBlock,
   SavingsConfig,
+  BusinessInvite,
   SecurityTicket,
   Transaction,
   User,
@@ -81,6 +82,7 @@ export function createMemoryRepositories(): Repositories {
   const savingsBlocks = new Map<string, SavingsBlock>();
   const pixKeys = new Map<string, PixKey>();
   const securityTickets = new Map<string, SecurityTicket>();
+  const businessInvites = new Map<string, BusinessInvite>();
   let savingsConfig: SavingsConfig = {
     rates: [
       { termDays: 30, ratePercent: 3.0, enabled: true },
@@ -160,6 +162,7 @@ export function createMemoryRepositories(): Repositories {
         promissorySeq,
         loanConfig,
         securityTickets: Array.from(securityTickets.entries()),
+        businessInvites: Array.from(businessInvites.entries()),
       };
       writeFileSync(
         STORE_PATH,
@@ -212,6 +215,7 @@ export function createMemoryRepositories(): Repositories {
       if (typeof data.promissorySeq === 'number') promissorySeq = data.promissorySeq;
       if (data.loanConfig) loanConfig = { ...loanConfig, ...data.loanConfig };
       if (data.securityTickets) for (const [k, v] of data.securityTickets) securityTickets.set(k, v);
+      if (data.businessInvites) for (const [k, v] of data.businessInvites) businessInvites.set(k, v);
     } catch {
       // ignore
     }
@@ -798,6 +802,25 @@ export function createMemoryRepositories(): Repositories {
       },
       async byId(id) {
         return opt(securityTickets.get(id));
+      },
+    },
+    businessInvites: {
+      async create(i) {
+        businessInvites.set(i.id, clone(i));
+        save();
+      },
+      async update(i) {
+        businessInvites.set(i.id, clone(i));
+        save();
+      },
+      async byId(id) {
+        return opt(businessInvites.get(id));
+      },
+      async byTokenHash(tokenHash) {
+        return opt(find(businessInvites, (x) => x.tokenHash === tokenHash));
+      },
+      async listAll() {
+        return [...businessInvites.values()].sort(byCreatedDesc).map(clone);
       },
     },
   };

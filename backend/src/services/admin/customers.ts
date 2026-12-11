@@ -46,6 +46,7 @@ export class AdminCustomerService {
     const qDigits = f.query?.replace(/\D/g, '') ?? '';
     const out: User[] = [];
     for (const u of users) {
+      if (u.business) continue;
       if (f.kycStatus && u.kycStatus !== f.kycStatus) continue;
       if (f.tier && u.tier !== f.tier) continue;
       if (f.status) {

@@ -265,11 +265,20 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
     return admin.cards.cancel(ctx(req), id, reason, presenter(req));
   });
 
-  // ───────────── Neo Empresas (cuentas web + recaudo Mono) ─────────────
-  const BusinessStatusQ = z.enum(['email_pending', 'pending_review', 'approved', 'rejected']).optional();
+  // ───────────── Neo Empresas (cuentas web + invitaciones + controles) ─────────────
+  const BusinessStatusQ = z.enum(['email_pending', 'pending_review', 'approved', 'rejected', 'suspended', 'blocked']).optional();
   app.get('/admin/businesses', guard('dashboard:read'), async (req) => {
     const { status } = parse(z.object({ status: BusinessStatusQ }), req.query);
     return { items: await services.business.adminList(status) };
+  });
+  app.get('/admin/businesses/:id', guard('dashboard:read'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    return services.business.adminGet(id);
+  });
+  app.get('/admin/businesses/:id/documents/:side', guard('pii:read'), async (req, reply) => {
+    const { id, side } = parse(z.object({ id: z.string().min(1), side: z.enum(['front', 'back']) }), req.params);
+    const doc = await services.business.adminGetDocument(id, side);
+    return reply.header('Content-Type', doc.mime).header('Cache-Control', 'private, no-store').send(doc.data);
   });
   app.post('/admin/businesses', guard('compliance:decide'), async (req) => {
     const b = parse(
@@ -291,7 +300,52 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
     const b = parse(z.object({ decision: z.enum(['approved', 'rejected']), reason: Reason }), req.body);
     return services.business.adminReview(ctx(req), id, b.decision, b.reason);
   });
+  app.patch('/admin/businesses/:id/status', guard('customers:freeze'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const b = parse(z.object({ status: z.enum(['approved', 'suspended', 'blocked']), reason: Reason }), req.body);
+    return services.business.adminSetStatus(ctx(req), id, b.status, b.reason);
+  });
+  app.patch('/admin/businesses/:id/features', guard('compliance:decide'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const b = parse(
+      z.object({
+        receiveBreb: z.boolean().optional(),
+        sendBreb: z.boolean().optional(),
+        issueCards: z.boolean().optional(),
+        reason: Reason,
+      }),
+      req.body,
+    );
+    const { reason, ...patch } = b;
+    return services.business.adminSetFeatures(ctx(req), id, patch, reason);
+  });
   app.post('/admin/businesses/reconcile', guard('treasury:write'), async () => services.business.reconcileAll());
+
+  app.get('/admin/business-invites', guard('dashboard:read'), async () => ({
+    items: await services.business.adminListInvites(),
+  }));
+  app.post('/admin/business-invites', guard('compliance:decide'), async (req) => {
+    const b = parse(
+      z.object({
+        hintEmail: z.string().trim().email().max(254).optional().or(z.literal('')),
+        hintCompanyName: z.string().trim().max(120).optional(),
+        note: z.string().trim().max(300).optional(),
+        expiresInDays: z.coerce.number().int().min(1).max(30).optional(),
+      }),
+      req.body ?? {},
+    );
+    return services.business.adminCreateInvite(ctx(req), {
+      hintEmail: b.hintEmail || undefined,
+      hintCompanyName: b.hintCompanyName || undefined,
+      note: b.note || undefined,
+      expiresInDays: b.expiresInDays,
+    });
+  });
+  app.post('/admin/business-invites/:id/revoke', guard('compliance:decide'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const { reason } = parse(z.object({ reason: Reason }), req.body);
+    return services.business.adminRevokeInvite(ctx(req), id, reason);
+  });
 
   // ───────────── Llaves Pix (BRL) ─────────────
   const PixStatus = z.enum(['requested', 'active', 'rejected', 'revoked']);

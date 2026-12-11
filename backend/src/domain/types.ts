@@ -26,19 +26,64 @@ export interface User {
 
 /**
  * email_pending: registró datos pero no confirmó el correo · pending_review: espera aprobación de un admin ·
- * approved: puede crear su llave Bre-B y recibir pagos · rejected: no aprobada.
+ * approved: activa · rejected: no aprobada · suspended: suspendida temporalmente · blocked: bloqueada.
  */
-export type BusinessStatus = 'email_pending' | 'pending_review' | 'approved' | 'rejected';
+export type BusinessStatus = 'email_pending' | 'pending_review' | 'approved' | 'rejected' | 'suspended' | 'blocked';
+
+export interface BusinessFeatures {
+  /** Recaudo y generación de QRs/llaves Bre-B (Mono). */
+  receiveBreb: boolean;
+  /** Envío de dinero por Bre-B (Mono). */
+  sendBreb: boolean;
+  /** Emisión de tarjetas virtuales para clientes con saldo asignado. */
+  issueCards: boolean;
+}
+
+export const DEFAULT_BUSINESS_FEATURES: BusinessFeatures = {
+  receiveBreb: true,
+  sendBreb: false,
+  issueCards: false,
+};
+
+export interface BusinessDocumentRef {
+  mime: string;
+  storageKey: string;
+  uploadedAt: Date;
+}
 
 export interface BusinessProfile {
   legalName: string;
   /** NIT sin dígito de verificación ni puntos. */
   nit: string;
   representativeName: string;
+  representativeDocType?: 'CC' | 'CE' | 'PA' | 'NIT';
+  representativeDocNumber?: string;
+  address?: string;
+  city?: string;
   status: BusinessStatus;
+  features?: BusinessFeatures;
+  documents?: {
+    idFront?: BusinessDocumentRef | null;
+    idBack?: BusinessDocumentRef | null;
+  };
+  inviteId?: string | null;
   reviewedAt?: Date | null;
   reviewedBy?: string | null;
   reviewNote?: string | null;
+}
+
+export interface BusinessInvite {
+  id: string;
+  tokenHash: string;
+  hintEmail?: string | null;
+  hintCompanyName?: string | null;
+  note?: string | null;
+  createdBy: string;
+  createdAt: Date;
+  expiresAt: Date;
+  usedAt?: Date | null;
+  usedByUserId?: string | null;
+  revokedAt?: Date | null;
 }
 
 export interface Device {

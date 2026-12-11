@@ -10,26 +10,48 @@ import { AdminSessionProvider, useSession, useStreamEvent } from "@/lib/admin/se
 import { getAdminApiBase, setMockMode } from "@/lib/admin/api";
 import { cx, css as s, errorMessage, ToastProvider, useToast } from "./ui";
 
-const NAV: { group: string; items: { href: string; label: string; perm: Permission; countKey?: "compliance" | "savings" | "loans" }[] }[] = [
+type AdminVertical = "personas" | "empresas";
+const VERTICAL_KEY = "neo_admin_vertical";
+
+type NavGroup = { group: string; items: { href: string; label: string; perm: Permission; countKey?: "compliance" | "savings" | "loans" }[] };
+
+const PERSONAS_NAV: NavGroup[] = [
   {
-    group: "Operación",
+    group: "Operación · Personas",
     items: [
       { href: "/admin-portal/", label: "Resumen", perm: "dashboard:read" },
-      { href: "/admin-portal/customers/", label: "Clientes", perm: "dashboard:read" },
+      { href: "/admin-portal/customers/", label: "Clientes (Personas)", perm: "dashboard:read" },
       { href: "/admin-portal/transactions/", label: "Transacciones", perm: "dashboard:read" },
       { href: "/admin-portal/cards/", label: "Tarjetas virtuales", perm: "dashboard:read" },
-      { href: "/admin-portal/empresas/", label: "Neo Empresas", perm: "dashboard:read" },
       { href: "/admin-portal/compliance/", label: "Cumplimiento", perm: "compliance:read", countKey: "compliance" },
     ],
   },
   {
-    group: "Finanzas",
+    group: "Finanzas · Personas",
     items: [
       { href: "/admin-portal/treasury/", label: "Tesorería", perm: "treasury:read" },
       { href: "/admin-portal/pix/", label: "Pix (BRL)", perm: "dashboard:read" },
       { href: "/admin-portal/savings/", label: "Bolsillo de Ahorros", perm: "treasury:read", countKey: "savings" },
       { href: "/admin-portal/loans/", label: "Préstamos y Pagarés", perm: "treasury:read", countKey: "loans" },
       { href: "/admin-portal/limits/", label: "Límites", perm: "dashboard:read" },
+    ],
+  },
+  {
+    group: "Sistema",
+    items: [
+      { href: "/admin-portal/providers/", label: "Conexiones", perm: "dashboard:read" },
+      { href: "/admin-portal/audit/", label: "Audit log", perm: "audit:read" },
+      { href: "/admin-portal/users/", label: "Usuarios admin", perm: "admins:manage" },
+    ],
+  },
+];
+
+const EMPRESAS_NAV: NavGroup[] = [
+  {
+    group: "Operación · Empresas",
+    items: [
+      { href: "/admin-portal/empresas/", label: "Empresas y solicitudes", perm: "dashboard:read" },
+      { href: "/admin-portal/empresas/?tab=invites", label: "Links de registro", perm: "dashboard:read" },
     ],
   },
   {
@@ -66,6 +88,8 @@ function Gate({ children }: { children: React.ReactNode }) {
   const pathname = normalize(usePathname());
   const router = useRouter();
   const isLogin = pathname === LOGIN_PATH;
+  const [vertical, setVertical] = useState<AdminVertical | null>(null);
+  const [verticalReady, setVerticalReady] = useState(false);
 
   useEffect(() => {
     if (!ready) return;
@@ -73,12 +97,133 @@ function Gate({ children }: { children: React.ReactNode }) {
     if (admin && isLogin) router.replace("/admin-portal/");
   }, [ready, admin, isLogin, router]);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const saved = sessionStorage.getItem(VERTICAL_KEY);
+        if (saved === "personas" || saved === "empresas") setVertical(saved);
+        else if (pathname.startsWith("/admin-portal/empresas/")) setVertical("empresas");
+      } catch {
+        /* ignore */
+      }
+      setVerticalReady(true);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [pathname]);
+
+  const chooseVertical = useCallback(
+    (v: AdminVertical) => {
+      try {
+        sessionStorage.setItem(VERTICAL_KEY, v);
+      } catch {
+        /* ignore */
+      }
+      setVertical(v);
+      router.push(v === "empresas" ? "/admin-portal/empresas/" : "/admin-portal/");
+    },
+    [router],
+  );
+
   if (isLogin) return <>{children}</>;
-  if (!ready || !admin) return <div className={s.loaderPage}>Cargando portal…</div>;
-  return <Shell pathname={pathname}>{children}</Shell>;
+  if (!ready || !admin || !verticalReady) return <div className={s.loaderPage}>Cargando portal…</div>;
+  if (!vertical) return <VerticalPicker adminName={admin.name} onSelect={chooseVertical} />;
+  return (
+    <Shell pathname={pathname} vertical={vertical} onSwitchVertical={chooseVertical}>
+      {children}
+    </Shell>
+  );
 }
 
-function Shell({ children, pathname }: { children: React.ReactNode; pathname: string }) {
+function VerticalPicker({ adminName, onSelect }: { adminName: string; onSelect: (v: AdminVertical) => void }) {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+        background: "radial-gradient(circle at top, #172359 0%, #0b1238 65%)",
+      }}
+    >
+      <div style={{ width: "100%", maxWidth: 820 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
+          <Isotype size={28} />
+          <span style={{ color: "#f4f6ff", fontWeight: 800, fontSize: 20 }}>neo · Back-office</span>
+        </div>
+        <h1 style={{ color: "#ffffff", fontSize: 28, margin: "0 0 8px" }}>Hola, {adminName}</h1>
+        <p style={{ color: "rgba(244,246,255,0.72)", margin: "0 0 28px", fontSize: 15 }}>
+          ¿A qué módulo deseas ingresar? Puedes cambiar entre Personas y Empresas en cualquier momento desde el menú lateral.
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 18 }}>
+          <button
+            type="button"
+            onClick={() => onSelect("personas")}
+            style={{
+              textAlign: "left",
+              padding: 24,
+              borderRadius: 16,
+              background: "#141e52",
+              border: "1px solid rgba(143,160,255,0.28)",
+              color: "#f4f6ff",
+              cursor: "pointer",
+              display: "grid",
+              gap: 10,
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#8fa0ff" }}>
+              App iOS · Retail
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>Personas</div>
+            <div style={{ fontSize: 14, lineHeight: 1.5, color: "rgba(244,246,255,0.74)" }}>
+              Usuarios que se registran desde la app con KYC (Sumsub), llaves Bre-B, tarjetas virtuales, Bolsillo de Ahorros, Préstamos,
+              envíos Bre-B y Pix.
+            </div>
+            <div style={{ marginTop: 6, fontWeight: 700, color: "#8fa0ff" }}>Entrar a Personas →</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelect("empresas")}
+            style={{
+              textAlign: "left",
+              padding: 24,
+              borderRadius: 16,
+              background: "#141e52",
+              border: "1px solid rgba(255,106,61,0.45)",
+              color: "#f4f6ff",
+              cursor: "pointer",
+              display: "grid",
+              gap: 10,
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#ff8c69" }}>
+              Portal B2B · empresas.neolatam.com
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>Empresas</div>
+            <div style={{ fontSize: 14, lineHeight: 1.5, color: "rgba(244,246,255,0.74)" }}>
+              Genera links únicos de registro con verificación y documento por ambos lados, aprueba empresas, controla bloqueos/funciones,
+              QRs Bre-B, envíos y tarjetas para clientes.
+            </div>
+            <div style={{ marginTop: 6, fontWeight: 700, color: "#ff8c69" }}>Entrar a Empresas →</div>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Shell({
+  children,
+  pathname,
+  vertical,
+  onSwitchVertical,
+}: {
+  children: React.ReactNode;
+  pathname: string;
+  vertical: AdminVertical;
+  onSwitchVertical: (v: AdminVertical) => void;
+}) {
   const { admin, can, logout, streamStatus, expiresAt, mock, api } = useSession();
   const [open, setOpen] = useState(false);
   const [complianceCount, setComplianceCount] = useState(0);
@@ -128,8 +273,13 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
   }, [refreshCounts, pathname]);
   useStreamEvent(["compliance.alert", "beneficiary.review_required", "transaction.created"], () => void refreshCounts());
 
-  const current = NAV.flatMap((g) => g.items)
-    .filter((i) => (i.href === "/admin-portal/" ? pathname === i.href : pathname.startsWith(i.href)))
+  const navGroups = vertical === "empresas" ? EMPRESAS_NAV : PERSONAS_NAV;
+  const current = navGroups
+    .flatMap((g) => g.items)
+    .filter((i) => {
+      const base = i.href.split("?")[0];
+      return base === "/admin-portal/" ? pathname === base : pathname.startsWith(base);
+    })
     .at(0);
   const minsLeft = expiresAt ? Math.max(0, Math.round((expiresAt - now) / 60_000)) : 0;
   const initials = (admin?.name ?? "?")
@@ -146,10 +296,44 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
           <Isotype size={24} />
           <span>
             neo
-            <small>Back-office</small>
+            <small>Back-office · {vertical === "empresas" ? "Empresas" : "Personas"}</small>
           </span>
         </div>
-        {NAV.map((g) => {
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, margin: "0 12px 14px", padding: 3, borderRadius: 10, background: "rgba(255,255,255,0.06)" }}>
+          <button
+            type="button"
+            onClick={() => onSwitchVertical("personas")}
+            style={{
+              border: 0,
+              borderRadius: 7,
+              padding: "6px 8px",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+              background: vertical === "personas" ? "#2b3bff" : "transparent",
+              color: vertical === "personas" ? "#fff" : "rgba(244,246,255,0.7)",
+            }}
+          >
+            Personas
+          </button>
+          <button
+            type="button"
+            onClick={() => onSwitchVertical("empresas")}
+            style={{
+              border: 0,
+              borderRadius: 7,
+              padding: "6px 8px",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+              background: vertical === "empresas" ? "#ff6a3d" : "transparent",
+              color: vertical === "empresas" ? "#fff" : "rgba(244,246,255,0.7)",
+            }}
+          >
+            Empresas
+          </button>
+        </div>
+        {navGroups.map((g) => {
           const items = g.items.filter((i) => can(i.perm));
           if (!items.length) return null;
           return (
@@ -243,7 +427,19 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
           <button type="button" id="admin-password" className={cx(s.btn, s.btnSm, s.btnGhost)} onClick={() => setPwOpen(true)}>
             Contraseña
           </button>
-          <button type="button" id="admin-logout" className={cx(s.btn, s.btnSm)} onClick={() => void logout()}>
+          <button
+            type="button"
+            id="admin-logout"
+            className={cx(s.btn, s.btnSm)}
+            onClick={() => {
+              try {
+                sessionStorage.removeItem(VERTICAL_KEY);
+              } catch {
+                /* ignore */
+              }
+              void logout();
+            }}
+          >
             Salir
           </button>
         </header>

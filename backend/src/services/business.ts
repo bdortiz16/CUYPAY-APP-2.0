@@ -1,5 +1,16 @@
-import { randomUUID } from 'node:crypto';
-import type { BrebKey, BusinessStatus, Transaction, User } from '../domain/types.js';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import {
+  DEFAULT_BUSINESS_FEATURES,
+  type BrebKey,
+  type BusinessDocumentRef,
+  type BusinessFeatures,
+  type BusinessInvite,
+  type BusinessStatus,
+  type Transaction,
+  type User,
+} from '../domain/types.js';
 import { newId } from '../lib/clock.js';
 import { assertDeliverableEmail } from '../lib/email-validator.js';
 import { AppError } from '../lib/errors.js';
@@ -8,6 +19,34 @@ import type { AdminContext, AuditService } from './admin/audit.js';
 import type { DepositService } from './deposits.js';
 import type { ServiceDeps } from './deps.js';
 import type { LedgerService } from './ledger.js';
+
+const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
+
+const ALLOWED_DOC_MIMES: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+const MAX_DOC_BYTES = 3 * 1024 * 1024; // 3 MB por cara
+
+function parseImageDataUrl(raw: string, field: string): { mime: string; ext: string; data: Buffer } {
+  const m = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\r\n]+)$/.exec(raw.trim());
+  if (!m) throw new AppError('VALIDATION_ERROR', 'Formato de imagen inválido (usa JPG, PNG o WebP).', { field });
+  const mime = m[1]!.toLowerCase();
+  const ext = ALLOWED_DOC_MIMES[mime];
+  if (!ext) throw new AppError('VALIDATION_ERROR', 'Solo se permiten imágenes JPG, PNG o WebP.', { field });
+  const data = Buffer.from(m[2]!.replace(/\s+/g, ''), 'base64');
+  if (data.length < 100 || data.length > MAX_DOC_BYTES) {
+    throw new AppError('VALIDATION_ERROR', 'La imagen debe pesar máximo 3 MB.', { field });
+  }
+  return { mime: mime === 'image/jpg' ? 'image/jpeg' : mime, ext, data };
+}
+
+function docStoreDir(): string | null {
+  const storePath = process.env.STORE_PATH || (process.env.NODE_ENV === 'test' ? null : '/tmp/cuypay_store.json');
+  return storePath ? join(dirname(storePath), 'business-docs') : null;
+}
 
 export type BusinessKeyKind = 'name' | 'document' | 'number';
 
@@ -160,6 +199,9 @@ export class BusinessService {
     if (!user?.business || !this.auth.checkPassword(user, input.password)) {
       throw new AppError('UNAUTHORIZED', 'Correo o contraseña incorrectos');
     }
+    if (user.business.status === 'blocked' || user.business.status === 'suspended') {
+      throw new AppError('FORBIDDEN', 'Tu cuenta de empresa está suspendida o bloqueada. Escríbenos a empresas@neolatam.com.');
+    }
     if (user.business.status === 'email_pending') return this.auth.sendEmailCode(user, 'email_verify');
     return this.auth.sendEmailCode(user, 'login_step_up');
   }
@@ -170,6 +212,9 @@ export class BusinessService {
     const consumed = await this.auth.consumeEmailCode(input.otpId, input.code, 'login_step_up');
     const user = consumed.userId ? await this.d.repos.users.byId(consumed.userId) : null;
     if (!user?.business) throw new AppError('UNAUTHORIZED', 'Cuenta no encontrada');
+    if (user.business.status === 'blocked' || user.business.status === 'suspended') {
+      throw new AppError('FORBIDDEN', 'Tu cuenta de empresa está suspendida o bloqueada.');
+    }
     return this.auth.issueWebSession(user);
   }
 
@@ -177,6 +222,10 @@ export class BusinessService {
 
   private requireBusiness(user: User): asserts user is User & { business: NonNullable<User['business']> } {
     if (!user.business) throw new AppError('FORBIDDEN', 'Esta sesión no corresponde a una cuenta de empresa');
+  }
+
+  effectiveFeatures(user: User): BusinessFeatures {
+    return { ...DEFAULT_BUSINESS_FEATURES, ...(user.business?.features ?? {}) };
   }
 
   async overview(user: User) {
@@ -203,9 +252,18 @@ export class BusinessService {
       legalName: b.legalName,
       nit: b.nit,
       representativeName: b.representativeName,
+      representativeDocType: b.representativeDocType ?? null,
+      representativeDocNumber: b.representativeDocNumber ?? null,
+      address: b.address ?? null,
+      city: b.city ?? null,
       email: user.email,
       phone: user.phone,
       status: b.status,
+      features: this.effectiveFeatures(user),
+      documents: {
+        hasFront: Boolean(b.documents?.idFront),
+        hasBack: Boolean(b.documents?.idBack),
+      },
       reviewNote: b.reviewNote ?? null,
       createdAt: user.createdAt.toISOString(),
     };
@@ -265,7 +323,10 @@ export class BusinessService {
   async createKey(user: User, input: { kind: BusinessKeyKind; value: string }): Promise<BusinessKeyView> {
     this.requireBusiness(user);
     if (user.business.status !== 'approved') {
-      throw new AppError('KYC_PENDING', 'Tu empresa aún está en revisión. Podrás crear la llave cuando sea aprobada.');
+      throw new AppError('KYC_PENDING', 'Tu empresa no está habilitada para crear llaves en este momento.');
+    }
+    if (!this.effectiveFeatures(user).receiveBreb) {
+      throw new AppError('FORBIDDEN', 'El recaudo Bre-B está desactivado para tu empresa.');
     }
     if (!this.d.mono?.createCollection) {
       throw new AppError('PROVIDER_ERROR', 'El recaudo Bre-B no está disponible en este momento.', { provider: 'mono' });
@@ -460,5 +521,352 @@ export class BusinessService {
     });
     this.d.logger.info({ userId: user.id, nit, admin: ctx.admin.email }, 'business created by admin');
     return { ...this.presentProfile(user), key: null, balanceMinor: '0' };
+  }
+
+  // ───────────── Documentos (almacenamiento privado) ─────────────
+
+  private readonly memDocs = new Map<string, Buffer>();
+
+  private saveDoc(storageKey: string, data: Buffer): void {
+    const dir = docStoreDir();
+    if (!dir) {
+      this.memDocs.set(storageKey, data);
+      return;
+    }
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, storageKey), data);
+  }
+
+  private readDoc(storageKey: string): Buffer | null {
+    const dir = docStoreDir();
+    if (!dir) return this.memDocs.get(storageKey) ?? null;
+    const full = join(dir, storageKey);
+    return existsSync(full) ? readFileSync(full) : null;
+  }
+
+  // ───────────── Links de invitación (onboarding B2B) ─────────────
+
+  private presentInvite(inv: BusinessInvite) {
+    const now = this.d.clock.now();
+    const status = inv.revokedAt
+      ? 'revoked'
+      : inv.usedAt
+        ? 'used'
+        : inv.expiresAt.getTime() < now.getTime()
+          ? 'expired'
+          : 'active';
+    return {
+      id: inv.id,
+      hintEmail: inv.hintEmail ?? null,
+      hintCompanyName: inv.hintCompanyName ?? null,
+      note: inv.note ?? null,
+      status,
+      createdBy: inv.createdBy,
+      createdAt: inv.createdAt.toISOString(),
+      expiresAt: inv.expiresAt.toISOString(),
+      usedAt: inv.usedAt?.toISOString() ?? null,
+      usedByUserId: inv.usedByUserId ?? null,
+      revokedAt: inv.revokedAt?.toISOString() ?? null,
+    };
+  }
+
+  async adminCreateInvite(
+    ctx: AdminContext,
+    input: { hintEmail?: string; hintCompanyName?: string; note?: string; expiresInDays?: number },
+  ) {
+    const now = this.d.clock.now();
+    const days = Math.min(Math.max(input.expiresInDays ?? 7, 1), 30);
+    const token = randomBytes(24).toString('base64url');
+    const invite: BusinessInvite = {
+      id: newId('binv', now),
+      tokenHash: sha256Hex(token),
+      hintEmail: input.hintEmail?.trim().toLowerCase() || null,
+      hintCompanyName: input.hintCompanyName?.trim() || null,
+      note: input.note?.trim() || null,
+      createdBy: ctx.admin.email,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + days * 86_400_000),
+      usedAt: null,
+      usedByUserId: null,
+      revokedAt: null,
+    };
+    await this.d.repos.businessInvites.create(invite);
+    await this.audit.record(ctx, {
+      action: 'business.invite_create',
+      targetType: 'customer',
+      targetId: invite.id,
+      reason: invite.note || invite.hintCompanyName || invite.hintEmail || 'Invitación Neo Empresas',
+    });
+    return {
+      invite: this.presentInvite(invite),
+      token,
+      url: `https://empresas.neolatam.com/registro/?token=${encodeURIComponent(token)}`,
+    };
+  }
+
+  async adminListInvites() {
+    const all = await this.d.repos.businessInvites.listAll();
+    return all.map((i) => this.presentInvite(i));
+  }
+
+  async adminRevokeInvite(ctx: AdminContext, inviteId: string, reason: string) {
+    const inv = await this.d.repos.businessInvites.byId(inviteId);
+    if (!inv) throw new AppError('NOT_FOUND', 'Invitación no encontrada');
+    if (inv.usedAt) throw new AppError('CONFLICT', 'La invitación ya fue utilizada');
+    inv.revokedAt = this.d.clock.now();
+    await this.d.repos.businessInvites.update(inv);
+    await this.audit.record(ctx, {
+      action: 'business.invite_revoke',
+      targetType: 'customer',
+      targetId: inv.id,
+      reason,
+    });
+    return this.presentInvite(inv);
+  }
+
+  private async requireValidInvite(token: string): Promise<BusinessInvite> {
+    const inv = await this.d.repos.businessInvites.byTokenHash(sha256Hex(token.trim()));
+    const now = this.d.clock.now();
+    if (!inv || inv.revokedAt || inv.usedAt || inv.expiresAt.getTime() < now.getTime()) {
+      throw new AppError('NOT_FOUND', 'Este enlace de registro no es válido, ya fue usado o expiró.');
+    }
+    return inv;
+  }
+
+  async getInviteInfo(token: string) {
+    const inv = await this.requireValidInvite(token);
+    return {
+      valid: true as const,
+      hintEmail: inv.hintEmail ?? null,
+      hintCompanyName: inv.hintCompanyName ?? null,
+      expiresAt: inv.expiresAt.toISOString(),
+    };
+  }
+
+  async inviteSendEmailOtp(token: string, rawEmail: string) {
+    await this.requireValidInvite(token);
+    const email = await assertDeliverableEmail(rawEmail.trim().toLowerCase(), {
+      isLive: this.d.config.PROVIDERS_MODE === 'live',
+    });
+    if (await this.d.repos.users.byEmail(email)) {
+      throw new AppError('ACCOUNT_EXISTS', 'Ya existe una cuenta registrada con este correo.');
+    }
+    return this.auth.sendInviteEmailCode(email);
+  }
+
+  async inviteVerifyEmailOtp(token: string, otpId: string, rawEmail: string, code: string) {
+    await this.requireValidInvite(token);
+    await this.auth.verifyInviteEmailCode(otpId, rawEmail.trim().toLowerCase(), code);
+    return { verified: true as const };
+  }
+
+  async inviteSendPhoneOtp(token: string, rawPhone: string) {
+    await this.requireValidInvite(token);
+    const phone = normalizePhone(rawPhone);
+    if (await this.d.repos.users.byPhone(phone)) {
+      throw new AppError('ACCOUNT_EXISTS', 'Ya existe una cuenta registrada con este celular.');
+    }
+    return this.auth.sendInvitePhoneCode(phone);
+  }
+
+  async inviteVerifyPhoneOtp(token: string, otpId: string, rawPhone: string, code: string) {
+    await this.requireValidInvite(token);
+    const phone = normalizePhone(rawPhone);
+    await this.auth.verifyInvitePhoneCode(otpId, phone, code);
+    return { verified: true as const };
+  }
+
+  async completeInviteRegistration(
+    token: string,
+    input: {
+      legalName: string;
+      nit: string;
+      address: string;
+      city: string;
+      representativeName: string;
+      representativeDocType: 'CC' | 'CE' | 'PA' | 'NIT';
+      representativeDocNumber: string;
+      email: string;
+      emailOtpId: string;
+      phone: string;
+      phoneOtpId: string;
+      password: string;
+      idFrontDataUrl: string;
+      idBackDataUrl: string;
+    },
+  ) {
+    const inv = await this.requireValidInvite(token);
+    const legalName = input.legalName.trim().replace(/\s+/g, ' ');
+    const representativeName = input.representativeName.trim().replace(/\s+/g, ' ');
+    const address = input.address.trim();
+    const city = input.city.trim();
+    const repDocNumber = input.representativeDocNumber.trim().replace(/\s+/g, '');
+    if (legalName.length < 3) throw new AppError('VALIDATION_ERROR', 'Razón social inválida', { field: 'legalName' });
+    if (representativeName.split(' ').length < 2) {
+      throw new AppError('VALIDATION_ERROR', 'Escribe nombre y apellido del representante', { field: 'representativeName' });
+    }
+    if (address.length < 5) throw new AppError('VALIDATION_ERROR', 'Dirección inválida', { field: 'address' });
+    if (city.length < 2) throw new AppError('VALIDATION_ERROR', 'Ciudad inválida', { field: 'city' });
+    if (repDocNumber.length < 5) throw new AppError('VALIDATION_ERROR', 'Número de documento inválido', { field: 'representativeDocNumber' });
+
+    const nit = normalizeNit(input.nit);
+    const phone = normalizePhone(input.phone);
+    assertPassword(input.password);
+    const email = await assertDeliverableEmail(input.email.trim().toLowerCase(), {
+      isLive: this.d.config.PROVIDERS_MODE === 'live',
+    });
+
+    const front = parseImageDataUrl(input.idFrontDataUrl, 'idFrontDataUrl');
+    const back = parseImageDataUrl(input.idBackDataUrl, 'idBackDataUrl');
+
+    if (await this.d.repos.users.byEmail(email)) {
+      throw new AppError('ACCOUNT_EXISTS', 'Ya existe una cuenta con este correo.');
+    }
+    if (await this.d.repos.users.byPhone(phone)) {
+      throw new AppError('ACCOUNT_EXISTS', 'Ya existe una cuenta con este celular.');
+    }
+    const duplicateNit = (await this.d.repos.users.listAll()).find(
+      (u) => u.business && u.business.nit === nit && u.business.status !== 'rejected',
+    );
+    if (duplicateNit) throw new AppError('ACCOUNT_EXISTS', 'Ya existe una cuenta de empresa con este NIT.');
+
+    await this.auth.consumeVerifiedInviteOtp(input.emailOtpId, 'email', email);
+    await this.auth.consumeVerifiedInviteOtp(input.phoneOtpId, 'phone', phone);
+
+    const now = this.d.clock.now();
+    const userId = newId('usr', now);
+    const [first, ...rest] = representativeName.split(' ');
+    const frontKey = `${userId}-front.${front.ext}`;
+    const backKey = `${userId}-back.${back.ext}`;
+    this.saveDoc(frontKey, front.data);
+    this.saveDoc(backKey, back.data);
+
+    const idFront: BusinessDocumentRef = { mime: front.mime, storageKey: frontKey, uploadedAt: now };
+    const idBack: BusinessDocumentRef = { mime: back.mime, storageKey: backKey, uploadedAt: now };
+
+    const user: User = {
+      id: userId,
+      phone,
+      email,
+      emailVerifiedAt: now,
+      phoneVerifiedAt: now,
+      firstName: first!,
+      lastName: rest.join(' '),
+      country: 'CO',
+      kycStatus: 'pending',
+      tier: 'basic',
+      passwordHash: this.auth.passwordHashFor(userId, input.password),
+      business: {
+        legalName,
+        nit,
+        address,
+        city,
+        representativeName,
+        representativeDocType: input.representativeDocType,
+        representativeDocNumber: repDocNumber,
+        status: 'pending_review',
+        features: { ...DEFAULT_BUSINESS_FEATURES },
+        documents: { idFront, idBack },
+        inviteId: inv.id,
+      },
+      createdAt: now,
+      updatedAt: now,
+    } as User;
+
+    await this.d.repos.users.create(user);
+    inv.usedAt = now;
+    inv.usedByUserId = user.id;
+    await this.d.repos.businessInvites.update(inv);
+    this.d.logger.info({ userId: user.id, nit, inviteId: inv.id }, 'business onboarding submitted via invite');
+    return this.presentProfile(user);
+  }
+
+  // ───────────── Detalle y control granular en Admin ─────────────
+
+  async adminGet(userId: string) {
+    const user = await this.d.repos.users.byId(userId);
+    if (!user?.business) throw new AppError('NOT_FOUND', 'Empresa no encontrada');
+    const wallet = await this.ledger.wallet(user.id, 'COP');
+    const keys = (await this.d.repos.brebKeys.listByUser(user.id))
+      .filter((k) => k.provider === 'mono' && k.status !== 'replaced')
+      .map((k) => this.presentKey(k));
+    const txns = await this.d.repos.transactions.listByUser(user.id, { currency: 'COP', limit: 30 });
+    return {
+      ...this.presentProfile(user),
+      balanceMinor: wallet.availableMinor.toString(),
+      heldMinor: wallet.heldMinor.toString(),
+      key: keys[0] ?? null,
+      keys,
+      recentTransactions: txns.map((t) => this.presentPayment(t)),
+    };
+  }
+
+  async adminGetDocument(userId: string, side: 'front' | 'back'): Promise<{ mime: string; data: Buffer }> {
+    const user = await this.d.repos.users.byId(userId);
+    if (!user?.business) throw new AppError('NOT_FOUND', 'Empresa no encontrada');
+    const ref = side === 'front' ? user.business.documents?.idFront : user.business.documents?.idBack;
+    if (!ref) throw new AppError('NOT_FOUND', 'Documento no cargado');
+    const data = this.readDoc(ref.storageKey);
+    if (!data) throw new AppError('NOT_FOUND', 'Archivo de documento no encontrado');
+    return { mime: ref.mime, data };
+  }
+
+  async adminSetStatus(
+    ctx: AdminContext,
+    userId: string,
+    status: 'approved' | 'suspended' | 'blocked',
+    reason: string,
+  ) {
+    const user = await this.d.repos.users.byId(userId);
+    if (!user?.business) throw new AppError('NOT_FOUND', 'Empresa no encontrada');
+    const now = this.d.clock.now();
+    user.business.status = status;
+    user.business.reviewedAt = now;
+    user.business.reviewedBy = ctx.admin.email;
+    user.business.reviewNote = reason.trim();
+    if (status === 'approved') {
+      user.kycStatus = 'approved';
+      user.tier = 'full';
+    }
+    user.updatedAt = now;
+    await this.d.repos.users.update(user);
+    if (status === 'suspended' || status === 'blocked') {
+      const devices = await this.d.repos.devices.listByUser(user.id);
+      for (const dev of devices) {
+        if (!dev.revokedAt) {
+          dev.revokedAt = now;
+          await this.d.repos.devices.update(dev);
+        }
+      }
+    }
+    await this.audit.record(ctx, {
+      action: `business.status_${status}`,
+      targetType: 'customer',
+      targetId: userId,
+      reason: reason.trim(),
+    });
+    return this.presentProfile(user);
+  }
+
+  async adminSetFeatures(
+    ctx: AdminContext,
+    userId: string,
+    patch: Partial<BusinessFeatures>,
+    reason: string,
+  ) {
+    const user = await this.d.repos.users.byId(userId);
+    if (!user?.business) throw new AppError('NOT_FOUND', 'Empresa no encontrada');
+    const next: BusinessFeatures = { ...this.effectiveFeatures(user), ...patch };
+    user.business.features = next;
+    user.updatedAt = this.d.clock.now();
+    await this.d.repos.users.update(user);
+    await this.audit.record(ctx, {
+      action: 'business.features_update',
+      targetType: 'customer',
+      targetId: userId,
+      reason: reason.trim(),
+      after: { features: next },
+    });
+    return this.presentProfile(user);
   }
 }

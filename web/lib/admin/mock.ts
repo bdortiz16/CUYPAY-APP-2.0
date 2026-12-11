@@ -2043,6 +2043,21 @@ export function createMockApi(): AdminApi {
       await latency();
       return { items: clone(mockBusinesses.filter((b) => !status || b.status === status)) };
     },
+    async business(bid) {
+      await latency();
+      const b = mockBusinesses.find((x) => x.id === bid);
+      if (!b) throw new ApiError(404, "NOT_FOUND", "Empresa no encontrada.");
+      return clone({
+        ...b,
+        heldMinor: "0",
+        keys: b.key ? [b.key] : [],
+        recentTransactions: [],
+      });
+    },
+    async businessDocumentBlob() {
+      await latency();
+      return new Blob(["demo"], { type: "image/png" });
+    },
     async createBusiness(input) {
       await latency();
       requirePerm("compliance:decide");
@@ -2054,6 +2069,8 @@ export function createMockApi(): AdminApi {
         email: input.email.trim().toLowerCase(),
         phone: input.phone,
         status: "approved",
+        features: { receiveBreb: true, sendBreb: false, issueCards: false },
+        documents: { hasFront: false, hasBack: false },
         reviewNote: input.note?.trim() || "Creada desde portal admin",
         createdAt: new Date().toISOString(),
         balanceMinor: "0",
@@ -2074,10 +2091,75 @@ export function createMockApi(): AdminApi {
       audit(decision === "approved" ? "business.approve" : "business.reject", "customer", bid, reason);
       return clone(b);
     },
+    async setBusinessStatus(bid, status, reason) {
+      await latency();
+      requirePerm("customers:freeze");
+      requireReason(reason);
+      const b = mockBusinesses.find((x) => x.id === bid);
+      if (!b) throw new ApiError(404, "NOT_FOUND", "Empresa no encontrada.");
+      b.status = status;
+      b.reviewNote = reason;
+      audit(`business.status_${status}`, "customer", bid, reason);
+      return clone(b);
+    },
+    async setBusinessFeatures(bid, patch, reason) {
+      await latency();
+      requirePerm("compliance:decide");
+      requireReason(reason);
+      const b = mockBusinesses.find((x) => x.id === bid);
+      if (!b) throw new ApiError(404, "NOT_FOUND", "Empresa no encontrada.");
+      b.features = { receiveBreb: true, sendBreb: false, issueCards: false, ...(b.features ?? {}), ...patch };
+      audit("business.features_update", "customer", bid, reason);
+      return clone(b);
+    },
     async reconcileBusinesses() {
       await latency();
       requirePerm("treasury:write");
       return { keys: mockBusinesses.filter((b) => b.key).length, credited: 0 };
+    },
+    async businessInvites() {
+      await latency();
+      return { items: [] };
+    },
+    async createBusinessInvite(input) {
+      await latency();
+      requirePerm("compliance:decide");
+      const token = `demo_${Date.now()}`;
+      return {
+        invite: {
+          id: `binv_${Date.now()}`,
+          hintEmail: input.hintEmail || null,
+          hintCompanyName: input.hintCompanyName || null,
+          note: input.note || null,
+          status: "active",
+          createdBy: current?.email ?? "admin@neolatam.com",
+          createdAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          usedAt: null,
+          usedByUserId: null,
+          revokedAt: null,
+        },
+        token,
+        url: `https://empresas.neolatam.com/registro/?token=${token}`,
+      };
+    },
+    async revokeBusinessInvite(id, reason) {
+      await latency();
+      requirePerm("compliance:decide");
+      requireReason(reason);
+      return {
+        id,
+        hintEmail: null,
+        hintCompanyName: null,
+        note: null,
+        status: "revoked",
+        createdBy: current?.email ?? "admin@neolatam.com",
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date().toISOString(),
+        usedAt: null,
+        usedByUserId: null,
+        revokedAt: new Date().toISOString(),
+      };
     },
 
     subscribe(onEvent, onStatus?: (st: StreamStatus) => void) {

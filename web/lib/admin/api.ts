@@ -6,6 +6,9 @@ import type {
   AdminPixKeysPage,
   AdminBeneficiary,
   AdminBusiness,
+  AdminBusinessDetail,
+  BusinessFeatures,
+  BusinessInviteDto,
   BusinessStatus,
   CreateBusinessInput,
   AdminCustomerDetail,
@@ -157,9 +160,21 @@ export interface AdminApi {
   rejectLoan(id: string, reason: string): Promise<{ loan: LoanDto; pool: LoanPoolSummaryDto }>;
 
   businesses(status?: BusinessStatus): Promise<{ items: AdminBusiness[] }>;
+  business(id: string): Promise<AdminBusinessDetail>;
+  businessDocumentBlob(id: string, side: "front" | "back"): Promise<Blob>;
   createBusiness(input: CreateBusinessInput): Promise<AdminBusiness>;
   reviewBusiness(id: string, decision: "approved" | "rejected", reason: string): Promise<AdminBusiness>;
+  setBusinessStatus(id: string, status: "approved" | "suspended" | "blocked", reason: string): Promise<AdminBusiness>;
+  setBusinessFeatures(id: string, patch: Partial<BusinessFeatures>, reason: string): Promise<AdminBusiness>;
   reconcileBusinesses(): Promise<{ keys: number; credited: number }>;
+  businessInvites(): Promise<{ items: BusinessInviteDto[] }>;
+  createBusinessInvite(input: {
+    hintEmail?: string;
+    hintCompanyName?: string;
+    note?: string;
+    expiresInDays?: number;
+  }): Promise<{ invite: BusinessInviteDto; token: string; url: string }>;
+  revokeBusinessInvite(id: string, reason: string): Promise<BusinessInviteDto>;
 
   /** Suscripción al stream SSE. Devuelve la función para cancelar. */
   subscribe(onEvent: (e: StreamEvent) => void, onStatus?: (s: StreamStatus) => void): () => void;
@@ -317,10 +332,20 @@ export function createHttpApi(baseUrl: string): AdminApi {
     approveLoan: (id, reason) => req("POST", `/admin/loans/${encodeURIComponent(id)}/approve`, { reason }),
     rejectLoan: (id, reason) => req("POST", `/admin/loans/${encodeURIComponent(id)}/reject`, { reason }),
     businesses: (status) => req("GET", `/admin/businesses${qs({ status })}`),
+    business: (id) => req("GET", `/admin/businesses/${encodeURIComponent(id)}`),
+    businessDocumentBlob: async (id, side) => (await raw("GET", `/admin/businesses/${encodeURIComponent(id)}/documents/${side}`)).blob(),
     createBusiness: (input) => req("POST", "/admin/businesses", input),
     reviewBusiness: (id, decision, reason) =>
       req("POST", `/admin/businesses/${encodeURIComponent(id)}/review`, { decision, reason }),
+    setBusinessStatus: (id, status, reason) =>
+      req("PATCH", `/admin/businesses/${encodeURIComponent(id)}/status`, { status, reason }),
+    setBusinessFeatures: (id, patch, reason) =>
+      req("PATCH", `/admin/businesses/${encodeURIComponent(id)}/features`, { ...patch, reason }),
     reconcileBusinesses: () => req("POST", "/admin/businesses/reconcile"),
+    businessInvites: () => req("GET", "/admin/business-invites"),
+    createBusinessInvite: (input) => req("POST", "/admin/business-invites", input),
+    revokeBusinessInvite: (id, reason) =>
+      req("POST", `/admin/business-invites/${encodeURIComponent(id)}/revoke`, { reason }),
 
     subscribe(onEvent, onStatus) {
       let es: EventSource | null = null;

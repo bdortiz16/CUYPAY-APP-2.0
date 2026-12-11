@@ -1286,6 +1286,137 @@ export class AuthService {
     return otp;
   }
 
+  /** Envía un código OTP al correo durante el registro por invitación (aún sin userId). */
+  async sendInviteEmailCode(email: string): Promise<{ otpId: string; maskedEmail: string; expiresAt: Date }> {
+    const now = this.d.clock.now();
+    const id = newId('otp', now);
+    const code = this.generateEmailOtpCode();
+    const expiresAt = new Date(now.getTime() + this.d.config.OTP_TTL_SECONDS * 1000);
+    await this.d.repos.otps.create({
+      id,
+      phone: '',
+      email,
+      userId: null,
+      purpose: 'email_verify',
+      channel: 'email',
+      verificationMode: 'local',
+      codeHash: this.hashOtp(id, code),
+      expiresAt,
+      attempts: 0,
+      verifiedAt: null,
+      consumedAt: null,
+      createdAt: now,
+    });
+    await this.d.emailOtp!.sendEmailOtp({
+      email,
+      code,
+      purpose: 'verify_email',
+      firstName: 'Neo Empresas',
+    });
+    return { otpId: id, maskedEmail: AuthService.maskEmail(email), expiresAt };
+  }
+
+  /** Verifica el código de correo de invitación (lo marca verificado para consumirlo al enviar el formulario). */
+  async verifyInviteEmailCode(otpId: string, email: string, code: string): Promise<void> {
+    const otp = await this.d.repos.otps.byId(otpId);
+    const now = this.d.clock.now();
+    if (!otp || otp.purpose !== 'email_verify' || otp.channel !== 'email' || otp.consumedAt || otp.email !== email) {
+      throw new AppError('OTP_INVALID', 'Código de correo inválido o vencido');
+    }
+    if (otp.expiresAt.getTime() < now.getTime()) throw new AppError('OTP_INVALID', 'El código venció. Pide uno nuevo.');
+    if (otp.attempts >= 5) throw new AppError('OTP_INVALID', 'Demasiados intentos. Pide un código nuevo.');
+    const expected = Buffer.from(otp.codeHash, 'hex');
+    const actual = Buffer.from(this.hashOtp(otp.id, code.trim()), 'hex');
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      otp.attempts += 1;
+      await this.d.repos.otps.update(otp);
+      throw new AppError('OTP_INVALID', 'Código de correo incorrecto');
+    }
+    otp.verifiedAt = now;
+    await this.d.repos.otps.update(otp);
+  }
+
+  /** Envía un código OTP al celular (WhatsApp/SMS/Twilio Verify) durante el registro por invitación. */
+  async sendInvitePhoneCode(phone: string): Promise<{ otpId: string; maskedPhone: string; expiresAt: Date }> {
+    const now = this.d.clock.now();
+    const id = newId('otp', now);
+    const code = this.generatePhoneOtpCode();
+    const expiresAt = new Date(now.getTime() + this.d.config.OTP_TTL_SECONDS * 1000);
+    const record: Otp = {
+      id,
+      phone,
+      email: null,
+      userId: null,
+      purpose: 'auth',
+      channel: 'sms',
+      verificationMode: 'local',
+      codeHash: this.hashOtp(id, code),
+      expiresAt,
+      attempts: 0,
+      verifiedAt: null,
+      consumedAt: null,
+      createdAt: now,
+    };
+    await this.d.repos.otps.create(record);
+    const dispatch = await this.d.otp.send(phone, code);
+    if (dispatch && (dispatch.verificationMode || dispatch.channel)) {
+      record.verificationMode = dispatch.verificationMode ?? record.verificationMode;
+      record.channel = dispatch.channel ?? record.channel;
+      await this.d.repos.otps.update(record);
+    }
+    return { otpId: id, maskedPhone: AuthService.maskPhone(phone), expiresAt };
+  }
+
+  /** Verifica el código de celular de invitación (soporta Twilio Verify y código local). */
+  async verifyInvitePhoneCode(otpId: string, phone: string, code: string): Promise<void> {
+    const otp = await this.d.repos.otps.byId(otpId);
+    const now = this.d.clock.now();
+    if (!otp || otp.purpose !== 'auth' || otp.consumedAt || otp.phone !== phone) {
+      throw new AppError('OTP_INVALID', 'Código de celular inválido o vencido');
+    }
+    if (otp.expiresAt.getTime() < now.getTime()) throw new AppError('OTP_INVALID', 'El código venció. Pide uno nuevo.');
+    if (otp.attempts >= 5) throw new AppError('OTP_INVALID', 'Demasiados intentos. Pide un código nuevo.');
+    if (otp.verificationMode === 'twilio_verify' && !otp.verifiedAt) {
+      const approved = this.d.otp.verifyExternal ? await this.d.otp.verifyExternal(otp.phone, code.trim()) : false;
+      if (!approved) {
+        otp.attempts += 1;
+        await this.d.repos.otps.update(otp);
+        throw new AppError('OTP_INVALID', 'Código de celular incorrecto');
+      }
+    } else if (!otp.verifiedAt) {
+      const expected = Buffer.from(otp.codeHash, 'hex');
+      const actual = Buffer.from(this.hashOtp(otp.id, code.trim()), 'hex');
+      if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+        otp.attempts += 1;
+        await this.d.repos.otps.update(otp);
+        throw new AppError('OTP_INVALID', 'Código de celular incorrecto');
+      }
+    }
+    otp.verifiedAt = now;
+    await this.d.repos.otps.update(otp);
+  }
+
+  /** Confirma que un OTP de invitación fue verificado para ese correo/celular y lo consume. */
+  async consumeVerifiedInviteOtp(otpId: string, kind: 'email' | 'phone', target: string): Promise<void> {
+    const otp = await this.d.repos.otps.byId(otpId);
+    const now = this.d.clock.now();
+    if (!otp || otp.consumedAt || !otp.verifiedAt) {
+      throw new AppError('OTP_INVALID', kind === 'email' ? 'Debes verificar tu correo primero.' : 'Debes verificar tu celular primero.');
+    }
+    if (kind === 'email' && (otp.channel !== 'email' || otp.email !== target)) {
+      throw new AppError('OTP_INVALID', 'El correo no coincide con el código verificado.');
+    }
+    if (kind === 'phone' && otp.phone !== target) {
+      throw new AppError('OTP_INVALID', 'El celular no coincide con el código verificado.');
+    }
+    // Ventana de 30 minutos desde que verificó el código hasta que termina de llenar el formulario.
+    if (now.getTime() - otp.verifiedAt.getTime() > 30 * 60_000) {
+      throw new AppError('OTP_INVALID', 'La verificación venció. Verifica nuevamente antes de enviar.');
+    }
+    otp.consumedAt = now;
+    await this.d.repos.otps.update(otp);
+  }
+
   /** Abre una sesión web (dispositivo virtual sin llave pública). */
   async issueWebSession(user: User): Promise<AuthSessionResult> {
     const now = this.d.clock.now();

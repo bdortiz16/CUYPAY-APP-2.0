@@ -187,8 +187,10 @@ function CodeStep({ kind, challenge, onBack, onDone }: { kind: "signup" | "login
 const STATUS_LABEL = {
   email_pending: { t: "Correo sin confirmar", c: s.pill },
   pending_review: { t: "En revisión", c: s.pillWarn },
-  approved: { t: "Aprobada", c: s.pillOk },
+  approved: { t: "Activa", c: s.pillOk },
   rejected: { t: "Rechazada", c: s.pillBad },
+  suspended: { t: "Suspendida", c: s.pillWarn },
+  blocked: { t: "Bloqueada", c: s.pillBad },
 } as const;
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {

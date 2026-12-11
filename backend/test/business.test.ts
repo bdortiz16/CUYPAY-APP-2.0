@@ -138,4 +138,111 @@ describe('Neo Empresas', () => {
     expect(key.status).toBe(200);
     expect(key.body.key).toMatch(/^@XT[A-Z0-9]{8}NORTE$/);
   });
+
+  it('invitación única → OTP correo/cel + doc frente/reverso → aprobación, switches y suspensión', async () => {
+    env = await makeEnv({ BREB_PAYOUT_PROVIDER: 'mono' });
+    const admin = await adminLogin(env, 'owner');
+
+    const invRes = await adminCall(env, admin.token, 'POST', '/v1/admin/business-invites', {
+      hintCompanyName: 'Comercializadora Andina SAS',
+      hintEmail: 'gerencia@andina.co',
+      note: 'Solicitud por correo',
+    });
+    expect(invRes.status).toBe(200);
+    const token = invRes.body.token as string;
+    expect(invRes.body.url).toContain('/registro/?token=');
+
+    const info = await json('GET', `/v1/business/invites/${token}`);
+    expect(info.status).toBe(200);
+    expect(info.body.hintCompanyName).toBe('Comercializadora Andina SAS');
+
+    // Verificar correo y celular
+    const eOtp = await json('POST', `/v1/business/invites/${token}/email-otp`, { email: 'gerencia@andina.co' });
+    expect(eOtp.status).toBe(200);
+    const eVer = await json('POST', `/v1/business/invites/${token}/email-otp/verify`, {
+      otpId: eOtp.body.otpId,
+      email: 'gerencia@andina.co',
+      code: '123456',
+    });
+    expect(eVer.status).toBe(200);
+
+    const pOtp = await json('POST', `/v1/business/invites/${token}/phone-otp`, { phone: '3123456789' });
+    expect(pOtp.status).toBe(200);
+    const pVer = await json('POST', `/v1/business/invites/${token}/phone-otp/verify`, {
+      otpId: pOtp.body.otpId,
+      phone: '3123456789',
+      code: '123456',
+    });
+    expect(pVer.status).toBe(200);
+
+    const fakeJpg = `data:image/jpeg;base64,${Buffer.alloc(256, 0xff).toString('base64')}`;
+    const done = await json('POST', `/v1/business/invites/${token}/complete`, {
+      legalName: 'Comercializadora Andina SAS',
+      nit: '901.888.777-3',
+      address: 'Calle 93 # 14-20 Of 401',
+      city: 'Bogotá',
+      representativeName: 'Laura Martínez',
+      representativeDocType: 'CC',
+      representativeDocNumber: '1020304050',
+      email: 'gerencia@andina.co',
+      emailOtpId: eOtp.body.otpId,
+      phone: '3123456789',
+      phoneOtpId: pOtp.body.otpId,
+      password: 'Andina2026!',
+      idFrontDataUrl: fakeJpg,
+      idBackDataUrl: fakeJpg,
+    });
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe('pending_review');
+    expect(done.body.documents).toEqual({ hasFront: true, hasBack: true });
+    const bizId = done.body.id as string;
+
+    // El link ya no se puede volver a usar
+    const reused = await json('GET', `/v1/business/invites/${token}`);
+    expect(reused.status).toBe(404);
+
+    // No aparece en Clientes de Personas
+    const personas = await adminCall(env, admin.token, 'GET', '/v1/admin/customers');
+    expect(personas.status).toBe(200);
+    expect(personas.body.items.find((c: { id: string }) => c.id === bizId)).toBeUndefined();
+
+    // Admin puede ver detalle y descargar ambos lados del documento
+    const det = await adminCall(env, admin.token, 'GET', `/v1/admin/businesses/${bizId}`);
+    expect(det.status).toBe(200);
+    expect(det.body.address).toBe('Calle 93 # 14-20 Of 401');
+    const docFront = await env.app.inject({
+      method: 'GET',
+      url: `/v1/admin/businesses/${bizId}/documents/front`,
+      headers: { authorization: `Bearer ${admin.token}` },
+    });
+    expect(docFront.statusCode).toBe(200);
+    expect(docFront.headers['content-type']).toContain('image/jpeg');
+
+    // Aprobar, apagar receiveBreb → bloquea llave; encender → permite; suspender → bloquea login
+    const appRes = await adminCall(env, admin.token, 'POST', `/v1/admin/businesses/${bizId}/review`, {
+      decision: 'approved',
+      reason: 'Documentos conformes',
+    });
+    expect(appRes.status).toBe(200);
+
+    const featOff = await adminCall(env, admin.token, 'PATCH', `/v1/admin/businesses/${bizId}/features`, {
+      receiveBreb: false,
+      sendBreb: true,
+      reason: 'Ajuste permisos',
+    });
+    expect(featOff.status).toBe(200);
+    expect(featOff.body.features).toEqual({ receiveBreb: false, sendBreb: true, issueCards: false });
+
+    const l1 = await json('POST', '/v1/business/login', { email: 'gerencia@andina.co', password: 'Andina2026!' });
+    const lv1 = await json('POST', '/v1/business/login/verify', { otpId: l1.body.otpId, code: '123456' });
+    const blockedKey = await json('POST', '/v1/business/key', { kind: 'name', value: 'Andina' }, lv1.body.accessToken);
+    expect(blockedKey.status).toBe(403);
+
+    await adminCall(env, admin.token, 'PATCH', `/v1/admin/businesses/${bizId}/status`, {
+      status: 'suspended',
+      reason: 'Revisión preventiva',
+    });
+    const l2 = await json('POST', '/v1/business/login', { email: 'gerencia@andina.co', password: 'Andina2026!' });
+    expect(l2.status).toBe(403);
+  });
 });

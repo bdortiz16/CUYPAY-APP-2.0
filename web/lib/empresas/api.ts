@@ -12,7 +12,7 @@ export class EmpresasApiError extends Error {
   }
 }
 
-export type BusinessStatus = "email_pending" | "pending_review" | "approved" | "rejected";
+export type BusinessStatus = "email_pending" | "pending_review" | "approved" | "rejected" | "suspended" | "blocked";
 export type KeyKind = "name" | "document" | "number";
 
 export interface CodeChallenge {
@@ -153,6 +153,30 @@ async function doRefresh(s: WebSession): Promise<boolean> {
   }
 }
 
+export interface InviteInfo {
+  valid: true;
+  hintEmail: string | null;
+  hintCompanyName: string | null;
+  expiresAt: string;
+}
+
+export interface CompleteInviteInput {
+  legalName: string;
+  nit: string;
+  address: string;
+  city: string;
+  representativeName: string;
+  representativeDocType: "CC" | "CE" | "PA" | "NIT";
+  representativeDocNumber: string;
+  email: string;
+  emailOtpId: string;
+  phone: string;
+  phoneOtpId: string;
+  password: string;
+  idFrontDataUrl: string;
+  idBackDataUrl: string;
+}
+
 export const empresasApi = {
   signup: (input: SignupInput) => call<CodeChallenge>("POST", "/business/signup", input),
   login: (email: string, password: string) => call<CodeChallenge>("POST", "/business/login", { email, password }),
@@ -163,6 +187,19 @@ export const empresasApi = {
   me: () => call<Overview>("GET", "/business/me", undefined, true),
   payments: () => call<{ items: Payment[] }>("GET", "/business/payments", undefined, true),
   createKey: (kind: KeyKind, value: string) => call<BusinessKey>("POST", "/business/key", { kind, value }, true),
+
+  // Registro por link único de invitación
+  inviteInfo: (token: string) => call<InviteInfo>("GET", `/business/invites/${encodeURIComponent(token)}`),
+  inviteSendEmailOtp: (token: string, email: string) =>
+    call<CodeChallenge>("POST", `/business/invites/${encodeURIComponent(token)}/email-otp`, { email }),
+  inviteVerifyEmailOtp: (token: string, otpId: string, email: string, code: string) =>
+    call<{ verified: true }>("POST", `/business/invites/${encodeURIComponent(token)}/email-otp/verify`, { otpId, email, code }),
+  inviteSendPhoneOtp: (token: string, phone: string) =>
+    call<{ otpId: string; maskedPhone: string; expiresAt: string }>("POST", `/business/invites/${encodeURIComponent(token)}/phone-otp`, { phone }),
+  inviteVerifyPhoneOtp: (token: string, otpId: string, phone: string, code: string) =>
+    call<{ verified: true }>("POST", `/business/invites/${encodeURIComponent(token)}/phone-otp/verify`, { otpId, phone, code }),
+  inviteComplete: (token: string, input: CompleteInviteInput) =>
+    call<{ id: string; legalName: string; status: BusinessStatus }>("POST", `/business/invites/${encodeURIComponent(token)}/complete`, input),
 };
 
 /** Previsualización local del sufijo (misma regla que el backend). */
