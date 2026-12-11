@@ -51,9 +51,9 @@ export function EmpresasApp() {
             Salir
           </button>
         ) : (
-          <Link href="/" className={s.muted}>
+          <a href="https://www.neolatam.com" className={s.muted}>
             neolatam.com
-          </Link>
+          </a>
         )}
       </header>
       <main className={s.wrap}>{!ready ? null : authed ? <Dashboard onLogout={() => setAuthed(false)} /> : <Access onDone={() => setAuthed(true)} />}</main>

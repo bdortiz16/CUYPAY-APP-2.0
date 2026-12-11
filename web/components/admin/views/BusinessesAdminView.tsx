@@ -36,7 +36,7 @@ export function BusinessesAdminView() {
     <>
       <PageHead
         title="Neo Empresas"
-        sub="Empresas registradas en neolatam.com/empresas. Revisa RUT/cámara de comercio por fuera y aprueba: al aprobarla, la empresa puede crear su llave Bre-B de recaudo (Mono) y los pagos se acreditan a su saldo COP."
+        sub="Empresas registradas en empresas.neolatam.com. Revisa RUT/cámara de comercio por fuera y aprueba: al aprobarla, la empresa puede crear su llave Bre-B de recaudo (Mono) y los pagos se acreditan a su saldo COP."
         actions={
           <GuardedButton
             allowed={can("treasury:write")}

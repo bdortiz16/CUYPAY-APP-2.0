@@ -29,6 +29,31 @@ const worker = {
       });
     }
 
+    const host = url.hostname.toLowerCase();
+
+    if (host === "empresas.neolatam.com") {
+      if (normalizedPath === "" || normalizedPath === "/") {
+        return Response.redirect(`https://empresas.neolatam.com/empresas/${url.search}`, 302);
+      }
+      if (normalizedPath === "/admin-portal" || normalizedPath.startsWith("/admin-portal/")) {
+        return Response.redirect(`https://admin.neolatam.com${url.pathname}${url.search}`, 302);
+      }
+    } else if (host === "admin.neolatam.com") {
+      if (normalizedPath === "" || normalizedPath === "/") {
+        return Response.redirect(`https://admin.neolatam.com/admin-portal/${url.search}`, 302);
+      }
+      if (normalizedPath === "/empresas" || normalizedPath.startsWith("/empresas/")) {
+        return Response.redirect(`https://empresas.neolatam.com${url.pathname}${url.search}`, 302);
+      }
+    } else if (host === "neolatam.com" || host === "www.neolatam.com") {
+      if (normalizedPath === "/empresas" || normalizedPath.startsWith("/empresas/")) {
+        return Response.redirect(`https://empresas.neolatam.com/empresas/${url.search}`, 302);
+      }
+      if (normalizedPath === "/admin-portal" || normalizedPath.startsWith("/admin-portal/")) {
+        return Response.redirect(`https://admin.neolatam.com${url.pathname}${url.search}`, 302);
+      }
+    }
+
     return env.ASSETS.fetch(request);
   },
 };

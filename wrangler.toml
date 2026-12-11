@@ -5,7 +5,9 @@ main = "web/worker.mjs"
 
 routes = [
   { pattern = "neolatam.com", custom_domain = true },
-  { pattern = "www.neolatam.com", custom_domain = true }
+  { pattern = "www.neolatam.com", custom_domain = true },
+  { pattern = "empresas.neolatam.com", custom_domain = true },
+  { pattern = "admin.neolatam.com", custom_domain = true }
 ]
 
 [assets]

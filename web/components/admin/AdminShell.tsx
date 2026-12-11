@@ -175,9 +175,9 @@ function Shell({ children, pathname }: { children: React.ReactNode; pathname: st
         <div className={s.sideFoot}>
           {mock ? "Modo demo · datos simulados" : `Conectado a ${apiHost}`}
           <br />
-          <Link href="/" className={s.faint}>
+          <a href="https://www.neolatam.com" className={s.faint}>
             ← Ir a neolatam.com
-          </Link>
+          </a>
         </div>
       </aside>
 
