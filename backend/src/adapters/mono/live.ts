@@ -66,7 +66,7 @@ export class LiveMonoGateway implements MonoGateway {
 
   constructor(private readonly opts: LiveMonoOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
-    this.scope = opts.scope?.trim() || 'outgoing_transfers target_resolutions tenant_accounts';
+    this.scope = opts.scope?.trim() || 'collections outgoing_transfers target_resolutions tenant_accounts';
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.timeoutMs = opts.timeoutMs ?? 12_000;
     this.cachedTenantAccountId = opts.tenantAccountId?.trim() || null;

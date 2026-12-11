@@ -8,7 +8,7 @@ for (const [id, secret, label] of pairs) {
   if (!id || !secret) continue;
   const r = await fetch(`${BASE}/api/v1/oauth/token`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ grant_type: 'client_credentials', client_id: id, client_secret: secret, scope: 'outgoing_transfers target_resolutions tenant_accounts' }),
+    body: JSON.stringify({ grant_type: 'client_credentials', client_id: id, client_secret: secret, scope: 'collections outgoing_transfers target_resolutions tenant_accounts' }),
   });
   const j = await r.json().catch(() => ({}));
   console.log(`auth ${label}: ${r.status}`);

@@ -25,7 +25,7 @@ loadEnv(resolve(process.cwd(), '.env.runtime'));
 const BASE_URL = (process.env.MONO_BASE_URL || 'https://breb-participant.sandbox.mono.la').replace(/\/+$/, '');
 const CLIENT_ID = process.env.MONO_CLIENT_ID || '';
 const CLIENT_SECRET = process.env.MONO_CLIENT_SECRET || '';
-const SCOPE = process.env.MONO_SCOPE || 'outgoing_transfers target_resolutions tenant_accounts';
+const SCOPE = process.env.MONO_SCOPE || 'collections outgoing_transfers target_resolutions tenant_accounts';
 const TARGET_KEY = process.env.MONO_CERT_KEY || '@boo062';
 const AMOUNT_MINOR = Number(process.env.MONO_CERT_AMOUNT_MINOR || '500000');
 

@@ -92,7 +92,7 @@ const EnvSchema = z
     MONO_WEBHOOK_SECRET: z.string().optional(),
     /** Secreto con el que Mono sandbox firma los webhooks (llegan al mismo endpoint que producción). */
     MONO_SANDBOX_WEBHOOK_SECRET: z.string().optional(),
-    MONO_SCOPE: z.string().default('outgoing_transfers target_resolutions tenant_accounts'),
+    MONO_SCOPE: z.string().default('collections outgoing_transfers target_resolutions tenant_accounts'),
 
     // Sumsub
     SUMSUB_APP_TOKEN: z.string().optional(),

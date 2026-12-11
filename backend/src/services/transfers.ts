@@ -400,6 +400,22 @@ export class TransferService {
       return { ok: true, kind: 'target_resolution' };
     }
 
+    if (parsed.kind === 'collection') {
+      // Recaudo Bre-B (collections): por ahora se registra para conciliación y validación con Mono.
+      this.d.logger.info(
+        {
+          eventName: parsed.eventName,
+          collectionId: parsed.collectionId,
+          attemptId: parsed.attemptId,
+          externalId: parsed.externalId,
+          state: parsed.state,
+          amountMinor: parsed.amountMinor,
+        },
+        'mono collection webhook received',
+      );
+      return { ok: true, kind: 'collection' };
+    }
+
     if (parsed.kind !== 'outgoing_transfer') {
       return { ok: true, kind: parsed.kind };
     }

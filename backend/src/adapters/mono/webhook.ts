@@ -107,6 +107,18 @@ export type ParsedMonoWebhook =
       raw: unknown;
     }
   | {
+      kind: 'collection';
+      eventName: string;
+      /** ID de la collection (bbcol_…). */
+      collectionId: string | null;
+      /** ID del intento de pago (bbcolat_…), en eventos de attempts. */
+      attemptId: string | null;
+      externalId: string | null;
+      state: string | null;
+      amountMinor: number | null;
+      raw: unknown;
+    }
+  | {
       kind: 'unknown';
       eventName: string;
       raw: unknown;
@@ -119,6 +131,32 @@ export function parseMonoWebhookEvent(payload: unknown): ParsedMonoWebhook {
   const p = payload as Record<string, unknown>;
   const eventName = String(p.event ?? p.type ?? p.event_type ?? '').trim().toLowerCase();
   const data = (p.data && typeof p.data === 'object' ? p.data : p) as Record<string, unknown>;
+
+  const dataId = typeof data.id === 'string' ? data.id : '';
+  if (eventName.startsWith('collection') || dataId.startsWith('bbcol')) {
+    const isAttempt = eventName.includes('attempt') || dataId.startsWith('bbcolat_');
+    const collectionObj = data.collection && typeof data.collection === 'object' ? (data.collection as Record<string, unknown>) : null;
+    const amountObj = (data.amount ?? data.paid_amount) as Record<string, unknown> | number | undefined;
+    const amountMinor =
+      typeof amountObj === 'number' ? amountObj : typeof amountObj?.amount === 'number' ? (amountObj.amount as number) : null;
+    return {
+      kind: 'collection',
+      eventName,
+      collectionId:
+        (typeof data.collection_id === 'string' && data.collection_id) ||
+        (typeof collectionObj?.id === 'string' && collectionObj.id) ||
+        (!isAttempt && dataId) ||
+        null,
+      attemptId: (typeof data.attempt_id === 'string' && data.attempt_id) || (isAttempt && dataId) || null,
+      externalId:
+        (typeof data.external_id === 'string' && data.external_id) ||
+        (typeof collectionObj?.external_id === 'string' && collectionObj.external_id) ||
+        null,
+      state: typeof data.state === 'string' ? data.state : null,
+      amountMinor,
+      raw: payload,
+    };
+  }
 
   if (eventName.startsWith('outgoing_transfer.') || data.object === 'outgoing_transfer' || typeof data.external_id === 'string') {
     const suffix = eventName.startsWith('outgoing_transfer.') ? eventName.slice('outgoing_transfer.'.length) : null;
