@@ -35,6 +35,21 @@ async function compressImage(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
+function EyeIcon({ open }: { open: boolean }) {
+  return open ? (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+  ) : (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
 export function RegistroEmpresaApp() {
   const [token, setToken] = useState<string | null>(null);
   const [info, setInfo] = useState<InviteInfo | null>(null);
@@ -51,6 +66,8 @@ export function RegistroEmpresaApp() {
   const [docNumber, setDocNumber] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [accept, setAccept] = useState(false);
 
   // Documentos frente y reverso
@@ -201,6 +218,10 @@ export function RegistroEmpresaApp() {
     }
   }
 
+  const pwOkLen = password.length >= 8;
+  const pwOkChars = /[A-Za-z]/.test(password) && /\d/.test(password);
+  const pwMatch = password.length > 0 && password === confirm;
+
   return (
     <div className={s.shell}>
       <header className={s.top}>
@@ -213,7 +234,7 @@ export function RegistroEmpresaApp() {
           neolatam.com
         </a>
       </header>
-      <main className={s.wrap} style={{ maxWidth: 760 }}>
+      <main className={s.wrap} style={{ maxWidth: 740 }}>
         {loadErr ? (
           <section className={s.card}>
             <h2>Enlace no disponible</h2>
@@ -237,15 +258,18 @@ export function RegistroEmpresaApp() {
         ) : !info ? (
           <div className={s.muted}>Validando enlace de invitación…</div>
         ) : (
-          <section className={s.card}>
+          <section className={s.card} style={{ padding: "28px 28px 32px" }}>
             <div className={s.eyebrow}>Invitación privada · Neo Empresas</div>
-            <h1 style={{ fontSize: 26, margin: "6px 0 4px" }}>Completa el registro de tu empresa</h1>
-            <p className={s.muted} style={{ marginBottom: 20 }}>
+            <h1 style={{ fontSize: 26, margin: "6px 0 6px", letterSpacing: "-0.02em" }}>Completa el registro de tu empresa</h1>
+            <p className={s.muted} style={{ margin: "0 0 22px", lineHeight: 1.5 }}>
               Diligencia los datos, verifica tu correo y celular, y adjunta el documento de identidad del representante por ambos lados.
             </p>
 
             <form className={s.form} onSubmit={submit}>
-              <h2 style={{ fontSize: 16, marginTop: 4 }}>1. Datos de la empresa</h2>
+              <div className={`${s.sectionHead} ${s.sectionHeadFirst}`}>
+                <span className={s.stepNum}>1</span>
+                <h2 className={s.sectionTitle}>Datos de la empresa</h2>
+              </div>
               <div className={s.row2}>
                 <label className={s.field}>
                   Razón social
@@ -267,7 +291,10 @@ export function RegistroEmpresaApp() {
                 </label>
               </div>
 
-              <h2 style={{ fontSize: 16, marginTop: 10 }}>2. Representante legal y documento</h2>
+              <div className={s.sectionHead}>
+                <span className={s.stepNum}>2</span>
+                <h2 className={s.sectionTitle}>Representante legal y documento</h2>
+              </div>
               <label className={s.field}>
                 Nombre completo (nombre y apellido)
                 <input required value={representativeName} onChange={(e) => setRepresentativeName(e.target.value)} placeholder="Laura Martínez" />
@@ -289,29 +316,66 @@ export function RegistroEmpresaApp() {
               </div>
 
               <div className={s.row2}>
-                <label className={s.field}>
-                  Documento — Frente (JPG/PNG)
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void onPickFile("front", e.target.files?.[0])} />
-                  {frontUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={frontUrl} alt="Vista previa frente" style={{ width: "100%", maxHeight: 160, objectFit: "cover", borderRadius: 10, marginTop: 6 }} />
-                  ) : null}
-                </label>
-                <label className={s.field}>
-                  Documento — Reverso (JPG/PNG)
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void onPickFile("back", e.target.files?.[0])} />
-                  {backUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={backUrl} alt="Vista previa reverso" style={{ width: "100%", maxHeight: 160, objectFit: "cover", borderRadius: 10, marginTop: 6 }} />
-                  ) : null}
-                </label>
+                <div className={s.field}>
+                  <span>Documento — Frente (JPG/PNG)</span>
+                  <div className={s.uploadBox}>
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void onPickFile("front", e.target.files?.[0])} />
+                    {frontUrl ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={frontUrl} alt="Vista previa frente" style={{ width: "100%", maxHeight: 150, objectFit: "cover", borderRadius: 8 }} />
+                        <span className={s.muted} style={{ fontSize: 12 }}>Haz clic para cambiar la foto</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" strokeWidth="1.8" aria-hidden>
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                        <strong style={{ fontSize: 13, color: "var(--blue)" }}>Subir foto del frente</strong>
+                        <span className={s.muted} style={{ fontSize: 12 }}>JPG, PNG o WebP</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className={s.field}>
+                  <span>Documento — Reverso (JPG/PNG)</span>
+                  <div className={s.uploadBox}>
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void onPickFile("back", e.target.files?.[0])} />
+                    {backUrl ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={backUrl} alt="Vista previa reverso" style={{ width: "100%", maxHeight: 150, objectFit: "cover", borderRadius: 8 }} />
+                        <span className={s.muted} style={{ fontSize: 12 }}>Haz clic para cambiar la foto</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" strokeWidth="1.8" aria-hidden>
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                        <strong style={{ fontSize: 13, color: "var(--blue)" }}>Subir foto del reverso</strong>
+                        <span className={s.muted} style={{ fontSize: 12 }}>JPG, PNG o WebP</span>
+                      </>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <h2 style={{ fontSize: 16, marginTop: 10 }}>3. Verificación de correo y celular</h2>
-              <div style={{ display: "grid", gap: 10, padding: 14, borderRadius: 12, background: "var(--mist)" }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
-                  <label className={s.field} style={{ flex: 1, minWidth: 220 }}>
-                    Correo corporativo {emailVerified ? <span className={`${s.pill} ${s.pillOk}`}>Verificado ✓</span> : null}
+              <div className={s.sectionHead}>
+                <span className={s.stepNum}>3</span>
+                <h2 className={s.sectionTitle}>Verificación de correo y celular</h2>
+              </div>
+
+              <div className={s.verifyCard}>
+                <div className={s.verifyRow}>
+                  <label className={s.field}>
+                    <span>
+                      Correo corporativo{" "}
+                      {emailVerified ? <span className={`${s.pill} ${s.pillOk}`} style={{ marginLeft: 6 }}>Verificado ✓</span> : null}
+                    </span>
                     <input
                       required
                       type="email"
@@ -325,31 +389,34 @@ export function RegistroEmpresaApp() {
                     />
                   </label>
                   {!emailVerified ? (
-                    <button type="button" className={s.btnGhost} disabled={emailBusy || !email.trim()} onClick={() => void sendEmailOtp()}>
+                    <button type="button" className={s.btnGhost} style={{ height: 42 }} disabled={emailBusy || !email.trim()} onClick={() => void sendEmailOtp()}>
                       {emailBusy ? "Enviando…" : emailOtpId ? "Reenviar código" : "Enviar código"}
                     </button>
                   ) : null}
                 </div>
                 {emailOtpId && !emailVerified ? (
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <div className={s.verifyRow}>
                     <input
                       value={emailCode}
                       onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                       placeholder="Código de 6 dígitos"
                       inputMode="numeric"
-                      style={{ padding: "10px 12px", borderRadius: 10, border: "1px solid var(--hairline-light)", width: 190 }}
+                      style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid var(--hairline-light)", letterSpacing: "0.2em", fontSize: 15, width: "100%", boxSizing: "border-box" }}
                     />
-                    <button type="button" className={s.btn} disabled={emailBusy || emailCode.length !== 6} onClick={() => void verifyEmailOtp()}>
+                    <button type="button" className={s.btn} style={{ padding: "10px 16px" }} disabled={emailBusy || emailCode.length !== 6} onClick={() => void verifyEmailOtp()}>
                       Verificar correo
                     </button>
                   </div>
                 ) : null}
               </div>
 
-              <div style={{ display: "grid", gap: 10, padding: 14, borderRadius: 12, background: "var(--mist)" }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
-                  <label className={s.field} style={{ flex: 1, minWidth: 220 }}>
-                    Celular (10 dígitos) {phoneVerified ? <span className={`${s.pill} ${s.pillOk}`}>Verificado ✓</span> : null}
+              <div className={s.verifyCard}>
+                <div className={s.verifyRow}>
+                  <label className={s.field}>
+                    <span>
+                      Celular (10 dígitos){" "}
+                      {phoneVerified ? <span className={`${s.pill} ${s.pillOk}`} style={{ marginLeft: 6 }}>Verificado ✓</span> : null}
+                    </span>
                     <input
                       required
                       value={phone}
@@ -363,41 +430,84 @@ export function RegistroEmpresaApp() {
                     />
                   </label>
                   {!phoneVerified ? (
-                    <button type="button" className={s.btnGhost} disabled={phoneBusy || phone.replace(/\D/g, "").length < 10} onClick={() => void sendPhoneOtp()}>
+                    <button type="button" className={s.btnGhost} style={{ height: 42 }} disabled={phoneBusy || phone.replace(/\D/g, "").length < 10} onClick={() => void sendPhoneOtp()}>
                       {phoneBusy ? "Enviando…" : phoneOtpId ? "Reenviar código" : "Enviar código"}
                     </button>
                   ) : null}
                 </div>
                 {phoneOtpId && !phoneVerified ? (
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <div className={s.verifyRow}>
                     <input
                       value={phoneCode}
                       onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                       placeholder="Código de 6 dígitos"
                       inputMode="numeric"
-                      style={{ padding: "10px 12px", borderRadius: 10, border: "1px solid var(--hairline-light)", width: 190 }}
+                      style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid var(--hairline-light)", letterSpacing: "0.2em", fontSize: 15, width: "100%", boxSizing: "border-box" }}
                     />
-                    <button type="button" className={s.btn} disabled={phoneBusy || phoneCode.length !== 6} onClick={() => void verifyPhoneOtp()}>
+                    <button type="button" className={s.btn} style={{ padding: "10px 16px" }} disabled={phoneBusy || phoneCode.length !== 6} onClick={() => void verifyPhoneOtp()}>
                       Verificar celular
                     </button>
                   </div>
                 ) : null}
               </div>
 
-              <h2 style={{ fontSize: 16, marginTop: 10 }}>4. Contraseña de acceso</h2>
+              <div className={s.sectionHead}>
+                <span className={s.stepNum}>4</span>
+                <h2 className={s.sectionTitle}>Contraseña de acceso</h2>
+              </div>
               <div className={s.row2}>
                 <label className={s.field}>
                   Contraseña
-                  <input required type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+                  <div className={s.pwWrap}>
+                    <input
+                      required
+                      type={showPw ? "text" : "password"}
+                      minLength={8}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="new-password"
+                      placeholder="Mínimo 8 caracteres"
+                    />
+                    <button
+                      type="button"
+                      className={s.pwToggle}
+                      onClick={() => setShowPw((v) => !v)}
+                      aria-label={showPw ? "Ocultar contraseña" : "Ver contraseña"}
+                    >
+                      <EyeIcon open={showPw} />
+                    </button>
+                  </div>
                 </label>
                 <label className={s.field}>
                   Confirmar contraseña
-                  <input required type="password" minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+                  <div className={s.pwWrap}>
+                    <input
+                      required
+                      type={showConfirm ? "text" : "password"}
+                      minLength={8}
+                      value={confirm}
+                      onChange={(e) => setConfirm(e.target.value)}
+                      autoComplete="new-password"
+                      placeholder="Repite tu contraseña"
+                    />
+                    <button
+                      type="button"
+                      className={s.pwToggle}
+                      onClick={() => setShowConfirm((v) => !v)}
+                      aria-label={showConfirm ? "Ocultar confirmación" : "Ver confirmación"}
+                    >
+                      <EyeIcon open={showConfirm} />
+                    </button>
+                  </div>
                 </label>
               </div>
-              <div className={s.muted}>Mínimo 8 caracteres, con letras y números.</div>
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12 }}>
+                <span style={{ color: pwOkLen ? "#0f7a3d" : "var(--ink-3)" }}>{pwOkLen ? "✓" : "•"} Mínimo 8 caracteres</span>
+                <span style={{ color: pwOkChars ? "#0f7a3d" : "var(--ink-3)" }}>{pwOkChars ? "✓" : "•"} Letras y números</span>
+                <span style={{ color: pwMatch ? "#0f7a3d" : "var(--ink-3)" }}>{pwMatch ? "✓" : "•"} Contraseñas coinciden</span>
+              </div>
 
-              <label className={s.muted} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+              <label className={s.muted} style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 4 }}>
                 <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} style={{ marginTop: 3 }} />
                 <span>
                   Acepto los <Link href="/terminos/">términos</Link> y la <Link href="/privacidad/">política de privacidad</Link> de Neo.
