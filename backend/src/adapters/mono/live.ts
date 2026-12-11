@@ -3,6 +3,8 @@ import type { Logger } from 'pino';
 import { AppError } from '../../lib/errors.js';
 import type {
   BrebAliasHolder,
+  MonoCollection,
+  MonoCollectionAttempt,
   MonoGateway,
   MonoOutgoingTransferResult,
   MonoTenantAccount,
@@ -560,5 +562,97 @@ export class LiveMonoGateway implements MonoGateway {
 
   async healthCheck(): Promise<void> {
     await this.getTenantAccounts();
+  }
+
+  // ───────────── Recaudo (collections) ─────────────
+
+  private static toCollection(item: Record<string, unknown>): MonoCollection {
+    const keys = Array.isArray(item.keys) ? (item.keys as Array<Record<string, unknown>>) : [];
+    const active = keys.find((k) => k?.state === 'active') ?? keys[0];
+    return {
+      collectionId: String(item.id ?? ''),
+      externalId: typeof item.external_id === 'string' ? item.external_id : null,
+      state: typeof item.state === 'string' ? item.state : 'unknown',
+      enabled: item.enabled !== false,
+      keyValue: typeof active?.value === 'string' ? active.value : null,
+      customKeyValue: typeof item.custom_key_value === 'string' ? item.custom_key_value : null,
+      merchantName: typeof item.custom_merchant_name === 'string' ? item.custom_merchant_name : null,
+      raw: item,
+    };
+  }
+
+  async createCollection(input: {
+    externalId: string;
+    customKeyValue: string;
+    merchantName: string;
+    nickname?: string;
+    idempotencyKey: string;
+  }): Promise<MonoCollection> {
+    const tenantAccountId = await this.resolveTenantAccountId();
+    const { data } = await this.request('POST', '/api/v1/collections', {
+      idempotencyKey: input.idempotencyKey,
+      body: {
+        tenant_account_id: tenantAccountId,
+        collections: [
+          {
+            external_id: input.externalId,
+            usage_mode: 'multiple_use',
+            custom_key_value: input.customKeyValue,
+            custom_merchant_name: input.merchantName.slice(0, 60),
+            ...(input.nickname ? { nickname: input.nickname.slice(0, 60) } : {}),
+          },
+        ],
+      },
+    });
+    const d = (data ?? {}) as Record<string, unknown>;
+    const pick = (k: string) => (Array.isArray(d[k]) ? (d[k] as Array<Record<string, unknown>>) : []);
+    const item = pick('created')[0] ?? pick('duplicated')[0];
+    if (!item) {
+      const rejected = pick('rejected')[0];
+      const reason =
+        (typeof rejected?.reason === 'string' && rejected.reason) ||
+        (typeof rejected?.message === 'string' && rejected.message) ||
+        'Mono rechazó la creación de la llave';
+      throw new AppError('VALIDATION_ERROR', reason, { provider: 'mono', rejected: rejected ?? null });
+    }
+    return LiveMonoGateway.toCollection(item);
+  }
+
+  async getCollection(collectionId: string): Promise<MonoCollection | null> {
+    const { status, data } = await this.request('GET', `/api/v1/collections/${encodeURIComponent(collectionId)}`, {
+      allowNotFound: true,
+    });
+    if (status === 404 || !data || typeof data !== 'object') return null;
+    return LiveMonoGateway.toCollection(data as Record<string, unknown>);
+  }
+
+  async listCollectionAttempts(collectionId: string): Promise<MonoCollectionAttempt[]> {
+    const out: MonoCollectionAttempt[] = [];
+    for (let page = 1; page <= 20; page++) {
+      const { data } = await this.request(
+        'GET',
+        `/api/v1/collections/${encodeURIComponent(collectionId)}/attempts?page_size=50&page_number=${page}`,
+      );
+      const d = (data ?? {}) as Record<string, unknown>;
+      const list = Array.isArray(d.attempts) ? (d.attempts as Array<Record<string, unknown>>) : [];
+      for (const a of list) {
+        const payer = (a.payer ?? null) as Record<string, unknown> | null;
+        const amount = (a.amount ?? null) as Record<string, unknown> | null;
+        out.push({
+          attemptId: String(a.id ?? ''),
+          collectionId: String(a.collection_id ?? collectionId),
+          state: typeof a.state === 'string' ? a.state : 'unknown',
+          amountMinor: BigInt(Math.round(Number(amount?.amount ?? 0))),
+          payerName: typeof payer?.full_name === 'string' ? payer.full_name : null,
+          payerDocument: typeof payer?.document_number === 'string' ? payer.document_number : null,
+          keyValue: typeof a.key_value === 'string' ? a.key_value : null,
+          endToEndId: typeof a.end_to_end_id === 'string' ? a.end_to_end_id : null,
+          raw: a,
+        });
+      }
+      const pg = (d.pagination ?? {}) as Record<string, unknown>;
+      if (list.length === 0 || Number(pg.total_pages ?? 1) <= page) break;
+    }
+    return out;
   }
 }

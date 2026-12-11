@@ -18,6 +18,7 @@ const NAV: { group: string; items: { href: string; label: string; perm: Permissi
       { href: "/admin-portal/customers/", label: "Clientes", perm: "dashboard:read" },
       { href: "/admin-portal/transactions/", label: "Transacciones", perm: "dashboard:read" },
       { href: "/admin-portal/cards/", label: "Tarjetas virtuales", perm: "dashboard:read" },
+      { href: "/admin-portal/empresas/", label: "Neo Empresas", perm: "dashboard:read" },
       { href: "/admin-portal/compliance/", label: "Cumplimiento", perm: "compliance:read", countKey: "compliance" },
     ],
   },

@@ -1,6 +1,6 @@
 import type { Transaction } from '../domain/types.js';
 import { newId } from '../lib/clock.js';
-import type { CoinsendaDeposit } from '../ports/index.js';
+import type { CoinsendaDeposit, MonoCollectionAttempt } from '../ports/index.js';
 import type { KeyedMutex, ServiceDeps } from './deps.js';
 import type { LedgerService } from './ledger.js';
 import type { LimitsService } from './limits.js';
@@ -34,7 +34,7 @@ export class DepositService {
       const activeKeys = await this.d.repos.brebKeys.listActive();
       const nowMs = Date.now();
       const due = activeKeys.filter(
-        (k) => k.providerKeyId && nowMs - (this.keyWatchedAt.get(k.providerKeyId) ?? 0) >= BREB_WATCH_TTL_MS,
+        (k) => k.provider !== 'mono' && k.providerKeyId && nowMs - (this.keyWatchedAt.get(k.providerKeyId) ?? 0) >= BREB_WATCH_TTL_MS,
       );
       if (due.length === 0) return;
       await Promise.all(
@@ -92,13 +92,13 @@ export class DepositService {
   }
 
   /** Procesa un depósito; devuelve la transacción creada o null si se omitió. */
-  async ingest(dep: CoinsendaDeposit): Promise<Transaction | null> {
+  async ingest(dep: CoinsendaDeposit, opts: { allowSingleUserRecovery?: boolean } = {}): Promise<Transaction | null> {
     if (dep.state !== 'accepted') return null;
     const prev = await this.d.repos.processedDeposits.get(dep.id);
     if (prev && prev.transactionId) return null;
     let key = dep.providerKeyId ? await this.d.repos.brebKeys.byProviderKeyId(dep.providerKeyId) : null;
     const now = this.d.clock.now();
-    if (!key && dep.providerKeyId) {
+    if (!key && dep.providerKeyId && opts.allowSingleUserRecovery !== false) {
       const allUsers = await this.d.repos.users.listAll();
       const singleUser = allUsers.length === 1 ? allUsers[0] : null;
       if (singleUser) {
@@ -152,7 +152,7 @@ export class DepositService {
         feeMinor: 0n,
         status: 'completed',
         title: dep.payerName?.trim() || 'Depósito Bre-B',
-        subtitle: `Bre-B · ${key.alias}`,
+        subtitle: `Bre-B · ${key.alias || 'llave en aprovisionamiento'}`,
         description: null,
         conversion: null,
         beneficiaryId: null,
@@ -182,5 +182,43 @@ export class DepositService {
       }
       return txn;
     });
+  }
+
+  // ───────────── Recaudo Mono (collections) ─────────────
+
+  /**
+   * Acredita un intento de pago exitoso de una collection Mono. Dedupe por `attemptId`
+   * (los reintentos del webhook y las conciliaciones no abonan dos veces).
+   */
+  async ingestMonoAttempt(attempt: MonoCollectionAttempt): Promise<Transaction | null> {
+    if (attempt.state !== 'successful' || attempt.amountMinor <= 0n || !attempt.attemptId) return null;
+    return this.ingest(
+      {
+        id: attempt.attemptId,
+        providerKeyId: attempt.collectionId,
+        amountMinor: attempt.amountMinor,
+        currency: 'COP',
+        state: 'accepted',
+        payerName: attempt.payerName ?? null,
+        createdAt: this.d.clock.now(),
+        raw: attempt.raw,
+      } as CoinsendaDeposit,
+      { allowSingleUserRecovery: false },
+    );
+  }
+
+  /**
+   * Consulta a Mono los intentos de la collection (fuente de verdad, no el cuerpo del webhook)
+   * y acredita los exitosos que falten.
+   */
+  async syncMonoCollection(collectionId: string): Promise<{ credited: number; seen: number }> {
+    if (!this.d.mono?.listCollectionAttempts) return { credited: 0, seen: 0 };
+    const attempts = await this.d.mono.listCollectionAttempts(collectionId);
+    let credited = 0;
+    // Del más viejo al más nuevo para que el feed quede en orden.
+    for (const a of [...attempts].reverse()) {
+      if (await this.ingestMonoAttempt(a)) credited++;
+    }
+    return { credited, seen: attempts.length };
   }
 }

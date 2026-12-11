@@ -1,0 +1,189 @@
+// Cliente HTTP de Neo Empresas (web). Sesión en localStorage; renueva el access token con /auth/refresh.
+const DEFAULT_API_BASE = "https://api.cuypay.com/v1";
+const STORAGE_KEY = "neo_empresas_session";
+
+export class EmpresasApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type BusinessStatus = "email_pending" | "pending_review" | "approved" | "rejected";
+export type KeyKind = "name" | "document" | "number";
+
+export interface CodeChallenge {
+  otpId: string;
+  maskedEmail: string;
+  expiresAt: string;
+}
+interface WebSession {
+  accessToken: string;
+  refreshToken: string;
+}
+export interface BusinessKey {
+  id: string;
+  status: "pending" | "active" | "replaced" | string;
+  key: string | null;
+  kind: KeyKind | null;
+  collectionId: string;
+  createdAt: string;
+}
+export interface Overview {
+  business: {
+    id: string;
+    legalName: string;
+    nit: string;
+    representativeName: string;
+    email: string;
+    phone: string;
+    status: BusinessStatus;
+    reviewNote: string | null;
+    createdAt: string;
+  };
+  balance: { currency: "COP"; availableMinor: string; heldMinor: string };
+  key: BusinessKey | null;
+}
+export interface Payment {
+  id: string;
+  payerName: string;
+  amountMinor: string;
+  currency: "COP";
+  status: string;
+  flagged: boolean;
+  providerRef: string | null;
+  createdAt: string;
+}
+export interface SignupInput {
+  legalName: string;
+  nit: string;
+  representativeName: string;
+  email: string;
+  phone: string;
+  password: string;
+}
+
+function apiBase(): string {
+  if (typeof window !== "undefined") {
+    const custom = localStorage.getItem("neo_empresas_api_base");
+    if (custom) return custom.replace(/\/+$/, "");
+  }
+  return (process.env.NEXT_PUBLIC_ADMIN_API_BASE || DEFAULT_API_BASE).replace(/\/+$/, "");
+}
+
+function loadSession(): WebSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as WebSession) : null;
+  } catch {
+    return null;
+  }
+}
+function saveSession(s: WebSession | null) {
+  if (s) localStorage.setItem(STORAGE_KEY, JSON.stringify({ accessToken: s.accessToken, refreshToken: s.refreshToken }));
+  else localStorage.removeItem(STORAGE_KEY);
+}
+
+export function hasSession(): boolean {
+  return loadSession() !== null;
+}
+export function logout() {
+  const s = loadSession();
+  saveSession(null);
+  if (s) {
+    void fetch(`${apiBase()}/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${s.accessToken}` } }).catch(() => undefined);
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown, authed = false, retried = false): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const session = authed ? loadSession() : null;
+  if (authed && !session) throw new EmpresasApiError(401, "UNAUTHORIZED", "Tu sesión terminó. Ingresa de nuevo.");
+  if (session) headers.Authorization = `Bearer ${session.accessToken}`;
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase()}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new EmpresasApiError(0, "NETWORK_ERROR", "No se pudo conectar con el servidor. Revisa tu conexión.");
+  }
+  if (res.status === 401 && session && !retried) {
+    if (await refresh(session)) return call<T>(method, path, body, authed, true);
+    saveSession(null);
+  }
+  const text = await res.text();
+  const json = text ? JSON.parse(text) : undefined;
+  if (!res.ok) {
+    throw new EmpresasApiError(res.status, json?.error?.code ?? `HTTP_${res.status}`, json?.error?.message ?? `Error ${res.status}`);
+  }
+  return json as T;
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+/** Una sola renovación a la vez: reusar un refresh token ya rotado revoca toda la sesión en el backend. */
+function refresh(s: WebSession): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = doRefresh(s).finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+async function doRefresh(s: WebSession): Promise<boolean> {
+  const current = loadSession();
+  if (current && current.accessToken !== s.accessToken) return true; // otra pestaña/llamada ya renovó
+  try {
+    const res = await fetch(`${apiBase()}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: s.refreshToken }),
+    });
+    if (!res.ok) return false;
+    const j = (await res.json()) as WebSession;
+    saveSession(j);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const empresasApi = {
+  signup: (input: SignupInput) => call<CodeChallenge>("POST", "/business/signup", input),
+  login: (email: string, password: string) => call<CodeChallenge>("POST", "/business/login", { email, password }),
+  async verify(kind: "signup" | "login", otpId: string, code: string) {
+    const s = await call<WebSession>("POST", kind === "signup" ? "/business/signup/verify" : "/business/login/verify", { otpId, code });
+    saveSession(s);
+  },
+  me: () => call<Overview>("GET", "/business/me", undefined, true),
+  payments: () => call<{ items: Payment[] }>("GET", "/business/payments", undefined, true),
+  createKey: (kind: KeyKind, value: string) => call<BusinessKey>("POST", "/business/key", { kind, value }, true),
+};
+
+/** Previsualización local del sufijo (misma regla que el backend). */
+export function previewSuffix(kind: KeyKind, raw: string): { ok: true; value: string } | { ok: false; error: string } {
+  const base = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+  if (kind === "name") {
+    const v = base.replace(/[^A-Z0-9]/g, "");
+    return v.length < 2 ? { ok: false, error: "Mínimo 2 letras" } : { ok: true, value: v.slice(0, 12) };
+  }
+  const digits = base.replace(/\D/g, "");
+  if (kind === "document") {
+    return digits.length < 5 || digits.length > 12 ? { ok: false, error: "Entre 5 y 12 dígitos" } : { ok: true, value: digits };
+  }
+  const local = digits.length === 12 && digits.startsWith("57") ? digits.slice(2) : digits;
+  return local.length < 7 || local.length > 12 ? { ok: false, error: "Entre 7 y 12 dígitos" } : { ok: true, value: local };
+}
+
+export function formatCop(minor: string | number): string {
+  const n = Number(minor) / 100;
+  return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(n);
+}

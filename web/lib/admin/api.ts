@@ -5,6 +5,8 @@ import type {
   AdminPixKey,
   AdminPixKeysPage,
   AdminBeneficiary,
+  AdminBusiness,
+  BusinessStatus,
   AdminCustomerDetail,
   AdminCustomerSummary,
   AdminTransaction,
@@ -152,6 +154,10 @@ export interface AdminApi {
   loanPromissoryNote(id: string): Promise<PromissoryNoteDto>;
   approveLoan(id: string, reason: string): Promise<{ loan: LoanDto; pool: LoanPoolSummaryDto }>;
   rejectLoan(id: string, reason: string): Promise<{ loan: LoanDto; pool: LoanPoolSummaryDto }>;
+
+  businesses(status?: BusinessStatus): Promise<{ items: AdminBusiness[] }>;
+  reviewBusiness(id: string, decision: "approved" | "rejected", reason: string): Promise<AdminBusiness>;
+  reconcileBusinesses(): Promise<{ keys: number; credited: number }>;
 
   /** Suscripción al stream SSE. Devuelve la función para cancelar. */
   subscribe(onEvent: (e: StreamEvent) => void, onStatus?: (s: StreamStatus) => void): () => void;
@@ -308,6 +314,10 @@ export function createHttpApi(baseUrl: string): AdminApi {
     loanPromissoryNote: (id) => req("GET", `/admin/loans/${encodeURIComponent(id)}/promissory-note`),
     approveLoan: (id, reason) => req("POST", `/admin/loans/${encodeURIComponent(id)}/approve`, { reason }),
     rejectLoan: (id, reason) => req("POST", `/admin/loans/${encodeURIComponent(id)}/reject`, { reason }),
+    businesses: (status) => req("GET", `/admin/businesses${qs({ status })}`),
+    reviewBusiness: (id, decision, reason) =>
+      req("POST", `/admin/businesses/${encodeURIComponent(id)}/review`, { decision, reason }),
+    reconcileBusinesses: () => req("POST", "/admin/businesses/reconcile"),
 
     subscribe(onEvent, onStatus) {
       let es: EventSource | null = null;

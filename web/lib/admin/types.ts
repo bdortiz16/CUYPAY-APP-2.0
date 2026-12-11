@@ -695,3 +695,26 @@ export interface KycResyncResult {
   isSandboxMockDocument: boolean;
   changed: boolean;
 }
+
+// ---------- Neo Empresas (recaudo Bre-B vía Mono) ----------
+export type BusinessStatus = "email_pending" | "pending_review" | "approved" | "rejected";
+export interface AdminBusiness {
+  id: string;
+  legalName: string;
+  nit: string;
+  representativeName: string;
+  email: string;
+  phone: string;
+  status: BusinessStatus;
+  reviewNote: string | null;
+  createdAt: string;
+  balanceMinor: string;
+  key: {
+    id: string;
+    status: string;
+    key: string | null;
+    kind: "name" | "document" | "number" | null;
+    collectionId: string;
+    createdAt: string;
+  } | null;
+}

@@ -11,6 +11,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { registerKycRoutes } from './routes/kyc.js';
 import { registerMoneyRoutes } from './routes/money.js';
+import { registerBusinessRoutes } from './routes/business.js';
 import { registerSavingsRoutes } from './routes/savings.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 import { registerLoanRoutes } from './routes/loans.js';
@@ -184,6 +185,7 @@ export async function buildApp(container: Container): Promise<FastifyInstance> {
       registerAccountRoutes(v1, container, helpers);
       registerKycRoutes(v1, container, helpers);
       registerMoneyRoutes(v1, container, helpers);
+      registerBusinessRoutes(v1, container, helpers);
       registerSavingsRoutes(v1, container, helpers);
       registerLoanRoutes(v1, container, helpers);
       registerWebhookRoutes(v1, container);

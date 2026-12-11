@@ -19,6 +19,9 @@ const FINAL_FAIL: WithdrawState[] = ['rejected', 'canceled', 'failed'];
 
 /** Envíos Bre-B (salida COP): Mono directo (Bre-B Participant) o Coinsenda fallback. */
 export class TransferService {
+  /** Recaudo (collections Mono): lo engancha el container hacia BusinessService. */
+  onCollectionEvent?: (evt: { eventName: string; collectionId: string | null }) => Promise<void>;
+
   private readonly consumedTargetIds = new Set<string>();
 
   constructor(
@@ -413,6 +416,14 @@ export class TransferService {
         },
         'mono collection webhook received',
       );
+      if (this.onCollectionEvent) {
+        try {
+          await this.onCollectionEvent({ eventName: parsed.eventName, collectionId: parsed.collectionId });
+        } catch (err) {
+          // Se responde 200 igual: la conciliación (panel / reconcile) recupera el abono.
+          this.d.logger.error({ err: (err as Error).message, collectionId: parsed.collectionId }, 'collection webhook handling failed');
+        }
+      }
       return { ok: true, kind: 'collection' };
     }
 

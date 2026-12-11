@@ -265,6 +265,19 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
     return admin.cards.cancel(ctx(req), id, reason, presenter(req));
   });
 
+  // ───────────── Neo Empresas (cuentas web + recaudo Mono) ─────────────
+  const BusinessStatusQ = z.enum(['email_pending', 'pending_review', 'approved', 'rejected']).optional();
+  app.get('/admin/businesses', guard('dashboard:read'), async (req) => {
+    const { status } = parse(z.object({ status: BusinessStatusQ }), req.query);
+    return { items: await services.business.adminList(status) };
+  });
+  app.post('/admin/businesses/:id/review', guard('compliance:decide'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const b = parse(z.object({ decision: z.enum(['approved', 'rejected']), reason: Reason }), req.body);
+    return services.business.adminReview(ctx(req), id, b.decision, b.reason);
+  });
+  app.post('/admin/businesses/reconcile', guard('treasury:write'), async () => services.business.reconcileAll());
+
   // ───────────── Llaves Pix (BRL) ─────────────
   const PixStatus = z.enum(['requested', 'active', 'rejected', 'revoked']);
   const PixAmount = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);

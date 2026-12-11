@@ -7,6 +7,7 @@ import type {
   AdminCard,
   AdminPixKey,
   AdminBeneficiary,
+  AdminBusiness,
   AdminCustomerDetail,
   AdminCustomerSummary,
   AdminTransaction,
@@ -1014,6 +1015,34 @@ export function createMockApi(): AdminApi {
   };
 
   let mockLoanPoolMinor = 800_000_000n;
+  const mockBusinesses: AdminBusiness[] = [
+    {
+      id: "usr_biz_demo1",
+      legalName: "Panadería La Esquina SAS",
+      nit: "9012345671",
+      representativeName: "María Gómez",
+      email: "maria@laesquina.co",
+      phone: "+573001234567",
+      status: "pending_review",
+      reviewNote: null,
+      createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+      balanceMinor: "0",
+      key: null,
+    },
+    {
+      id: "usr_biz_demo2",
+      legalName: "Ferretería El Tornillo SAS",
+      nit: "9009876543",
+      representativeName: "Carlos Ruiz",
+      email: "carlos@eltornillo.co",
+      phone: "+573109876543",
+      status: "approved",
+      reviewNote: "RUT y cámara de comercio verificados",
+      createdAt: new Date(Date.now() - 86_400_000 * 3).toISOString(),
+      balanceMinor: "15000000",
+      key: { id: "brk_demo2", status: "active", key: "@XTAB12CD34TORNILLO", kind: "name", collectionId: "bbcol_demo2", createdAt: new Date(Date.now() - 86_400_000 * 2).toISOString() },
+    },
+  ];
   const mockLoans: LoanDto[] = [
     {
       id: "loan_demo_001",
@@ -2008,6 +2037,27 @@ export function createMockApi(): AdminApi {
       loan.remainingMinor = "0";
       audit("loans.reject", "loan", lid, reason);
       return { loan: clone(loan), pool: buildLoanPoolSummary() };
+    },
+
+    async businesses(status) {
+      await latency();
+      return { items: clone(mockBusinesses.filter((b) => !status || b.status === status)) };
+    },
+    async reviewBusiness(bid, decision, reason) {
+      await latency();
+      requirePerm("compliance:decide");
+      requireReason(reason);
+      const b = mockBusinesses.find((x) => x.id === bid);
+      if (!b) throw new ApiError(404, "NOT_FOUND", "Empresa no encontrada.");
+      b.status = decision;
+      b.reviewNote = reason;
+      audit(decision === "approved" ? "business.approve" : "business.reject", "customer", bid, reason);
+      return clone(b);
+    },
+    async reconcileBusinesses() {
+      await latency();
+      requirePerm("treasury:write");
+      return { keys: mockBusinesses.filter((b) => b.key).length, credited: 0 };
     },
 
     subscribe(onEvent, onStatus?: (st: StreamStatus) => void) {

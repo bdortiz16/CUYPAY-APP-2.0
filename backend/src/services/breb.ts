@@ -39,7 +39,7 @@ export class BrebService {
     const key = await this.d.repos.brebKeys.byUser(userId);
     if (!key) throw new AppError('NOT_FOUND', 'Aún no tienes llave Bre-B');
 
-    if (key.status === 'pending' && key.providerKeyId && this.d.coinsenda.syncBrebKey) {
+    if (key.provider !== 'mono' && key.status === 'pending' && key.providerKeyId && this.d.coinsenda.syncBrebKey) {
       try {
         const synced = await withTimeout(this.d.coinsenda.syncBrebKey(key.providerKeyId), 2_500);
         if (synced) {

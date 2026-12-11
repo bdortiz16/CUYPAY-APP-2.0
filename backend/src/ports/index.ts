@@ -359,6 +359,33 @@ export interface MonoTransferLookup {
   raw: unknown;
 }
 
+/** Collection de recaudo Bre-B (llave `@XT…` asignada por Mono). */
+export interface MonoCollection {
+  collectionId: string;
+  externalId: string | null;
+  /** created → ready (llave asignada) → paid/expired/canceled… */
+  state: string;
+  enabled: boolean;
+  /** Llave Bre-B completa asignada por Mono (p. ej. `@XTFQWLLX3GPRUEBANEO1`); null mientras se aprovisiona. */
+  keyValue: string | null;
+  customKeyValue: string | null;
+  merchantName: string | null;
+  raw: unknown;
+}
+
+/** Intento de pago (attempt) recibido en una collection. */
+export interface MonoCollectionAttempt {
+  attemptId: string;
+  collectionId: string;
+  state: string;
+  amountMinor: bigint;
+  payerName: string | null;
+  payerDocument: string | null;
+  keyValue: string | null;
+  endToEndId: string | null;
+  raw: unknown;
+}
+
 export interface MonoGateway {
   /** Cuentas del tenant originadoras (Bancoomeva / Bre-B Participant). */
   getTenantAccounts(): Promise<MonoTenantAccount[]>;
@@ -389,5 +416,18 @@ export interface MonoGateway {
   /** Verifica firma HMAC-SHA256 del header `Mono-Signature` sobre el cuerpo crudo. */
   verifyWebhookSignature(rawBody: Buffer | undefined, signatureHeader: string | undefined): boolean;
   healthCheck(): Promise<void>;
+
+  // ── Recaudo (collections) ──
+  /** Crea una collection `multiple_use` (llave Bre-B reutilizable) con sufijo `customKeyValue` (1-12, A-Z0-9). */
+  createCollection?(input: {
+    externalId: string;
+    customKeyValue: string;
+    merchantName: string;
+    nickname?: string;
+    idempotencyKey: string;
+  }): Promise<MonoCollection>;
+  getCollection?(collectionId: string): Promise<MonoCollection | null>;
+  /** Intentos de pago de una collection (`GET /api/v1/collections/{id}/attempts`). */
+  listCollectionAttempts?(collectionId: string): Promise<MonoCollectionAttempt[]>;
 }
 

@@ -1214,6 +1214,94 @@ export class AuthService {
     return { accessToken, refreshToken, expiresIn: ttl, deviceId: device.id, user };
   }
 
+  // ───────────── Web Neo Empresas (sesión sin llave de dispositivo) ─────────────
+  // Las sesiones web no tienen llave P-256: cualquier endpoint con firma (🔐) las rechaza.
+
+  passwordHashFor(userId: string, password: string): string {
+    return this.hashPassword(userId, password);
+  }
+
+  checkPassword(user: User, password: string): boolean {
+    if (!user.passwordHash) return false;
+    const expected = Buffer.from(user.passwordHash, 'hex');
+    const actual = Buffer.from(this.hashPassword(user.id, password), 'hex');
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  }
+
+  /** Envía un código de 6 dígitos al correo del usuario (Resend). */
+  async sendEmailCode(
+    user: User,
+    purpose: 'email_verify' | 'login_step_up',
+  ): Promise<{ otpId: string; maskedEmail: string; expiresAt: Date }> {
+    if (this.d.config.PROVIDERS_MODE === 'live' && !this.d.emailOtp?.isConfigured) {
+      throw new AppError('PROVIDER_ERROR', 'El envío de códigos al correo no está configurado.', { provider: 'resend' });
+    }
+    const now = this.d.clock.now();
+    const id = newId('otp', now);
+    const code = this.generateEmailOtpCode();
+    const expiresAt = new Date(now.getTime() + this.d.config.OTP_TTL_SECONDS * 1000);
+    await this.d.repos.otps.create({
+      id,
+      phone: user.phone,
+      email: user.email,
+      userId: user.id,
+      purpose,
+      channel: 'email',
+      verificationMode: 'local',
+      codeHash: this.hashOtp(id, code),
+      attempts: 0,
+      verifiedAt: null,
+      expiresAt,
+      consumedAt: null,
+      createdAt: now,
+    });
+    await this.d.emailOtp!.sendEmailOtp({
+      email: user.email,
+      code,
+      purpose: purpose === 'email_verify' ? 'verify_email' : 'login',
+      firstName: user.firstName,
+    });
+    return { otpId: id, maskedEmail: AuthService.maskEmail(user.email), expiresAt };
+  }
+
+  /** Verifica y consume un código de correo. Máximo 5 intentos. */
+  async consumeEmailCode(otpId: string, code: string, purpose: 'email_verify' | 'login_step_up'): Promise<Otp> {
+    const otp = await this.d.repos.otps.byId(otpId);
+    const now = this.d.clock.now();
+    if (!otp || otp.purpose !== purpose || otp.channel !== 'email' || otp.consumedAt) {
+      throw new AppError('OTP_INVALID', 'Código inválido o vencido');
+    }
+    if (otp.expiresAt.getTime() < now.getTime()) throw new AppError('OTP_INVALID', 'El código venció. Pide uno nuevo.');
+    if (otp.attempts >= 5) throw new AppError('OTP_INVALID', 'Demasiados intentos. Pide un código nuevo.');
+    const expected = Buffer.from(otp.codeHash, 'hex');
+    const actual = Buffer.from(this.hashOtp(otp.id, code.trim()), 'hex');
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      otp.attempts += 1;
+      await this.d.repos.otps.update(otp);
+      throw new AppError('OTP_INVALID', 'Código incorrecto');
+    }
+    otp.consumedAt = now;
+    otp.verifiedAt = now;
+    await this.d.repos.otps.update(otp);
+    return otp;
+  }
+
+  /** Abre una sesión web (dispositivo virtual sin llave pública). */
+  async issueWebSession(user: User): Promise<AuthSessionResult> {
+    const now = this.d.clock.now();
+    const device: Device = {
+      id: newId('dev', now),
+      userId: user.id,
+      name: 'Neo Empresas (web)',
+      publicKey: 'web-session',
+      createdAt: now,
+      lastUsedAt: now,
+      revokedAt: null,
+    };
+    await this.d.repos.devices.create(device);
+    return this.issueSession(user, device, newId('sfm', now));
+  }
+
   /** Verifica el Bearer token y que el dispositivo siga activo. */
   async authenticate(token: string): Promise<AccessClaims> {
     let payload;

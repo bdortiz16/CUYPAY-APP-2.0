@@ -28,6 +28,7 @@ import { CardService } from './services/cards.js';
 import { BeneficiaryService } from './services/beneficiaries.js';
 import { TransferService } from './services/transfers.js';
 import { FxService } from './services/fx.js';
+import { BusinessService } from './services/business.js';
 import { DepositService } from './services/deposits.js';
 import { DeviceService, TransactionService } from './services/feed.js';
 import { EventBus } from './services/events.js';
@@ -221,11 +222,17 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
     cfAccess: createCfAccessVerifier(config, clock, o.cfAccessKeySet),
   };
 
+  const deposits = new DepositService(deps, ledger, limits, mutex);
+  const authService = new AuthService(deps);
+  const business = new BusinessService(deps, authService, ledger, deposits, audit);
+  const transfers = new TransferService(deps, ledger, limits, beneficiaries, idempotency, mutex);
+  transfers.onCollectionEvent = (evt) => business.handleCollectionWebhook(evt);
+
   const services = {
     ledger,
     limits,
     idempotency,
-    auth: new AuthService(deps),
+    auth: authService,
     signature: new SignatureService(deps),
     kyc: kycService,
     identity,
@@ -235,9 +242,10 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
     loans,
     pix,
     beneficiaries,
-    transfers: new TransferService(deps, ledger, limits, beneficiaries, idempotency, mutex),
+    transfers,
     fx: new FxService(deps, ledger, limits, idempotency, mutex),
-    deposits: new DepositService(deps, ledger, limits, mutex),
+    deposits,
+    business,
     transactions: new TransactionService(deps),
     devices,
     push,

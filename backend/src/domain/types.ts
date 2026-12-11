@@ -18,8 +18,27 @@ export interface User {
   passwordHash?: string;
   phoneVerifiedAt?: Date | null;
   emailVerifiedAt?: Date | null;
+  /** Solo cuentas de empresa creadas desde la web (Neo Empresas). */
+  business?: BusinessProfile;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * email_pending: registró datos pero no confirmó el correo · pending_review: espera aprobación de un admin ·
+ * approved: puede crear su llave Bre-B y recibir pagos · rejected: no aprobada.
+ */
+export type BusinessStatus = 'email_pending' | 'pending_review' | 'approved' | 'rejected';
+
+export interface BusinessProfile {
+  legalName: string;
+  /** NIT sin dígito de verificación ni puntos. */
+  nit: string;
+  representativeName: string;
+  status: BusinessStatus;
+  reviewedAt?: Date | null;
+  reviewedBy?: string | null;
+  reviewNote?: string | null;
 }
 
 export interface Device {
@@ -143,7 +162,11 @@ export interface BrebKey {
   alias: string;
   status: BrebKeyStatus;
   holderName: string;
-  providerKeyId: string; // deposit_provider_id en Coinsenda
+  providerKeyId: string; // deposit_provider_id en Coinsenda · collection_id (bbcol_…) en Mono
+  /** Proveedor de la llave. Ausente ⇒ 'coinsenda' (llaves históricas de la app iOS). */
+  provider?: 'coinsenda' | 'mono';
+  /** Llaves Mono: qué eligió el cliente como sufijo (nombre, documento o número). */
+  customKeyKind?: 'name' | 'document' | 'number';
   createdAt: Date;
 }
 

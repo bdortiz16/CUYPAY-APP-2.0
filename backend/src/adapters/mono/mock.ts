@@ -3,6 +3,8 @@ import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type {
   BrebAliasHolder,
+  MonoCollection,
+  MonoCollectionAttempt,
   MonoGateway,
   MonoOutgoingTransferResult,
   MonoTenantAccount,
@@ -294,5 +296,60 @@ export class MockMonoGateway implements MonoGateway {
 
   async healthCheck(): Promise<void> {
     await this.getTenantAccounts();
+  }
+
+  // ── Recaudo (collections) simulado ──
+  readonly collections = new Map<string, MonoCollection>();
+  readonly attempts = new Map<string, MonoCollectionAttempt[]>();
+
+  async createCollection(input: {
+    externalId: string;
+    customKeyValue: string;
+    merchantName: string;
+    nickname?: string;
+    idempotencyKey: string;
+  }): Promise<MonoCollection> {
+    const existing = [...this.collections.values()].find((c) => c.externalId === input.externalId);
+    if (existing) return { ...existing };
+    const id = `bbcol_mock_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const random = randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
+    const col: MonoCollection = {
+      collectionId: id,
+      externalId: input.externalId,
+      state: 'ready',
+      enabled: true,
+      keyValue: `@XT${random}${input.customKeyValue}`,
+      customKeyValue: input.customKeyValue,
+      merchantName: input.merchantName,
+      raw: { mock: true },
+    };
+    this.collections.set(id, col);
+    return { ...col };
+  }
+
+  async getCollection(collectionId: string): Promise<MonoCollection | null> {
+    const c = this.collections.get(collectionId);
+    return c ? { ...c } : null;
+  }
+
+  async listCollectionAttempts(collectionId: string): Promise<MonoCollectionAttempt[]> {
+    return [...(this.attempts.get(collectionId) ?? [])];
+  }
+
+  /** Simula un pago entrante (equivalente a POST /api/v1/sandbox/collections/attempts). */
+  simulateCollectionPayment(collectionId: string, amountMinor: bigint, payerName = 'Juan Garcia'): MonoCollectionAttempt {
+    const attempt: MonoCollectionAttempt = {
+      attemptId: `bbcolat_mock_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+      collectionId,
+      state: 'successful',
+      amountMinor,
+      payerName,
+      payerDocument: '1234567890',
+      keyValue: this.collections.get(collectionId)?.keyValue ?? null,
+      endToEndId: randomUUID(),
+      raw: { mock: true },
+    };
+    this.attempts.set(collectionId, [...(this.attempts.get(collectionId) ?? []), attempt]);
+    return attempt;
   }
 }
