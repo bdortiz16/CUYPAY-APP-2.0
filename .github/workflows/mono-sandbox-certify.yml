@@ -65,7 +65,7 @@ jobs:
               console.log("PROD Tenant accounts status:", accRes.status, accText.slice(0, 300));
               if (!accRes.ok) process.exit(1);
               console.log("PROD granted scope:", authJson.scope ?? "(no informado)");
-              const colRes = await fetch(`${baseUrl}/api/v1/collections?page_size=5`, {
+              const colRes = await fetch(`${baseUrl}/api/v1/collections`, {
                 headers: { Authorization: `Bearer ${authJson.access_token}` },
               });
               const colText = await colRes.text();
