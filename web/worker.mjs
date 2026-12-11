@@ -30,13 +30,18 @@ const worker = {
     }
 
     const host = url.hostname.toLowerCase();
+    const isAdminPath =
+      normalizedPath === "/admin" ||
+      normalizedPath.startsWith("/admin/") ||
+      normalizedPath === "/admin-portal" ||
+      normalizedPath.startsWith("/admin-portal/");
 
     if (host === "empresas.neolatam.com") {
       if (normalizedPath === "" || normalizedPath === "/") {
         return Response.redirect(`https://empresas.neolatam.com/empresas/${url.search}`, 302);
       }
-      if (normalizedPath === "/admin-portal" || normalizedPath.startsWith("/admin-portal/")) {
-        return Response.redirect(`https://admin.neolatam.com${url.pathname}${url.search}`, 302);
+      if (isAdminPath) {
+        return new Response("Not Found", { status: 404 });
       }
     } else if (host === "admin.neolatam.com") {
       if (normalizedPath === "" || normalizedPath === "/") {
@@ -49,8 +54,8 @@ const worker = {
       if (normalizedPath === "/empresas" || normalizedPath.startsWith("/empresas/")) {
         return Response.redirect(`https://empresas.neolatam.com/empresas/${url.search}`, 302);
       }
-      if (normalizedPath === "/admin-portal" || normalizedPath.startsWith("/admin-portal/")) {
-        return Response.redirect(`https://admin.neolatam.com${url.pathname}${url.search}`, 302);
+      if (isAdminPath) {
+        return new Response("Not Found", { status: 404 });
       }
     }
 

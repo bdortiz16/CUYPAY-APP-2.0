@@ -64,7 +64,7 @@ export function EmpresasApp() {
 // ───────────── Registro / ingreso ─────────────
 
 function Access({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"signup" | "login">("signup");
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [challenge, setChallenge] = useState<{ kind: "signup" | "login"; c: CodeChallenge } | null>(null);
 
   return (
@@ -94,17 +94,17 @@ function Access({ onDone }: { onDone: () => void }) {
         ) : (
           <>
             <div className={s.tabs} role="tablist">
+              <button role="tab" aria-selected={mode === "login"} className={`${s.tab} ${mode === "login" ? s.tabOn : ""}`} onClick={() => setMode("login")}>
+                Iniciar sesión
+              </button>
               <button role="tab" aria-selected={mode === "signup"} className={`${s.tab} ${mode === "signup" ? s.tabOn : ""}`} onClick={() => setMode("signup")}>
                 Crear cuenta
               </button>
-              <button role="tab" aria-selected={mode === "login"} className={`${s.tab} ${mode === "login" ? s.tabOn : ""}`} onClick={() => setMode("login")}>
-                Ingresar
-              </button>
             </div>
-            {mode === "signup" ? (
-              <SignupForm onCode={(c) => setChallenge({ kind: "signup", c })} />
-            ) : (
+            {mode === "login" ? (
               <LoginForm onCode={(c) => setChallenge({ kind: "login", c })} />
+            ) : (
+              <SignupForm onCode={(c) => setChallenge({ kind: "signup", c })} />
             )}
           </>
         )}

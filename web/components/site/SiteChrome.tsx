@@ -116,9 +116,9 @@ export function SiteHeader() {
           </div>
 
           <div className={s.headerRight}>
-            <Link href="/admin-portal/" className={s.btnHeaderOutline} onClick={closeAll}>
+            <a href="https://empresas.neolatam.com" target="_blank" rel="noopener noreferrer" className={s.btnHeaderOutline} onClick={closeAll}>
               Iniciar sesión
-            </Link>
+            </a>
 
             <Link href="/#contacto" className={s.btnHeaderSolid} onClick={closeAll}>
               Comienza hoy
@@ -270,9 +270,9 @@ export function SiteHeader() {
             <Link href="/privacidad/" onClick={closeAll}>Privacidad</Link>
             <Link href="/terminos/" onClick={closeAll}>Términos</Link>
             <div className={s.mobileActions}>
-              <Link href="/admin-portal/" className={s.btnHeaderOutline} onClick={closeAll}>
+              <a href="https://empresas.neolatam.com" target="_blank" rel="noopener noreferrer" className={s.btnHeaderOutline} onClick={closeAll}>
                 Iniciar sesión
-              </Link>
+              </a>
               <Link href="/#contacto" className={s.btnHeaderSolid} onClick={closeAll}>
                 Comienza hoy
               </Link>
@@ -361,7 +361,7 @@ export function SiteFooter() {
             <div className={s.footerCol}>
               <h4>Legal y Contacto</h4>
               <ul>
-                <li><Link href="/admin-portal/">Portal Administrativo</Link></li>
+                <li><a href="https://empresas.neolatam.com" target="_blank" rel="noopener noreferrer">Neo Empresas</a></li>
                 <li><a href="mailto:info@neolatam.com">info@neolatam.com</a></li>
                 <li><span>NIT: 901799579</span></li>
                 <li><span>Bogotá D.C., Colombia</span></li>
