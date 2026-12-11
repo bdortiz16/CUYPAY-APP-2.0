@@ -300,9 +300,9 @@ describe('Neo Empresas', () => {
       collectionId: key.body.collectionId,
     });
 
-    const resolved = await json('POST', '/v1/business/transfers/resolve', { value: '@proveedor1' }, token);
+    const resolved = await json('POST', '/v1/business/transfers/resolve', { value: '@panaderialapaz' }, token);
     expect(resolved.status).toBe(200);
-    expect(resolved.body.holderName).toBeTruthy();
+    expect(resolved.body.holderName).toBe('Panadería La Paz SAS');
 
     const otp = await json('POST', '/v1/business/transfers/otp', {}, token);
     expect(otp.status).toBe(200);
