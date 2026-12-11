@@ -1102,6 +1102,12 @@ export class BusinessService {
     const recipientName = input.recipientName.trim().replace(/\s+/g, ' ');
     const cardLabel = (input.label?.trim() || recipientName).slice(0, 30);
     const holderName = `${user.firstName} ${user.lastName}`.trim() || user.business.representativeName;
+    const docTypeMap = {
+      CC: 'cedula_ciudadania',
+      CE: 'cedula_extranjeria',
+      PA: 'pasaporte',
+      NIT: 'cedula_ciudadania',
+    } as const;
     const issued = await this.d.coinsenda.issueCard({
       userId: user.id,
       holderName,
@@ -1113,11 +1119,16 @@ export class BusinessService {
         lastName: user.lastName || user.business.representativeName.split(' ').slice(1).join(' ') || 'Empresa',
         email: user.email,
         phone: user.phone,
-        documentType: user.business.representativeDocType ?? 'CC',
+        birthdate: '1990-01-01',
+        nationality: 'CO',
+        documentCountry: 'CO',
+        documentType: docTypeMap[user.business.representativeDocType ?? 'CC'],
         documentNumber: user.business.representativeDocNumber ?? user.business.nit,
-        address: user.business.address ?? 'Bogotá, Colombia',
-        city: user.business.city ?? 'Bogotá',
-        country: 'CO',
+        address: {
+          country: 'CO',
+          city: user.business.city ?? 'Bogotá',
+          streetName: user.business.address ?? 'Bogotá, Colombia',
+        },
       },
     });
 
@@ -1193,8 +1204,8 @@ export class BusinessService {
     }
     const card = await this.d.repos.cards.byId(cardId);
     if (!card || card.userId !== user.id) throw new AppError('NOT_FOUND', 'Tarjeta no encontrada.');
-    if (card.status === 'canceled' || card.status === 'expired') {
-      throw new AppError('CONFLICT', 'No puedes recargar una tarjeta cancelada o vencida.');
+    if (card.status === 'canceled') {
+      throw new AppError('CONFLICT', 'No puedes recargar una tarjeta cancelada.');
     }
     const wallet = await this.ledger.wallet(user.id, 'COP');
     if (wallet.availableMinor < amountMinor) {
