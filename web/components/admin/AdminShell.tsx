@@ -143,16 +143,16 @@ function VerticalPicker({ adminName, onSelect }: { adminName: string; onSelect: 
         alignItems: "center",
         justifyContent: "center",
         padding: 24,
-        background: "radial-gradient(circle at top, #172359 0%, #0b1238 65%)",
+        background: "#f8f9fc",
       }}
     >
       <div style={{ width: "100%", maxWidth: 820 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
           <Isotype size={28} />
-          <span style={{ color: "#f4f6ff", fontWeight: 800, fontSize: 20 }}>neo · Back-office</span>
+          <span style={{ color: "#0f172a", fontWeight: 800, fontSize: 20 }}>neo · Back-office</span>
         </div>
-        <h1 style={{ color: "#ffffff", fontSize: 28, margin: "0 0 8px" }}>Hola, {adminName}</h1>
-        <p style={{ color: "rgba(244,246,255,0.72)", margin: "0 0 28px", fontSize: 15 }}>
+        <h1 style={{ color: "#0f172a", fontSize: 28, margin: "0 0 8px" }}>Hola, {adminName}</h1>
+        <p style={{ color: "#475569", margin: "0 0 28px", fontSize: 15 }}>
           ¿A qué módulo deseas ingresar? Puedes cambiar entre Personas y Empresas en cualquier momento desde el menú lateral.
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 18 }}>
@@ -163,23 +163,24 @@ function VerticalPicker({ adminName, onSelect }: { adminName: string; onSelect: 
               textAlign: "left",
               padding: 24,
               borderRadius: 16,
-              background: "#141e52",
-              border: "1px solid rgba(143,160,255,0.28)",
-              color: "#f4f6ff",
+              background: "#ffffff",
+              border: "1px solid #e5e8f0",
+              boxShadow: "0 8px 24px rgba(15,23,42,0.06)",
+              color: "#0f172a",
               cursor: "pointer",
               display: "grid",
               gap: 10,
             }}
           >
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#8fa0ff" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#2b3bff" }}>
               App iOS · Retail
             </div>
             <div style={{ fontSize: 22, fontWeight: 800 }}>Personas</div>
-            <div style={{ fontSize: 14, lineHeight: 1.5, color: "rgba(244,246,255,0.74)" }}>
+            <div style={{ fontSize: 14, lineHeight: 1.5, color: "#475569" }}>
               Usuarios que se registran desde la app con KYC (Sumsub), llaves Bre-B, tarjetas virtuales, Bolsillo de Ahorros, Préstamos,
               envíos Bre-B y Pix.
             </div>
-            <div style={{ marginTop: 6, fontWeight: 700, color: "#8fa0ff" }}>Entrar a Personas →</div>
+            <div style={{ marginTop: 6, fontWeight: 700, color: "#2b3bff" }}>Entrar a Personas →</div>
           </button>
 
           <button
@@ -189,23 +190,24 @@ function VerticalPicker({ adminName, onSelect }: { adminName: string; onSelect: 
               textAlign: "left",
               padding: 24,
               borderRadius: 16,
-              background: "#141e52",
-              border: "1px solid rgba(255,106,61,0.45)",
-              color: "#f4f6ff",
+              background: "#ffffff",
+              border: "1px solid #fed7aa",
+              boxShadow: "0 8px 24px rgba(15,23,42,0.06)",
+              color: "#0f172a",
               cursor: "pointer",
               display: "grid",
               gap: 10,
             }}
           >
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#ff8c69" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#ea580c" }}>
               Portal B2B · empresas.neolatam.com
             </div>
             <div style={{ fontSize: 22, fontWeight: 800 }}>Empresas</div>
-            <div style={{ fontSize: 14, lineHeight: 1.5, color: "rgba(244,246,255,0.74)" }}>
+            <div style={{ fontSize: 14, lineHeight: 1.5, color: "#475569" }}>
               Genera links únicos de registro con verificación y documento por ambos lados, aprueba empresas, controla bloqueos/funciones,
               QRs Bre-B, envíos y tarjetas para clientes.
             </div>
-            <div style={{ marginTop: 6, fontWeight: 700, color: "#ff8c69" }}>Entrar a Empresas →</div>
+            <div style={{ marginTop: 6, fontWeight: 700, color: "#ea580c" }}>Entrar a Empresas →</div>
           </button>
         </div>
       </div>
@@ -299,7 +301,7 @@ function Shell({
             <small>Back-office · {vertical === "empresas" ? "Empresas" : "Personas"}</small>
           </span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, margin: "0 12px 14px", padding: 3, borderRadius: 10, background: "rgba(255,255,255,0.06)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, margin: "0 12px 14px", padding: 3, borderRadius: 10, background: "#f1f4f9" }}>
           <button
             type="button"
             onClick={() => onSwitchVertical("personas")}
@@ -311,7 +313,7 @@ function Shell({
               fontWeight: 700,
               cursor: "pointer",
               background: vertical === "personas" ? "#2b3bff" : "transparent",
-              color: vertical === "personas" ? "#fff" : "rgba(244,246,255,0.7)",
+              color: vertical === "personas" ? "#fff" : "#475569",
             }}
           >
             Personas
@@ -327,7 +329,7 @@ function Shell({
               fontWeight: 700,
               cursor: "pointer",
               background: vertical === "empresas" ? "#ff6a3d" : "transparent",
-              color: vertical === "empresas" ? "#fff" : "rgba(244,246,255,0.7)",
+              color: vertical === "empresas" ? "#fff" : "#475569",
             }}
           >
             Empresas
@@ -379,15 +381,15 @@ function Shell({
             </button>
           </div>
         ) : (
-          <div style={{ background: "#141E52", color: "#8FA0FF", padding: "8px 16px", fontSize: 13, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid rgba(143, 160, 255, 0.22)", flexWrap: "wrap", gap: 10 }}>
+          <div style={{ background: "#ffffff", color: "#475569", padding: "8px 24px", fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #e5e8f0", flexWrap: "wrap", gap: 10 }}>
             <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#FF6A3D", display: "inline-block" }} />
-              <strong>Conectado en vivo:</strong> {apiHost} (Datos reales del backend y Coinsenda)
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#16a34a", display: "inline-block" }} />
+              <strong style={{ color: "#0f172a" }}>Conectado en vivo:</strong> {apiHost}
             </span>
             <button
               type="button"
               className={cx(s.btn, s.btnSm)}
-              style={{ background: "transparent", color: "#8FA0FF", border: "1px solid rgba(143, 160, 255, 0.35)", fontSize: 11, padding: "2px 8px", cursor: "pointer" }}
+              style={{ fontSize: 11, padding: "2px 8px", height: 24 }}
               onClick={() => setMockMode(true)}
             >
               Ver en modo demo

@@ -656,8 +656,8 @@ function BusinessDetailPanel({ id, onBack }: { id: string; onBack: () => void })
                   gap: 12,
                   padding: "10px 12px",
                   borderRadius: 10,
-                  background: "rgba(255,255,255,0.03)",
-                  border: "1px solid rgba(255,255,255,0.08)",
+                  background: "#f8f9fc",
+                  border: "1px solid #e5e8f0",
                 }}
               >
                 <div>
