@@ -139,6 +139,8 @@ export interface CoinsendaGateway {
   }): Promise<{
     providerCardId: string;
     providerCardHolderId?: string;
+    /** ID de la orden (sale) creada en el marketplace del proveedor. */
+    providerSaleId?: string;
     holderName?: string;
     ledgerAccountId: string;
     lastFour: string;

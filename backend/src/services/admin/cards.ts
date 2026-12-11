@@ -43,6 +43,7 @@ export class AdminCardService {
       brand: c.brand,
       currency: c.currency,
       providerCardId: c.providerCardId,
+      providerSaleId: c.providerSaleId ?? null,
       expiresAt: c.expiresAt?.toISOString() ?? null,
       canceledAt: c.canceledAt?.toISOString() ?? null,
       canceledReason: c.canceledReason ?? null,

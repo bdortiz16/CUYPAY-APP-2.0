@@ -1398,6 +1398,11 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
     }
 
     const saleData = this.payload(saleRes);
+    const providerSaleId = saleData?.id != null ? String(saleData.id) : undefined;
+    this.opts.logger?.info?.(
+      { saleId: providerSaleId ?? null, tradeIds: saleData?.trade_ids ?? [], cardHolderId, ledgerAccountId },
+      'Orden de tarjeta virtual creada en marketplace de Coinsenda',
+    );
     const saleTradeIds = new Set<string>(
       Array.isArray(saleData?.trade_ids) ? saleData.trade_ids.map((t: unknown) => String(t)) : [],
     );
@@ -1433,7 +1438,7 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
       throw new AppError(
         'PROVIDER_ERROR',
         'La orden de tarjeta virtual fue creada en Coinsenda pero aún se está aprovisionando. Intenta recargar en unos segundos.',
-        { provider: 'coinsenda', saleId: saleData?.id ?? null },
+        { provider: 'coinsenda', saleId: providerSaleId ?? null },
       );
     }
 
@@ -1472,6 +1477,7 @@ export class LiveCoinsendaGateway implements CoinsendaGateway {
     return {
       providerCardId,
       providerCardHolderId: cardHolderId,
+      ...(providerSaleId ? { providerSaleId } : {}),
       holderName: resolvedHolderName,
       ledgerAccountId: String(matchedCard.ledger_account_id ?? ledgerAccountId),
       lastFour: String(matchedCard.last_four ?? matchedCard.last4 ?? '0000'),

@@ -361,6 +361,7 @@ export class CardService {
       currency: 'COP',
       providerCardId: issued.providerCardId,
       ...(issued.providerCardHolderId ? { providerCardHolderId: issued.providerCardHolderId } : {}),
+      ...(issued.providerSaleId ? { providerSaleId: issued.providerSaleId } : {}),
       ledgerAccountId: issued.ledgerAccountId,
       kind,
       purpose,
@@ -371,7 +372,7 @@ export class CardService {
       updatedAt: now,
     };
     await this.d.repos.cards.create(card);
-    this.d.logger.info({ userId: user.id, cardId: card.id, kind, purpose, expiresAt: card.expiresAt ?? null, durationMs: Date.now() - startedAt }, 'virtual card issued');
+    this.d.logger.info({ userId: user.id, cardId: card.id, providerCardId: card.providerCardId, providerSaleId: card.providerSaleId ?? null, kind, purpose, expiresAt: card.expiresAt ?? null, durationMs: Date.now() - startedAt }, 'virtual card issued');
     const currentPocket = await this.ledger.cardPocket(user.id, 'COP');
     if (this.d.coinsenda.syncCardSpendingLimit) {
       await this.d.coinsenda.syncCardSpendingLimit({

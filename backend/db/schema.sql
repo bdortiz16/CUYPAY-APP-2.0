@@ -108,6 +108,7 @@ CREATE TABLE kyc_applicants (
   reject_type    TEXT,
   reject_labels  TEXT[] NOT NULL DEFAULT '{}',
   provider_card_holder_id TEXT,
+  provider_sale_id TEXT,
   document_type  TEXT,                            -- datos verificados por Sumsub (fuente de verdad)
   document_number TEXT,
   date_of_birth  DATE,

@@ -189,6 +189,8 @@ export interface Card {
   currency: Currency;
   providerCardId: string;
   providerCardHolderId?: string;
+  /** ID de la orden (sale) en el marketplace de Coinsenda que originó la tarjeta. */
+  providerSaleId?: string;
   ledgerAccountId: string;
   /** Ausente en tarjetas antiguas ⇒ se trata como 'fixed'. */
   kind?: CardKind;

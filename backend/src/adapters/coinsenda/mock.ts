@@ -181,6 +181,7 @@ export class MockCoinsendaGateway implements CoinsendaGateway {
     return {
       providerCardId: cardId,
       providerCardHolderId: holderId,
+      providerSaleId: `sale_mock_${randomUUID().slice(0, 8)}`,
       holderName: resolvedName,
       ledgerAccountId: `acc_card_${randomUUID().slice(0, 8)}`,
       lastFour: '4242',
