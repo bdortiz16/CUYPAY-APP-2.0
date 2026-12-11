@@ -245,4 +245,86 @@ describe('Neo Empresas', () => {
     const l2 = await json('POST', '/v1/business/login', { email: 'gerencia@andina.co', password: 'Andina2026!' });
     expect(l2.status).toBe(403);
   });
+
+  it('Fase 2: múltiples QRs Bre-B y envíos de dinero por Bre-B con OTP', async () => {
+    env = await makeEnv({ BREB_PAYOUT_PROVIDER: 'mono' });
+    const mono = env.container.deps.mono as MockMonoGateway;
+    const admin = await adminLogin(env, 'owner');
+
+    const created = await adminCall(env, admin.token, 'POST', '/v1/admin/businesses', {
+      legalName: 'Logística Sur SAS',
+      nit: '901.777.888-9',
+      representativeName: 'Ana Torres',
+      email: 'ana@logsur.co',
+      phone: '3159998877',
+      password: 'Logistica2026!',
+    });
+    expect(created.status).toBe(200);
+    const bizId = created.body.id as string;
+
+    // Habilitar sendBreb
+    await adminCall(env, admin.token, 'PATCH', `/v1/admin/businesses/${bizId}/features`, {
+      sendBreb: true,
+      reason: 'Habilitar dispersiones Bre-B',
+    });
+
+    const l = await json('POST', '/v1/business/login', { email: 'ana@logsur.co', password: 'Logistica2026!' });
+    const lv = await json('POST', '/v1/business/login/verify', { otpId: l.body.otpId, code: '123456' });
+    const token = lv.body.accessToken as string;
+
+    // Crear llave y luego 2 QRs (uno reutilizable y uno de cobro único)
+    const key = await json('POST', '/v1/business/key', { kind: 'name', value: 'LogSur' }, token);
+    expect(key.status).toBe(200);
+
+    const qr1 = await json('POST', '/v1/business/qrs', { usageMode: 'multiple_use', label: 'Caja Principal' }, token);
+    expect(qr1.status).toBe(200);
+    expect(qr1.body.imageDataUrl).toContain('data:image/png;base64,');
+
+    const qr2 = await json(
+      'POST',
+      '/v1/business/qrs',
+      { usageMode: 'single_use', amountMinor: 5_000_000, label: 'Factura 104' },
+      token,
+    );
+    expect(qr2.status).toBe(200);
+    expect(qr2.body.amountMinor).toBe('5000000');
+
+    const qrs = await json('GET', '/v1/business/qrs', undefined, token);
+    expect(qrs.status).toBe(200);
+    expect(qrs.body.items).toHaveLength(2);
+
+    // Recibir pago de $100.000 COP y enviar $30.000 COP por Bre-B
+    mono.simulateCollectionPayment(key.body.collectionId, 10_000_000n, 'Cliente Mayorista');
+    await env.container.services.business.handleCollectionWebhook({
+      eventName: 'collection.attempt_successful',
+      collectionId: key.body.collectionId,
+    });
+
+    const resolved = await json('POST', '/v1/business/transfers/resolve', { value: '@proveedor1' }, token);
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.holderName).toBeTruthy();
+
+    const otp = await json('POST', '/v1/business/transfers/otp', {}, token);
+    expect(otp.status).toBe(200);
+
+    const sent = await json(
+      'POST',
+      '/v1/business/transfers/send',
+      {
+        targetKey: resolved.body.key,
+        targetId: resolved.body.targetId,
+        holderName: resolved.body.holderName,
+        amountMinor: 3_000_000,
+        description: 'Pago proveedor',
+        otpId: otp.body.otpId,
+        code: '123456',
+      },
+      token,
+    );
+    expect(sent.status).toBe(200);
+    expect(sent.body.direction).toBe('out');
+
+    const me = await json('GET', '/v1/business/me', undefined, token);
+    expect(me.body.balance.availableMinor).toBe('7000000');
+  });
 });

@@ -5,6 +5,7 @@ import type {
   BrebAliasHolder,
   MonoCollection,
   MonoCollectionAttempt,
+  MonoCollectionQr,
   MonoGateway,
   MonoOutgoingTransferResult,
   MonoTenantAccount,
@@ -654,5 +655,51 @@ export class LiveMonoGateway implements MonoGateway {
       if (list.length === 0 || Number(pg.total_pages ?? 1) <= page) break;
     }
     return out;
+  }
+
+  private static toCollectionQr(item: Record<string, unknown>): MonoCollectionQr {
+    const amount = (item.amount ?? null) as Record<string, unknown> | null;
+    const rawAmt = amount?.amount;
+    const amountMinor =
+      rawAmt !== undefined && rawAmt !== null && Number.isFinite(Number(rawAmt)) && Number(rawAmt) > 0
+        ? BigInt(Math.round(Number(rawAmt)))
+        : null;
+    return {
+      id: String(item.id ?? ''),
+      state: typeof item.state === 'string' ? item.state : 'active',
+      usageMode: item.usage_mode === 'single_use' ? 'single_use' : 'multiple_use',
+      amountMinor,
+      imageDataUrl: typeof item.image === 'string' ? item.image : null,
+      expiresAt: typeof item.expires_at === 'string' ? item.expires_at : null,
+      raw: item,
+    };
+  }
+
+  async createCollectionQr(
+    collectionId: string,
+    input: {
+      usageMode: 'multiple_use' | 'single_use';
+      amountMinor?: bigint;
+      expirationSeconds?: number;
+    },
+  ): Promise<MonoCollectionQr> {
+    const body: Record<string, unknown> = { usage_mode: input.usageMode };
+    if (input.amountMinor && input.amountMinor > 0n) {
+      body.amount = { amount: Number(input.amountMinor), currency: 'COP' };
+    }
+    if (input.usageMode === 'single_use') {
+      body.expiration_seconds = Math.min(Math.max(input.expirationSeconds ?? 86_400, 60), 30 * 86_400);
+    } else if (input.expirationSeconds) {
+      body.expiration_seconds = input.expirationSeconds;
+    }
+    const { data } = await this.request('POST', `/api/v1/collections/${encodeURIComponent(collectionId)}/qr`, { body });
+    return LiveMonoGateway.toCollectionQr((data ?? {}) as Record<string, unknown>);
+  }
+
+  async listCollectionQrs(collectionId: string): Promise<MonoCollectionQr[]> {
+    const { data } = await this.request('GET', `/api/v1/collections/${encodeURIComponent(collectionId)}/qr`);
+    const d = (data ?? {}) as Record<string, unknown>;
+    const list = Array.isArray(d.qr) ? (d.qr as Array<Record<string, unknown>>) : [];
+    return list.map((q) => LiveMonoGateway.toCollectionQr(q));
   }
 }

@@ -429,5 +429,26 @@ export interface MonoGateway {
   getCollection?(collectionId: string): Promise<MonoCollection | null>;
   /** Intentos de pago de una collection (`GET /api/v1/collections/{id}/attempts`). */
   listCollectionAttempts?(collectionId: string): Promise<MonoCollectionAttempt[]>;
+  /** Genera un QR Bre-B oficial para una collection (`POST /api/v1/collections/{id}/qr`). */
+  createCollectionQr?(
+    collectionId: string,
+    input: {
+      usageMode: 'multiple_use' | 'single_use';
+      amountMinor?: bigint;
+      expirationSeconds?: number;
+    },
+  ): Promise<MonoCollectionQr>;
+  /** Lista los QRs generados de una collection (`GET /api/v1/collections/{id}/qr`). */
+  listCollectionQrs?(collectionId: string): Promise<MonoCollectionQr[]>;
+}
+
+export interface MonoCollectionQr {
+  id: string;
+  state: string;
+  usageMode: 'multiple_use' | 'single_use';
+  amountMinor: bigint | null;
+  imageDataUrl: string | null;
+  expiresAt: string | null;
+  raw: unknown;
 }
 

@@ -32,6 +32,11 @@ export interface BusinessKey {
   collectionId: string;
   createdAt: string;
 }
+export interface BusinessFeatures {
+  receiveBreb: boolean;
+  sendBreb: boolean;
+  issueCards: boolean;
+}
 export interface Overview {
   business: {
     id: string;
@@ -41,6 +46,7 @@ export interface Overview {
     email: string;
     phone: string;
     status: BusinessStatus;
+    features?: BusinessFeatures;
     reviewNote: string | null;
     createdAt: string;
   };
@@ -49,13 +55,31 @@ export interface Overview {
 }
 export interface Payment {
   id: string;
+  type?: "deposit" | "transfer" | string;
+  direction?: "in" | "out";
   payerName: string;
+  subtitle?: string | null;
   amountMinor: string;
   currency: "COP";
   status: string;
   flagged: boolean;
   providerRef: string | null;
   createdAt: string;
+}
+export interface BusinessQr {
+  id: string;
+  state: string;
+  usageMode: "multiple_use" | "single_use";
+  amountMinor: string | null;
+  imageDataUrl: string | null;
+  expiresAt: string | null;
+  label: string | null;
+}
+export interface BrebTarget {
+  key: string;
+  holderName: string;
+  bankName: string;
+  targetId: string | null;
 }
 export interface SignupInput {
   legalName: string;
@@ -187,6 +211,22 @@ export const empresasApi = {
   me: () => call<Overview>("GET", "/business/me", undefined, true),
   payments: () => call<{ items: Payment[] }>("GET", "/business/payments", undefined, true),
   createKey: (kind: KeyKind, value: string) => call<BusinessKey>("POST", "/business/key", { kind, value }, true),
+  qrs: () => call<{ items: BusinessQr[] }>("GET", "/business/qrs", undefined, true),
+  createQr: (input: { usageMode: "multiple_use" | "single_use"; amountMinor?: number; expirationSeconds?: number; label?: string }) =>
+    call<BusinessQr>("POST", "/business/qrs", input, true),
+  resolveBreb: (value: string, format?: "plain_key" | "emvco_qr") =>
+    call<BrebTarget>("POST", "/business/transfers/resolve", { value, format }, true),
+  sendBrebOtp: () => call<CodeChallenge>("POST", "/business/transfers/otp", {}, true),
+  sendBreb: (input: {
+    targetKey: string;
+    targetId?: string | null;
+    holderName: string;
+    amountMinor: number;
+    description?: string;
+    otpId: string;
+    code: string;
+    idempotencyKey?: string;
+  }) => call<Payment>("POST", "/business/transfers/send", input, true),
 
   // Registro por link único de invitación
   inviteInfo: (token: string) => call<InviteInfo>("GET", `/business/invites/${encodeURIComponent(token)}`),

@@ -242,7 +242,7 @@ export class BusinessService {
   async payments(user: User, limit = 50) {
     this.requireBusiness(user);
     const txns = await this.d.repos.transactions.listByUser(user.id, { currency: 'COP', limit: Math.min(limit, 200) });
-    return txns.filter((t) => t.type === 'deposit').map((t) => this.presentPayment(t));
+    return txns.filter((t) => t.type === 'deposit' || t.type === 'transfer').map((t) => this.presentPayment(t));
   }
 
   presentProfile(user: User) {
@@ -272,7 +272,10 @@ export class BusinessService {
   private presentPayment(t: Transaction) {
     return {
       id: t.id,
+      type: t.type,
+      direction: t.direction,
       payerName: t.title,
+      subtitle: t.subtitle,
       amountMinor: t.amountMinor.toString(),
       currency: t.currency,
       status: t.status,
@@ -868,5 +871,191 @@ export class BusinessService {
       after: { features: next },
     });
     return this.presentProfile(user);
+  }
+
+  // ───────────── Fase 2: Múltiples QRs Bre-B (Mono) ─────────────
+
+  private readonly qrLabels = new Map<string, string>();
+
+  async listQrs(user: User) {
+    this.requireBusiness(user);
+    const k = await this.monoKeyRecord(user.id);
+    if (!k || !this.d.mono?.listCollectionQrs) return [];
+    const list = await this.d.mono.listCollectionQrs(k.providerKeyId);
+    return list.map((q) => ({
+      id: q.id,
+      state: q.state,
+      usageMode: q.usageMode,
+      amountMinor: q.amountMinor ? q.amountMinor.toString() : null,
+      imageDataUrl: q.imageDataUrl,
+      expiresAt: q.expiresAt,
+      label: this.qrLabels.get(q.id) ?? null,
+    }));
+  }
+
+  async createQr(
+    user: User,
+    input: { usageMode: 'multiple_use' | 'single_use'; amountMinor?: bigint; expirationSeconds?: number; label?: string },
+  ) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa no está activa para generar QRs.');
+    }
+    if (!this.effectiveFeatures(user).receiveBreb) {
+      throw new AppError('FORBIDDEN', 'El recaudo y generación de QRs Bre-B está desactivado para tu empresa.');
+    }
+    const k = await this.monoKeyRecord(user.id);
+    if (!k) throw new AppError('CONFLICT', 'Primero crea la llave Bre-B de tu empresa.');
+    if (!this.d.mono?.createCollectionQr) {
+      throw new AppError('PROVIDER_ERROR', 'La generación de QRs Bre-B no está disponible.', { provider: 'mono' });
+    }
+    if (input.usageMode === 'single_use' && (!input.amountMinor || input.amountMinor < 100_00n)) {
+      throw new AppError('VALIDATION_ERROR', 'El monto mínimo para un QR de cobro único es $100 COP.');
+    }
+    const q = await this.d.mono.createCollectionQr(k.providerKeyId, {
+      usageMode: input.usageMode,
+      amountMinor: input.amountMinor,
+      expirationSeconds: input.expirationSeconds,
+    });
+    const cleanLabel = input.label?.trim() || null;
+    if (cleanLabel) this.qrLabels.set(q.id, cleanLabel);
+    return {
+      id: q.id,
+      state: q.state,
+      usageMode: q.usageMode,
+      amountMinor: q.amountMinor ? q.amountMinor.toString() : null,
+      imageDataUrl: q.imageDataUrl,
+      expiresAt: q.expiresAt,
+      label: cleanLabel,
+    };
+  }
+
+  // ───────────── Fase 2: Envíos de dinero por Bre-B (Mono) ─────────────
+
+  async resolveBrebTarget(user: User, input: { value: string; format?: 'plain_key' | 'emvco_qr' }) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa no está activa.');
+    }
+    if (!this.effectiveFeatures(user).sendBreb) {
+      throw new AppError('FORBIDDEN', 'Los envíos por Bre-B no están habilitados para tu empresa.');
+    }
+    if (!this.d.mono) throw new AppError('PROVIDER_ERROR', 'Envíos Bre-B no disponibles.', { provider: 'mono' });
+    const holder = await this.d.mono.resolveTarget({ value: input.value.trim(), format: input.format });
+    if (!holder) throw new AppError('NOT_FOUND', 'No encontramos esa llave Bre-B. Verifica e intenta de nuevo.');
+    return {
+      key: holder.alias,
+      holderName: `${holder.firstName} ${holder.lastName}`.trim() || holder.alias,
+      bankName: holder.bankName,
+      targetId: holder.targetId ?? null,
+    };
+  }
+
+  async startBrebSendOtp(user: User) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved' || !this.effectiveFeatures(user).sendBreb) {
+      throw new AppError('FORBIDDEN', 'Los envíos por Bre-B no están habilitados para tu empresa.');
+    }
+    return this.auth.sendEmailCode(user, 'login_step_up');
+  }
+
+  async sendBreb(
+    user: User,
+    input: {
+      targetKey: string;
+      targetId?: string | null;
+      holderName: string;
+      amountMinor: bigint;
+      description?: string;
+      otpId: string;
+      code: string;
+      idempotencyKey?: string;
+    },
+  ) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa no está activa.');
+    }
+    if (!this.effectiveFeatures(user).sendBreb) {
+      throw new AppError('FORBIDDEN', 'Los envíos por Bre-B no están habilitados para tu empresa.');
+    }
+    if (!this.d.mono) throw new AppError('PROVIDER_ERROR', 'Envíos Bre-B no disponibles.', { provider: 'mono' });
+    if (input.amountMinor < 100_00n) {
+      throw new AppError('VALIDATION_ERROR', 'El monto mínimo de envío es $100 COP.');
+    }
+
+    const otp = await this.auth.consumeEmailCode(input.otpId, input.code, 'login_step_up');
+    if (otp.userId !== user.id) throw new AppError('OTP_INVALID', 'Código de autorización inválido.');
+
+    const wallet = await this.ledger.wallet(user.id, 'COP');
+    if (wallet.availableMinor < input.amountMinor) {
+      throw new AppError('INSUFFICIENT_FUNDS', 'Saldo disponible insuficiente en COP.');
+    }
+
+    const now = this.d.clock.now();
+    const txn: Transaction = {
+      id: newId('txn', now),
+      userId: user.id,
+      type: 'transfer',
+      direction: 'out',
+      currency: 'COP',
+      amountMinor: input.amountMinor,
+      feeMinor: 0n,
+      status: 'pending',
+      title: input.holderName.trim() || input.targetKey.trim(),
+      subtitle: `Bre-B · ${input.targetKey.trim()}`,
+      description: input.description?.trim() || null,
+      conversion: null,
+      beneficiaryId: null,
+      quoteId: null,
+      providerRef: null,
+      flagged: false,
+      failureReason: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.d.repos.transactions.create(txn);
+    await this.ledger.hold(user.id, 'COP', input.amountMinor, txn.id);
+
+    try {
+      const res = await this.d.mono.createOutgoingTransfer({
+        targetId: input.targetId ?? null,
+        queryValue: input.targetId ? null : input.targetKey.trim(),
+        amountMinor: input.amountMinor,
+        externalId: txn.id,
+        idempotencyKey: input.idempotencyKey || randomUUID(),
+        description: txn.description ?? `Pago Neo Empresas · ${input.targetKey.trim()}`,
+      });
+      if (res.transferId) {
+        txn.providerRef = res.transferId;
+      }
+      if (res.batchStatus === 'rejected') {
+        await this.ledger.releaseHold(user.id, 'COP', input.amountMinor, txn.id);
+        txn.status = 'failed';
+        txn.failureReason = res.rejectionReason ?? res.rejectionCode ?? 'mono_rejected';
+        txn.updatedAt = this.d.clock.now();
+        await this.d.repos.transactions.update(txn);
+        throw new AppError('PROVIDER_ERROR', 'No se pudo completar el envío por Bre-B con Mono.', {
+          provider: 'mono',
+          code: res.rejectionCode ?? null,
+        });
+      }
+      if (res.state === 'successful') {
+        await this.ledger.settleHold(user.id, 'COP', input.amountMinor, 0n, txn.id);
+        txn.status = 'completed';
+      }
+      txn.updatedAt = this.d.clock.now();
+      await this.d.repos.transactions.update(txn);
+      return this.presentPayment(txn);
+    } catch (err) {
+      if (txn.status === 'pending' && !txn.providerRef) {
+        await this.ledger.releaseHold(user.id, 'COP', input.amountMinor, txn.id).catch(() => undefined);
+        txn.status = 'failed';
+        txn.failureReason = err instanceof Error ? err.message : 'provider_error';
+        txn.updatedAt = this.d.clock.now();
+        await this.d.repos.transactions.update(txn);
+      }
+      throw err;
+    }
   }
 }

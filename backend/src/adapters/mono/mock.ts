@@ -5,6 +5,7 @@ import type {
   BrebAliasHolder,
   MonoCollection,
   MonoCollectionAttempt,
+  MonoCollectionQr,
   MonoGateway,
   MonoOutgoingTransferResult,
   MonoTenantAccount,
@@ -351,5 +352,33 @@ export class MockMonoGateway implements MonoGateway {
     };
     this.attempts.set(collectionId, [...(this.attempts.get(collectionId) ?? []), attempt]);
     return attempt;
+  }
+
+  private readonly qrs = new Map<string, MonoCollectionQr[]>();
+
+  async createCollectionQr(
+    collectionId: string,
+    input: {
+      usageMode: 'multiple_use' | 'single_use';
+      amountMinor?: bigint;
+      expirationSeconds?: number;
+    },
+  ): Promise<MonoCollectionQr> {
+    const id = `bbqr_mock_${randomUUID().replace(/-/g, '').slice(0, 10)}`;
+    const qr: MonoCollectionQr = {
+      id,
+      state: 'active',
+      usageMode: input.usageMode,
+      amountMinor: input.amountMinor ?? null,
+      imageDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      expiresAt: input.expirationSeconds ? new Date(this.clock.now().getTime() + input.expirationSeconds * 1000).toISOString() : null,
+      raw: { mock: true },
+    };
+    this.qrs.set(collectionId, [qr, ...(this.qrs.get(collectionId) ?? [])]);
+    return qr;
+  }
+
+  async listCollectionQrs(collectionId: string): Promise<MonoCollectionQr[]> {
+    return [...(this.qrs.get(collectionId) ?? [])];
   }
 }

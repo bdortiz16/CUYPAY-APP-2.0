@@ -53,6 +53,65 @@ export function registerBusinessRoutes(app: FastifyInstance, { services }: Conta
     return services.business.createKey(user, parse(KeyBody, req.body));
   });
 
+  // ───────────── Múltiples QRs Bre-B ─────────────
+  const CreateQrBody = z.object({
+    usageMode: z.enum(['multiple_use', 'single_use']).default('multiple_use'),
+    amountMinor: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    expirationSeconds: z.coerce.number().int().min(60).max(30 * 86_400).optional(),
+    label: z.string().trim().max(80).optional(),
+  });
+  app.get('/business/qrs', auth, async (req) => ({
+    items: await services.business.listQrs(await h.currentUser(req)),
+  }));
+  app.post('/business/qrs', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const b = parse(CreateQrBody, req.body ?? {});
+    return services.business.createQr(user, {
+      usageMode: b.usageMode,
+      amountMinor: b.amountMinor ? BigInt(b.amountMinor) : undefined,
+      expirationSeconds: b.expirationSeconds,
+      label: b.label,
+    });
+  });
+
+  // ───────────── Envíos de dinero por Bre-B (Mono) ─────────────
+  const ResolveBody = z.object({
+    value: z.string().trim().min(3).max(500),
+    format: z.enum(['plain_key', 'emvco_qr']).optional(),
+  });
+  const SendBrebBody = z.object({
+    targetKey: z.string().trim().min(2).max(160),
+    targetId: z.string().trim().max(120).nullable().optional(),
+    holderName: z.string().trim().min(1).max(140),
+    amountMinor: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    description: z.string().trim().max(140).optional(),
+    otpId: z.string().min(1).max(64),
+    code: z.string().trim().regex(/^\d{6}$/, 'Código de 6 dígitos'),
+    idempotencyKey: z.string().trim().min(6).max(128).optional(),
+  });
+  app.post('/business/transfers/resolve', auth, async (req) => {
+    const user = await h.currentUser(req);
+    return services.business.resolveBrebTarget(user, parse(ResolveBody, req.body));
+  });
+  app.post('/business/transfers/otp', auth, async (req) => {
+    const user = await h.currentUser(req);
+    return presentCode(await services.business.startBrebSendOtp(user));
+  });
+  app.post('/business/transfers/send', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const b = parse(SendBrebBody, req.body);
+    return services.business.sendBreb(user, {
+      targetKey: b.targetKey,
+      targetId: b.targetId ?? null,
+      holderName: b.holderName,
+      amountMinor: BigInt(b.amountMinor),
+      description: b.description,
+      otpId: b.otpId,
+      code: b.code,
+      idempotencyKey: b.idempotencyKey,
+    });
+  });
+
   // ───────────── Registro por invitación única (con verificación correo/celular y documento) ─────────────
   const TokenParam = z.object({ token: z.string().min(10).max(128) });
   const EmailReq = z.object({ email: z.string().trim().email().max(254) });
