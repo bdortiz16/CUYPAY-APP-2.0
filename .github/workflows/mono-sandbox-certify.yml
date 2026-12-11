@@ -11,6 +11,7 @@ on:
         options:
           - sandbox_certify
           - prod_check
+          - prod_audit
       target_key:
         description: "Llave Bre-B de prueba en Mono Sandbox"
         required: true
@@ -65,6 +66,13 @@ jobs:
               if (!accRes.ok) process.exit(1);
             })().catch((e) => { console.error(e); process.exit(1); });
           '
+
+      - name: Audit certification transfers in Production (Read-Only)
+        if: github.event.inputs.mode == 'prod_audit'
+        env:
+          MONO_CLIENT_ID: ${{ secrets.MONO_CLIENT_ID }}
+          MONO_CLIENT_SECRET: ${{ secrets.MONO_CLIENT_SECRET }}
+        run: node scripts/audit-mono-cert-prod.mjs
 
       - name: Run Mono Sandbox Certification Checklist
         if: github.event.inputs.mode == 'sandbox_certify'
