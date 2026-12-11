@@ -69,10 +69,12 @@ jobs:
       - name: Run Mono Sandbox Certification Checklist
         if: github.event.inputs.mode == 'sandbox_certify'
         env:
-          MONO_BASE_URL: ${{ vars.MONO_BASE_URL || 'https://breb-participant.sandbox.mono.la' }}
-          MONO_CLIENT_ID: ${{ secrets.MONO_CLIENT_ID }}
-          MONO_CLIENT_SECRET: ${{ secrets.MONO_CLIENT_SECRET }}
-          MONO_TENANT_ACCOUNT_ID: ${{ secrets.MONO_TENANT_ACCOUNT_ID }}
+          # Siempre sandbox: vars.MONO_BASE_URL apunta a producción y las llaves
+          # mágicas (sandbox@key_*.err, tx_*) solo existen en sandbox.
+          MONO_BASE_URL: https://breb-participant.sandbox.mono.la
+          MONO_CLIENT_ID: ${{ secrets.MONO_SANDBOX_CLIENT_ID }}
+          MONO_CLIENT_SECRET: ${{ secrets.MONO_SANDBOX_CLIENT_SECRET }}
+          MONO_TENANT_ACCOUNT_ID: ${{ secrets.MONO_SANDBOX_TENANT_ACCOUNT_ID }}
           MONO_WEBHOOK_SECRET: ${{ secrets.MONO_WEBHOOK_SECRET }}
           MONO_CERT_KEY: ${{ github.event.inputs.target_key }}
         run: npm run mono:certify

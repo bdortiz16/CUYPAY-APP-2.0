@@ -29,6 +29,11 @@ const SCOPE = process.env.MONO_SCOPE || 'outgoing_transfers target_resolutions t
 const TARGET_KEY = process.env.MONO_CERT_KEY || '@boo062';
 const AMOUNT_MINOR = Number(process.env.MONO_CERT_AMOUNT_MINOR || '500000');
 
+if (!/\.sandbox\./.test(new URL(BASE_URL).hostname) && process.env.MONO_CERT_ALLOW_PROD !== 'true') {
+  console.error(`Abortado: ${BASE_URL} no es sandbox. Este script crea transferencias reales; usa la URL sandbox (o MONO_CERT_ALLOW_PROD=true bajo tu responsabilidad).`);
+  process.exit(1);
+}
+
 if (!CLIENT_ID || !CLIENT_SECRET) {
   console.error('Faltan MONO_CLIENT_ID y MONO_CLIENT_SECRET en el entorno o en backend/.env');
   process.exit(1);
