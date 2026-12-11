@@ -327,4 +327,57 @@ describe('Neo Empresas', () => {
     const me = await json('GET', '/v1/business/me', undefined, token);
     expect(me.body.balance.availableMinor).toBe('7000000');
   });
+
+  it('Fase 3: emitir tarjeta para cliente con saldo asignado, recargar y cancelar devolviendo saldo', async () => {
+    env = await makeEnv({ BREB_PAYOUT_PROVIDER: 'mono' });
+    const mono = env.container.deps.mono as MockMonoGateway;
+    const admin = await adminLogin(env, 'owner');
+
+    const created = await adminCall(env, admin.token, 'POST', '/v1/admin/businesses', {
+      legalName: 'Agencia Viajes Sol SAS',
+      nit: '901.333.444-5',
+      representativeName: 'Pedro Gómez',
+      email: 'pedro@viajessol.co',
+      phone: '3181112233',
+      password: 'Viajes2026!',
+    });
+    const bizId = created.body.id as string;
+    await adminCall(env, admin.token, 'PATCH', `/v1/admin/businesses/${bizId}/features`, {
+      issueCards: true,
+      reason: 'Habilitar tarjetas para clientes',
+    });
+
+    const l = await json('POST', '/v1/business/login', { email: 'pedro@viajessol.co', password: 'Viajes2026!' });
+    const lv = await json('POST', '/v1/business/login/verify', { otpId: l.body.otpId, code: '123456' });
+    const token = lv.body.accessToken as string;
+
+    const key = await json('POST', '/v1/business/key', { kind: 'name', value: 'ViajesSol' }, token);
+    mono.simulateCollectionPayment(key.body.collectionId, 20_000_000n, 'Fondeo');
+    await env.container.services.business.handleCollectionWebhook({
+      eventName: 'collection.attempt_successful',
+      collectionId: key.body.collectionId,
+    });
+
+    // Emitir tarjeta para cliente con $50.000 COP (5_000_000 minor)
+    const card = await json('POST', '/v1/business/cards', { recipientName: 'Sofía Cliente', amountMinor: 5_000_000 }, token);
+    expect(card.status).toBe(200);
+    expect(card.body.allocatedMinor).toBe('5000000');
+    expect(card.body.recipientName).toBe('Sofía Cliente');
+
+    const afterIssue = await json('GET', '/v1/business/me', undefined, token);
+    expect(afterIssue.body.balance.availableMinor).toBe('15000000');
+
+    // Recargar $20.000 COP más
+    const funded = await json('POST', `/v1/business/cards/${card.body.id}/fund`, { amountMinor: 2_000_000 }, token);
+    expect(funded.status).toBe(200);
+    expect(funded.body.allocatedMinor).toBe('7000000');
+
+    // Cancelar tarjeta → devuelve los $70.000 COP a la cuenta empresa
+    const canceled = await json('POST', `/v1/business/cards/${card.body.id}/state`, { state: 'canceled' }, token);
+    expect(canceled.status).toBe(200);
+    expect(canceled.body.allocatedMinor).toBe('0');
+
+    const afterCancel = await json('GET', '/v1/business/me', undefined, token);
+    expect(afterCancel.body.balance.availableMinor).toBe('20000000');
+  });
 });

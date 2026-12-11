@@ -8,6 +8,7 @@ import {
   type BusinessFeatures,
   type BusinessInvite,
   type BusinessStatus,
+  type Card,
   type Transaction,
   type User,
 } from '../domain/types.js';
@@ -242,7 +243,7 @@ export class BusinessService {
   async payments(user: User, limit = 50) {
     this.requireBusiness(user);
     const txns = await this.d.repos.transactions.listByUser(user.id, { currency: 'COP', limit: Math.min(limit, 200) });
-    return txns.filter((t) => t.type === 'deposit' || t.type === 'transfer').map((t) => this.presentPayment(t));
+    return txns.filter((t) => t.type === 'deposit' || t.type === 'transfer' || t.type === 'card_pocket').map((t) => this.presentPayment(t));
   }
 
   presentProfile(user: User) {
@@ -1057,5 +1058,240 @@ export class BusinessService {
       }
       throw err;
     }
+  }
+
+  // ───────────── Fase 3: Tarjetas virtuales para clientes con saldo asignado ─────────────
+
+  private presentCard(c: Card) {
+    return {
+      id: c.id,
+      status: c.status,
+      label: c.label,
+      recipientName: c.recipientName ?? c.label,
+      holderName: c.holderName ?? null,
+      lastFour: c.lastFour,
+      brand: c.brand,
+      allocatedMinor: (c.allocatedMinor ?? 0n).toString(),
+      providerSaleId: c.providerSaleId ?? null,
+      createdAt: c.createdAt.toISOString(),
+    };
+  }
+
+  async listCards(user: User) {
+    this.requireBusiness(user);
+    const list = await this.d.repos.cards.listByUser(user.id);
+    return list.map((c) => this.presentCard(c));
+  }
+
+  async issueClientCard(user: User, input: { recipientName: string; label?: string; amountMinor: bigint }) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa no está activa para emitir tarjetas.');
+    }
+    if (!this.effectiveFeatures(user).issueCards) {
+      throw new AppError('FORBIDDEN', 'La emisión de tarjetas no está habilitada para tu empresa.');
+    }
+    if (input.amountMinor < 1_000_00n) {
+      throw new AppError('VALIDATION_ERROR', 'El saldo inicial mínimo para una tarjeta es $1.000 COP.');
+    }
+    const wallet = await this.ledger.wallet(user.id, 'COP');
+    if (wallet.availableMinor < input.amountMinor) {
+      throw new AppError('INSUFFICIENT_FUNDS', 'Saldo disponible insuficiente en COP para asignar a la tarjeta.');
+    }
+
+    const recipientName = input.recipientName.trim().replace(/\s+/g, ' ');
+    const cardLabel = (input.label?.trim() || recipientName).slice(0, 30);
+    const holderName = `${user.firstName} ${user.lastName}`.trim() || user.business.representativeName;
+    const issued = await this.d.coinsenda.issueCard({
+      userId: user.id,
+      holderName,
+      email: user.email,
+      currency: 'COP',
+      label: cardLabel,
+      holder: {
+        firstName: user.firstName || user.business.representativeName.split(' ')[0] || 'Neo',
+        lastName: user.lastName || user.business.representativeName.split(' ').slice(1).join(' ') || 'Empresa',
+        email: user.email,
+        phone: user.phone,
+        documentType: user.business.representativeDocType ?? 'CC',
+        documentNumber: user.business.representativeDocNumber ?? user.business.nit,
+        address: user.business.address ?? 'Bogotá, Colombia',
+        city: user.business.city ?? 'Bogotá',
+        country: 'CO',
+      },
+    });
+
+    const now = this.d.clock.now();
+    const txn: Transaction = {
+      id: newId('txn', now),
+      userId: user.id,
+      type: 'card_pocket',
+      direction: 'out',
+      currency: 'COP',
+      amountMinor: input.amountMinor,
+      feeMinor: 0n,
+      status: 'completed',
+      title: `Tarjeta · ${recipientName}`,
+      subtitle: `Saldo inicial · •••• ${issued.lastFour}`,
+      description: `Asignación inicial de tarjeta para ${recipientName}`,
+      conversion: null,
+      beneficiaryId: null,
+      quoteId: null,
+      providerRef: issued.providerCardId,
+      flagged: false,
+      failureReason: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.d.repos.transactions.create(txn);
+    await this.ledger.fundCardPocket(user.id, 'COP', input.amountMinor, txn.id);
+
+    const card: Card = {
+      id: newId('crd', now),
+      userId: user.id,
+      cardType: 'virtual',
+      status: issued.status,
+      label: cardLabel,
+      recipientName,
+      holderName: issued.holderName || holderName,
+      lastFour: issued.lastFour,
+      brand: issued.brand,
+      currency: 'COP',
+      providerCardId: issued.providerCardId,
+      ...(issued.providerCardHolderId ? { providerCardHolderId: issued.providerCardHolderId } : {}),
+      ...(issued.providerSaleId ? { providerSaleId: issued.providerSaleId } : {}),
+      ledgerAccountId: issued.ledgerAccountId,
+      kind: 'fixed',
+      purpose: 'other',
+      allocatedMinor: input.amountMinor,
+      canceledAt: null,
+      canceledReason: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.d.repos.cards.create(card);
+
+    if (this.d.coinsenda.syncCardSpendingLimit) {
+      await this.d.coinsenda
+        .syncCardSpendingLimit({ providerCardId: card.providerCardId, allowedAmountMinor: input.amountMinor })
+        .catch(() => undefined);
+    }
+    this.d.logger.info(
+      { userId: user.id, cardId: card.id, recipientName, amountMinor: input.amountMinor.toString(), providerSaleId: card.providerSaleId ?? null },
+      'business client card issued with allocated balance',
+    );
+    return this.presentCard(card);
+  }
+
+  async fundClientCard(user: User, cardId: string, amountMinor: bigint) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved' || !this.effectiveFeatures(user).issueCards) {
+      throw new AppError('FORBIDDEN', 'La gestión de tarjetas no está habilitada para tu empresa.');
+    }
+    if (amountMinor < 1_000_00n) {
+      throw new AppError('VALIDATION_ERROR', 'El monto mínimo de recarga es $1.000 COP.');
+    }
+    const card = await this.d.repos.cards.byId(cardId);
+    if (!card || card.userId !== user.id) throw new AppError('NOT_FOUND', 'Tarjeta no encontrada.');
+    if (card.status === 'canceled' || card.status === 'expired') {
+      throw new AppError('CONFLICT', 'No puedes recargar una tarjeta cancelada o vencida.');
+    }
+    const wallet = await this.ledger.wallet(user.id, 'COP');
+    if (wallet.availableMinor < amountMinor) {
+      throw new AppError('INSUFFICIENT_FUNDS', 'Saldo disponible insuficiente en COP.');
+    }
+
+    const now = this.d.clock.now();
+    const txn: Transaction = {
+      id: newId('txn', now),
+      userId: user.id,
+      type: 'card_pocket',
+      direction: 'out',
+      currency: 'COP',
+      amountMinor,
+      feeMinor: 0n,
+      status: 'completed',
+      title: `Recarga · ${card.recipientName ?? card.label}`,
+      subtitle: `Tarjeta •••• ${card.lastFour}`,
+      description: null,
+      conversion: null,
+      beneficiaryId: null,
+      quoteId: null,
+      providerRef: card.providerCardId,
+      flagged: false,
+      failureReason: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.d.repos.transactions.create(txn);
+    await this.ledger.fundCardPocket(user.id, 'COP', amountMinor, txn.id);
+
+    card.allocatedMinor = (card.allocatedMinor ?? 0n) + amountMinor;
+    card.updatedAt = now;
+    await this.d.repos.cards.update(card);
+    if (this.d.coinsenda.syncCardSpendingLimit) {
+      await this.d.coinsenda
+        .syncCardSpendingLimit({ providerCardId: card.providerCardId, allowedAmountMinor: card.allocatedMinor })
+        .catch(() => undefined);
+    }
+    return this.presentCard(card);
+  }
+
+  async setClientCardState(user: User, cardId: string, nextState: 'active' | 'frozen' | 'canceled') {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved' || !this.effectiveFeatures(user).issueCards) {
+      throw new AppError('FORBIDDEN', 'La gestión de tarjetas no está habilitada para tu empresa.');
+    }
+    const card = await this.d.repos.cards.byId(cardId);
+    if (!card || card.userId !== user.id) throw new AppError('NOT_FOUND', 'Tarjeta no encontrada.');
+    if (card.status === 'canceled') throw new AppError('CONFLICT', 'La tarjeta ya está cancelada.');
+
+    await this.d.coinsenda.updateCardWorkingState(card.providerCardId, nextState);
+    const now = this.d.clock.now();
+    card.status = nextState;
+    if (nextState === 'canceled') {
+      card.canceledAt = now;
+      card.canceledReason = 'user';
+      const refund = card.allocatedMinor ?? 0n;
+      if (refund > 0n) {
+        const txn: Transaction = {
+          id: newId('txn', now),
+          userId: user.id,
+          type: 'card_pocket',
+          direction: 'in',
+          currency: 'COP',
+          amountMinor: refund,
+          feeMinor: 0n,
+          status: 'completed',
+          title: `Devolución · ${card.recipientName ?? card.label}`,
+          subtitle: `Cancelación tarjeta •••• ${card.lastFour}`,
+          description: null,
+          conversion: null,
+          beneficiaryId: null,
+          quoteId: null,
+          providerRef: card.providerCardId,
+          flagged: false,
+          failureReason: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        await this.d.repos.transactions.create(txn);
+        await this.ledger.withdrawCardPocket(user.id, 'COP', refund, txn.id);
+        card.allocatedMinor = 0n;
+      }
+    }
+    card.updatedAt = now;
+    await this.d.repos.cards.update(card);
+    return this.presentCard(card);
+  }
+
+  async getClientCardLookUrl(user: User, cardId: string) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved' || !this.effectiveFeatures(user).issueCards) {
+      throw new AppError('FORBIDDEN', 'La gestión de tarjetas no está habilitada para tu empresa.');
+    }
+    const card = await this.d.repos.cards.byId(cardId);
+    if (!card || card.userId !== user.id) throw new AppError('NOT_FOUND', 'Tarjeta no encontrada.');
+    return this.d.coinsenda.getCardLookUrl(card.providerCardId, card.providerCardHolderId);
   }
 }

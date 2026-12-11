@@ -81,6 +81,18 @@ export interface BrebTarget {
   bankName: string;
   targetId: string | null;
 }
+export interface BusinessCard {
+  id: string;
+  status: "active" | "frozen" | "canceled" | "expired" | string;
+  label: string;
+  recipientName: string;
+  holderName: string | null;
+  lastFour: string;
+  brand: string;
+  allocatedMinor: string;
+  providerSaleId: string | null;
+  createdAt: string;
+}
 export interface SignupInput {
   legalName: string;
   nit: string;
@@ -227,6 +239,14 @@ export const empresasApi = {
     code: string;
     idempotencyKey?: string;
   }) => call<Payment>("POST", "/business/transfers/send", input, true),
+  cards: () => call<{ items: BusinessCard[] }>("GET", "/business/cards", undefined, true),
+  issueCard: (input: { recipientName: string; label?: string; amountMinor: number }) =>
+    call<BusinessCard>("POST", "/business/cards", input, true),
+  fundCard: (id: string, amountMinor: number) =>
+    call<BusinessCard>("POST", `/business/cards/${encodeURIComponent(id)}/fund`, { amountMinor }, true),
+  setCardState: (id: string, state: "active" | "frozen" | "canceled") =>
+    call<BusinessCard>("POST", `/business/cards/${encodeURIComponent(id)}/state`, { state }, true),
+  cardLookUrl: (id: string) => call<{ url: string }>("GET", `/business/cards/${encodeURIComponent(id)}/look`, undefined, true),
 
   // Registro por link único de invitación
   inviteInfo: (token: string) => call<InviteInfo>("GET", `/business/invites/${encodeURIComponent(token)}`),

@@ -11,6 +11,7 @@ import {
   logout,
   previewSuffix,
   type BrebTarget,
+  type BusinessCard,
   type BusinessQr,
   type CodeChallenge,
   type KeyKind,
@@ -198,19 +199,22 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [data, setData] = useState<Overview | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [qrs, setQrs] = useState<BusinessQr[]>([]);
-  const [tab, setTab] = useState<"home" | "qrs" | "send">("home");
+  const [cards, setCards] = useState<BusinessCard[]>([]);
+  const [tab, setTab] = useState<"home" | "qrs" | "send" | "cards">("home");
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [o, p, q] = await Promise.all([
+      const [o, p, q, c] = await Promise.all([
         empresasApi.me(),
         empresasApi.payments(),
         empresasApi.qrs().catch(() => ({ items: [] })),
+        empresasApi.cards().catch(() => ({ items: [] })),
       ]);
       setData(o);
       setPayments(p.items);
       setQrs(q.items);
+      setCards(c.items);
       setErr(null);
     } catch (ex) {
       if (ex instanceof EmpresasApiError && ex.status === 401) {
@@ -275,6 +279,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             Enviar por Bre-B
           </button>
         ) : null}
+        {feat.issueCards ? (
+          <button type="button" className={tab === "cards" ? s.btn : s.btnGhost} onClick={() => setTab("cards")}>
+            Tarjetas ({cards.filter((c) => c.status !== "canceled").length})
+          </button>
+        ) : null}
       </div>
 
       {tab === "home" ? (
@@ -335,10 +344,192 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </div>
       ) : tab === "qrs" ? (
         <QrsPanel hasKey={Boolean(data.key?.key)} keyVal={data.key?.key ?? null} qrs={qrs} onCreated={load} />
-      ) : (
+      ) : tab === "send" ? (
         <SendBrebPanel availableMinor={data.balance.availableMinor} onSent={load} />
+      ) : (
+        <CardsPanel availableMinor={data.balance.availableMinor} cards={cards} onChanged={load} />
       )}
     </>
+  );
+}
+
+function CardsPanel({
+  availableMinor,
+  cards,
+  onChanged,
+}: {
+  availableMinor: string;
+  cards: BusinessCard[];
+  onChanged: () => Promise<void>;
+}) {
+  const [recipientName, setRecipientName] = useState("");
+  const [label, setLabel] = useState("");
+  const [amountCop, setAmountCop] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [fundAmount, setFundAmount] = useState<Record<string, string>>({});
+
+  async function issue(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    const amountMinor = Math.round(Number(amountCop.replace(/\D/g, "")) * 100);
+    if (!amountMinor || amountMinor < 100_000) return setErr("El saldo inicial mínimo es $1.000 COP.");
+    if (amountMinor > Number(availableMinor)) return setErr("El monto supera tu saldo disponible.");
+    setBusy(true);
+    try {
+      await empresasApi.issueCard({
+        recipientName: recipientName.trim(),
+        label: label.trim() || undefined,
+        amountMinor,
+      });
+      setRecipientName("");
+      setLabel("");
+      setAmountCop("");
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function fund(cardId: string) {
+    setErr(null);
+    const raw = fundAmount[cardId] ?? "";
+    const amountMinor = Math.round(Number(raw.replace(/\D/g, "")) * 100);
+    if (!amountMinor || amountMinor < 100_000) return setErr("Monto mínimo de recarga: $1.000 COP.");
+    setActionId(cardId);
+    try {
+      await empresasApi.fundCard(cardId, amountMinor);
+      setFundAmount((p) => ({ ...p, [cardId]: "" }));
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  async function changeState(cardId: string, state: "active" | "frozen" | "canceled") {
+    setErr(null);
+    setActionId(cardId);
+    try {
+      await empresasApi.setCardState(cardId, state);
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  async function openLook(cardId: string) {
+    setErr(null);
+    setActionId(cardId);
+    try {
+      const r = await empresasApi.cardLookUrl(cardId);
+      window.open(r.url, "_blank", "noopener,noreferrer");
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  return (
+    <div className={s.grid}>
+      <section className={s.card}>
+        <h2>Generar tarjeta para cliente</h2>
+        <p className={s.muted}>
+          Crea una tarjeta virtual y establécele su saldo desde tu disponible (<strong>{formatCop(availableMinor)}</strong>).
+        </p>
+        <form className={s.form} onSubmit={issue} style={{ marginTop: 14 }}>
+          <label className={s.field}>
+            Nombre del cliente o beneficiario
+            <input required value={recipientName} onChange={(e) => setRecipientName(e.target.value)} placeholder="Sofía Pérez" />
+          </label>
+          <label className={s.field}>
+            Etiqueta (opcional)
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Viáticos · Cliente VIP" maxLength={30} />
+          </label>
+          <label className={s.field}>
+            Saldo inicial en COP
+            <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))} placeholder="100000" />
+          </label>
+          {err ? <div className={s.error}>{err}</div> : null}
+          <button className={s.btn} disabled={busy}>
+            {busy ? "Generando tarjeta…" : "Generar tarjeta y asignar saldo"}
+          </button>
+        </form>
+      </section>
+
+      <section className={s.card}>
+        <h2>Tarjetas emitidas ({cards.length})</h2>
+        {cards.length === 0 ? (
+          <p className={s.muted}>Aún no has emitido tarjetas virtuales.</p>
+        ) : (
+          <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
+            {cards.map((c) => {
+              const isCanceled = c.status === "canceled";
+              const isFrozen = c.status === "frozen";
+              return (
+                <div key={c.id} style={{ border: "1px solid var(--hairline-light)", borderRadius: 14, padding: 14 }}>
+                  <div className={s.spread}>
+                    <div>
+                      <strong>{c.recipientName}</strong>
+                      <div className={s.muted}>
+                        {c.brand} •••• {c.lastFour} · {c.label}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      <div style={{ fontWeight: 800, fontSize: 18 }}>{formatCop(c.allocatedMinor)}</div>
+                      <span className={`${s.pill} ${isCanceled ? s.pillBad : isFrozen ? s.pillWarn : s.pillOk}`}>
+                        {isCanceled ? "Cancelada" : isFrozen ? "Congelada" : "Activa"}
+                      </span>
+                    </div>
+                  </div>
+                  {!isCanceled ? (
+                    <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
+                      <input
+                        inputMode="numeric"
+                        placeholder="Recargar COP"
+                        value={fundAmount[c.id] ?? ""}
+                        onChange={(e) => setFundAmount((p) => ({ ...p, [c.id]: e.target.value.replace(/\D/g, "") }))}
+                        style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid var(--hairline-light)", width: 130 }}
+                      />
+                      <button type="button" className={s.btnGhost} disabled={actionId === c.id} onClick={() => void fund(c.id)}>
+                        + Recargar
+                      </button>
+                      <button type="button" className={s.btnGhost} disabled={actionId === c.id} onClick={() => void openLook(c.id)}>
+                        Ver datos
+                      </button>
+                      <button
+                        type="button"
+                        className={s.btnGhost}
+                        disabled={actionId === c.id}
+                        onClick={() => void changeState(c.id, isFrozen ? "active" : "frozen")}
+                      >
+                        {isFrozen ? "Reactivar" : "Congelar"}
+                      </button>
+                      <button
+                        type="button"
+                        className={s.btnGhost}
+                        style={{ color: "var(--negative)" }}
+                        disabled={actionId === c.id}
+                        onClick={() => void changeState(c.id, "canceled")}
+                      >
+                        Cancelar y devolver saldo
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 

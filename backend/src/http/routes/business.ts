@@ -112,6 +112,49 @@ export function registerBusinessRoutes(app: FastifyInstance, { services }: Conta
     });
   });
 
+  // ───────────── Tarjetas virtuales para clientes con saldo asignado ─────────────
+  const CardIdParam = z.object({ id: z.string().min(1).max(64) });
+  const IssueCardBody = z.object({
+    recipientName: z.string().trim().min(2).max(100),
+    label: z.string().trim().max(30).optional(),
+    amountMinor: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  });
+  const FundCardBody = z.object({
+    amountMinor: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  });
+  const CardStateBody = z.object({
+    state: z.enum(['active', 'frozen', 'canceled']),
+  });
+  app.get('/business/cards', auth, async (req) => ({
+    items: await services.business.listCards(await h.currentUser(req)),
+  }));
+  app.post('/business/cards', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const b = parse(IssueCardBody, req.body);
+    return services.business.issueClientCard(user, {
+      recipientName: b.recipientName,
+      label: b.label,
+      amountMinor: BigInt(b.amountMinor),
+    });
+  });
+  app.post('/business/cards/:id/fund', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(CardIdParam, req.params);
+    const b = parse(FundCardBody, req.body);
+    return services.business.fundClientCard(user, id, BigInt(b.amountMinor));
+  });
+  app.post('/business/cards/:id/state', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(CardIdParam, req.params);
+    const b = parse(CardStateBody, req.body);
+    return services.business.setClientCardState(user, id, b.state);
+  });
+  app.get('/business/cards/:id/look', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(CardIdParam, req.params);
+    return services.business.getClientCardLookUrl(user, id);
+  });
+
   // ───────────── Registro por invitación única (con verificación correo/celular y documento) ─────────────
   const TokenParam = z.object({ token: z.string().min(10).max(128) });
   const EmailReq = z.object({ email: z.string().trim().email().max(254) });

@@ -267,6 +267,10 @@ export interface Card {
   expiresAt?: Date | null;
   canceledAt?: Date | null;
   canceledReason?: CardCancelReason | null;
+  /** Solo tarjetas emitidas por Neo Empresas: saldo asignado individualmente a esta tarjeta (centavos COP). */
+  allocatedMinor?: bigint;
+  /** Nombre del cliente o colaborador al que la empresa asignó esta tarjeta. */
+  recipientName?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
