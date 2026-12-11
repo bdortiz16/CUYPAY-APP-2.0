@@ -9,11 +9,17 @@ import type { MonoTransferState } from '../../ports/index.js';
  *  - `v1=<hex>` o `t=<timestamp>,v1=<hex>` (verifica `rawBody` y `${t}.${rawBody}`)
  */
 export function verifyMonoWebhookSignature(
-  secret: string | undefined,
+  secret: string | ReadonlyArray<string | undefined> | undefined,
   rawBody: Buffer | undefined,
   signatureHeader: string | undefined,
 ): boolean {
-  const cleanSecret = secret?.trim();
+  // Varios secretos: el mismo endpoint recibe webhooks de Mono producción y de Mono sandbox,
+  // y cada ambiente firma con su propio secreto.
+  if (Array.isArray(secret)) {
+    const unique = [...new Set(secret.map((s) => s?.trim()).filter((s): s is string => Boolean(s)))];
+    return unique.some((s) => verifyMonoWebhookSignature(s, rawBody, signatureHeader));
+  }
+  const cleanSecret = (secret as string | undefined)?.trim();
   if (!cleanSecret || !rawBody || !signatureHeader) return false;
   const header = signatureHeader.trim();
   if (!header) return false;

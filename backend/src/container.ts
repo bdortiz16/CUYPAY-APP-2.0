@@ -132,7 +132,7 @@ export function createContainer(config: AppConfig, o: ContainerOverrides = {}) {
               clientSecret: config.MONO_CLIENT_SECRET!,
               scope: config.MONO_SCOPE,
               tenantAccountId: config.MONO_TENANT_ACCOUNT_ID,
-              webhookSecret: config.MONO_WEBHOOK_SECRET,
+              webhookSecret: [config.MONO_WEBHOOK_SECRET, config.MONO_SANDBOX_WEBHOOK_SECRET],
               logger,
             })
           : new MockMonoGateway(clock);

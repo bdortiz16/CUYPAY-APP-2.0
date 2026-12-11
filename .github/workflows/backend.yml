@@ -65,6 +65,7 @@ jobs:
           MONO_CLIENT_SECRET: ${{ secrets.MONO_CLIENT_SECRET }}
           MONO_TENANT_ACCOUNT_ID: ${{ secrets.MONO_TENANT_ACCOUNT_ID }}
           MONO_WEBHOOK_SECRET: ${{ secrets.MONO_WEBHOOK_SECRET }}
+          MONO_SANDBOX_WEBHOOK_SECRET: ${{ secrets.MONO_SANDBOX_WEBHOOK_SECRET }}
         run: |
           npm ci
           npm run build
@@ -111,6 +112,9 @@ jobs:
           fi
           if [ -n "$MONO_WEBHOOK_SECRET" ]; then
             echo "MONO_WEBHOOK_SECRET=$MONO_WEBHOOK_SECRET" >> .env.runtime
+          fi
+          if [ -n "$MONO_SANDBOX_WEBHOOK_SECRET" ]; then
+            echo "MONO_SANDBOX_WEBHOOK_SECRET=$MONO_SANDBOX_WEBHOOK_SECRET" >> .env.runtime
           fi
           tar -czf /tmp/backend-dist.tar.gz dist .env.runtime
           rm -f .env.runtime

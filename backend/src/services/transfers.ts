@@ -373,12 +373,13 @@ export class TransferService {
   ): Promise<{ ok: true; kind: string; matched?: boolean }> {
     const valid = this.d.mono
       ? this.d.mono.verifyWebhookSignature(rawBody, signatureHeader)
-      : verifyMonoWebhookSignature(this.d.config.MONO_WEBHOOK_SECRET, rawBody, signatureHeader);
+      : verifyMonoWebhookSignature([this.d.config.MONO_WEBHOOK_SECRET, this.d.config.MONO_SANDBOX_WEBHOOK_SECRET], rawBody, signatureHeader);
     if (!valid) {
       this.d.logger.warn(
         {
           hasSecret: Boolean(this.d.config.MONO_WEBHOOK_SECRET),
           secretLen: this.d.config.MONO_WEBHOOK_SECRET?.trim().length ?? 0,
+          hasSandboxSecret: Boolean(this.d.config.MONO_SANDBOX_WEBHOOK_SECRET),
           hasRawBody: Boolean(rawBody),
           rawBodyLen: rawBody?.length ?? 0,
           hasSigHeader: Boolean(signatureHeader),

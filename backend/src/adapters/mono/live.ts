@@ -16,7 +16,7 @@ export interface LiveMonoOptions {
   clientSecret: string;
   scope?: string;
   tenantAccountId?: string;
-  webhookSecret?: string;
+  webhookSecret?: string | ReadonlyArray<string | undefined>;
   logger: Logger;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
