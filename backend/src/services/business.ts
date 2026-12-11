@@ -386,4 +386,79 @@ export class BusinessService {
     });
     return this.presentProfile(user);
   }
+
+  /** Crea una cuenta de empresa ya aprobada desde el portal admin (sin autoregistro). */
+  async adminCreate(
+    ctx: AdminContext,
+    input: {
+      legalName: string;
+      nit: string;
+      representativeName: string;
+      email: string;
+      phone: string;
+      password: string;
+      note?: string;
+    },
+  ) {
+    const legalName = input.legalName.trim().replace(/\s+/g, ' ');
+    const representativeName = input.representativeName.trim().replace(/\s+/g, ' ');
+    if (legalName.length < 3) throw new AppError('VALIDATION_ERROR', 'Razón social inválida', { field: 'legalName' });
+    if (representativeName.split(' ').length < 2) {
+      throw new AppError('VALIDATION_ERROR', 'Escribe nombre y apellido del representante', { field: 'representativeName' });
+    }
+    const nit = normalizeNit(input.nit);
+    const phone = normalizePhone(input.phone);
+    assertPassword(input.password);
+    const email = await assertDeliverableEmail(input.email.trim().toLowerCase(), {
+      isLive: this.d.config.PROVIDERS_MODE === 'live',
+    });
+
+    if (await this.d.repos.users.byEmail(email)) {
+      throw new AppError('ACCOUNT_EXISTS', 'Ya existe una cuenta con este correo.');
+    }
+    if (await this.d.repos.users.byPhone(phone)) {
+      throw new AppError('ACCOUNT_EXISTS', 'Ya existe una cuenta con este celular.');
+    }
+    const duplicateNit = (await this.d.repos.users.listAll()).find(
+      (u) => u.business && u.business.nit === nit && u.business.status !== 'rejected',
+    );
+    if (duplicateNit) throw new AppError('ACCOUNT_EXISTS', 'Ya existe una cuenta de empresa con este NIT.');
+
+    const now = this.d.clock.now();
+    const [first, ...rest] = representativeName.split(' ');
+    const userId = newId('usr', now);
+    const user: User = {
+      id: userId,
+      phone,
+      email,
+      emailVerifiedAt: now,
+      firstName: first!,
+      lastName: rest.join(' '),
+      country: 'CO',
+      kycStatus: 'approved',
+      tier: 'full',
+      passwordHash: this.auth.passwordHashFor(userId, input.password),
+      business: {
+        legalName,
+        nit,
+        representativeName,
+        status: 'approved',
+        reviewedAt: now,
+        reviewedBy: ctx.admin.email,
+        reviewNote: input.note?.trim() || 'Creada desde portal admin',
+      },
+      createdAt: now,
+      updatedAt: now,
+    } as User;
+
+    await this.d.repos.users.create(user);
+    await this.audit.record(ctx, {
+      action: 'business.create',
+      targetType: 'customer',
+      targetId: user.id,
+      reason: input.note?.trim() || `Alta empresa ${legalName} (NIT ${nit})`,
+    });
+    this.d.logger.info({ userId: user.id, nit, admin: ctx.admin.email }, 'business created by admin');
+    return { ...this.presentProfile(user), key: null, balanceMinor: '0' };
+  }
 }

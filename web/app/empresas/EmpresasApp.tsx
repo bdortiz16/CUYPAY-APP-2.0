@@ -14,7 +14,6 @@ import {
   type KeyKind,
   type Overview,
   type Payment,
-  type SignupInput,
 } from "@/lib/empresas/api";
 import s from "./empresas.module.css";
 
@@ -61,11 +60,10 @@ export function EmpresasApp() {
   );
 }
 
-// ───────────── Registro / ingreso ─────────────
+// ───────────── Ingreso ─────────────
 
 function Access({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"login" | "signup">("login");
-  const [challenge, setChallenge] = useState<{ kind: "signup" | "login"; c: CodeChallenge } | null>(null);
+  const [challenge, setChallenge] = useState<CodeChallenge | null>(null);
 
   return (
     <div className={s.hero}>
@@ -73,130 +71,29 @@ function Access({ onDone }: { onDone: () => void }) {
         <div className={s.eyebrow}>Neo Empresas · Recaudo Bre-B</div>
         <h1>Recibe pagos de cualquier banco con tu propia llave Bre-B</h1>
         <p>
-          Crea la cuenta de tu empresa, elige tu llave y comparte el código con tus clientes. Cada pago llega al instante, 24/7, y lo ves
-          reflejado en tu saldo.
+          Ingresa a la cuenta de tu empresa, gestiona tu llave y revisa cada pago en tiempo real. Cada transferencia llega al instante,
+          24/7, directamente a tu saldo.
         </p>
         <ul className={s.bullets}>
           <li>Llave Bre-B a nombre de tu empresa: con tu nombre, NIT o número.</li>
           <li>Pagos inmediatos desde Nequi, Daviplata, Bancolombia y cualquier entidad Bre-B.</li>
           <li>Panel con saldo y detalle de cada pago recibido.</li>
-          <li>Revisamos tu empresa en menos de 24 horas hábiles.</li>
+          <li>¿Aún no tienes cuenta de empresa? Escríbenos a <a href="mailto:empresas@neolatam.com">empresas@neolatam.com</a>.</li>
         </ul>
       </section>
       <section className={s.card}>
         {challenge ? (
           <CodeStep
-            kind={challenge.kind}
-            challenge={challenge.c}
+            kind="login"
+            challenge={challenge}
             onBack={() => setChallenge(null)}
             onDone={onDone}
           />
         ) : (
-          <>
-            <div className={s.tabs} role="tablist">
-              <button role="tab" aria-selected={mode === "login"} className={`${s.tab} ${mode === "login" ? s.tabOn : ""}`} onClick={() => setMode("login")}>
-                Iniciar sesión
-              </button>
-              <button role="tab" aria-selected={mode === "signup"} className={`${s.tab} ${mode === "signup" ? s.tabOn : ""}`} onClick={() => setMode("signup")}>
-                Crear cuenta
-              </button>
-            </div>
-            {mode === "login" ? (
-              <LoginForm onCode={(c) => setChallenge({ kind: "login", c })} />
-            ) : (
-              <SignupForm onCode={(c) => setChallenge({ kind: "signup", c })} />
-            )}
-          </>
+          <LoginForm onCode={setChallenge} />
         )}
       </section>
     </div>
-  );
-}
-
-function SignupForm({ onCode }: { onCode: (c: CodeChallenge) => void }) {
-  const [f, setF] = useState<SignupInput & { confirm: string; accept: boolean }>({
-    legalName: "",
-    nit: "",
-    representativeName: "",
-    email: "",
-    phone: "",
-    password: "",
-    confirm: "",
-    accept: false,
-  });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setF((p) => ({ ...p, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setErr(null);
-    if (f.password !== f.confirm) return setErr("Las contraseñas no coinciden.");
-    if (!f.accept) return setErr("Debes aceptar los términos y la política de privacidad.");
-    setBusy(true);
-    try {
-      const { confirm: _c, accept: _a, ...input } = f;
-      void _c;
-      void _a;
-      onCode(await empresasApi.signup(input));
-    } catch (ex) {
-      setErr(msg(ex));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className={s.form} onSubmit={submit}>
-      <div>
-        <h2>Crea la cuenta de tu empresa</h2>
-        <div className={s.muted}>Te enviaremos un código a tu correo para confirmarlo.</div>
-      </div>
-      <label className={s.field}>
-        Razón social
-        <input required value={f.legalName} onChange={set("legalName")} placeholder="Mi Empresa SAS" autoComplete="organization" />
-      </label>
-      <div className={s.row2}>
-        <label className={s.field}>
-          NIT
-          <input required value={f.nit} onChange={set("nit")} placeholder="901234567-1" inputMode="numeric" />
-        </label>
-        <label className={s.field}>
-          Celular
-          <input required value={f.phone} onChange={set("phone")} placeholder="300 123 4567" inputMode="tel" autoComplete="tel" />
-        </label>
-      </div>
-      <label className={s.field}>
-        Representante legal (nombre y apellido)
-        <input required value={f.representativeName} onChange={set("representativeName")} autoComplete="name" />
-      </label>
-      <label className={s.field}>
-        Correo
-        <input required type="email" value={f.email} onChange={set("email")} autoComplete="email" />
-      </label>
-      <div className={s.row2}>
-        <label className={s.field}>
-          Contraseña
-          <input required type="password" minLength={8} value={f.password} onChange={set("password")} autoComplete="new-password" />
-        </label>
-        <label className={s.field}>
-          Confirmar
-          <input required type="password" minLength={8} value={f.confirm} onChange={set("confirm")} autoComplete="new-password" />
-        </label>
-      </div>
-      <div className={s.muted}>Mínimo 8 caracteres, con letras y números.</div>
-      <label className={s.muted} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-        <input type="checkbox" checked={f.accept} onChange={set("accept")} style={{ marginTop: 3 }} />
-        <span>
-          Acepto los <Link href="/terminos/">términos</Link> y la <Link href="/privacidad/">política de privacidad</Link> de Neo.
-        </span>
-      </label>
-      {err ? <div className={s.error}>{err}</div> : null}
-      <button className={s.btn} disabled={busy}>
-        {busy ? "Enviando código…" : "Crear cuenta"}
-      </button>
-    </form>
   );
 }
 

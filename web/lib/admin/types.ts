@@ -718,3 +718,12 @@ export interface AdminBusiness {
     createdAt: string;
   } | null;
 }
+export interface CreateBusinessInput {
+  legalName: string;
+  nit: string;
+  representativeName: string;
+  email: string;
+  phone: string;
+  password: string;
+  note?: string;
+}

@@ -2043,6 +2043,26 @@ export function createMockApi(): AdminApi {
       await latency();
       return { items: clone(mockBusinesses.filter((b) => !status || b.status === status)) };
     },
+    async createBusiness(input) {
+      await latency();
+      requirePerm("compliance:decide");
+      const created: AdminBusiness = {
+        id: `usr_biz_${Date.now()}`,
+        legalName: input.legalName,
+        nit: input.nit.replace(/\D/g, ""),
+        representativeName: input.representativeName,
+        email: input.email.trim().toLowerCase(),
+        phone: input.phone,
+        status: "approved",
+        reviewNote: input.note?.trim() || "Creada desde portal admin",
+        createdAt: new Date().toISOString(),
+        balanceMinor: "0",
+        key: null,
+      };
+      mockBusinesses.unshift(created);
+      audit("business.create", "customer", created.id, created.reviewNote ?? "Alta empresa");
+      return clone(created);
+    },
     async reviewBusiness(bid, decision, reason) {
       await latency();
       requirePerm("compliance:decide");

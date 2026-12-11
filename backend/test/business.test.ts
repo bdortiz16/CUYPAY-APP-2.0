@@ -114,4 +114,28 @@ describe('Neo Empresas', () => {
     const again = await json('POST', '/v1/business/signup', signup);
     expect(again.status).toBe(409);
   });
+
+  it('el admin puede crear una empresa ya aprobada y el cliente entra directo a crear su llave', async () => {
+    env = await makeEnv({ BREB_PAYOUT_PROVIDER: 'mono' });
+    const admin = await adminLogin(env, 'owner');
+    const created = await adminCall(env, admin.token, 'POST', '/v1/admin/businesses', {
+      legalName: 'Importadora Norte SAS',
+      nit: '901.555.666-2',
+      representativeName: 'Carlos Pérez',
+      email: 'carlos@norte.co',
+      phone: '3112223344',
+      password: 'ClaveSegura2026',
+    });
+    expect(created.status).toBe(200);
+    expect(created.body.status).toBe('approved');
+
+    const l = await json('POST', '/v1/business/login', { email: 'carlos@norte.co', password: 'ClaveSegura2026' });
+    expect(l.status).toBe(200);
+    const lv = await json('POST', '/v1/business/login/verify', { otpId: l.body.otpId, code: '123456' });
+    expect(lv.status).toBe(200);
+
+    const key = await json('POST', '/v1/business/key', { kind: 'name', value: 'Norte' }, lv.body.accessToken);
+    expect(key.status).toBe(200);
+    expect(key.body.key).toMatch(/^@XT[A-Z0-9]{8}NORTE$/);
+  });
 });

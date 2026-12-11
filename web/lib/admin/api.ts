@@ -7,6 +7,7 @@ import type {
   AdminBeneficiary,
   AdminBusiness,
   BusinessStatus,
+  CreateBusinessInput,
   AdminCustomerDetail,
   AdminCustomerSummary,
   AdminTransaction,
@@ -156,6 +157,7 @@ export interface AdminApi {
   rejectLoan(id: string, reason: string): Promise<{ loan: LoanDto; pool: LoanPoolSummaryDto }>;
 
   businesses(status?: BusinessStatus): Promise<{ items: AdminBusiness[] }>;
+  createBusiness(input: CreateBusinessInput): Promise<AdminBusiness>;
   reviewBusiness(id: string, decision: "approved" | "rejected", reason: string): Promise<AdminBusiness>;
   reconcileBusinesses(): Promise<{ keys: number; credited: number }>;
 
@@ -315,6 +317,7 @@ export function createHttpApi(baseUrl: string): AdminApi {
     approveLoan: (id, reason) => req("POST", `/admin/loans/${encodeURIComponent(id)}/approve`, { reason }),
     rejectLoan: (id, reason) => req("POST", `/admin/loans/${encodeURIComponent(id)}/reject`, { reason }),
     businesses: (status) => req("GET", `/admin/businesses${qs({ status })}`),
+    createBusiness: (input) => req("POST", "/admin/businesses", input),
     reviewBusiness: (id, decision, reason) =>
       req("POST", `/admin/businesses/${encodeURIComponent(id)}/review`, { decision, reason }),
     reconcileBusinesses: () => req("POST", "/admin/businesses/reconcile"),

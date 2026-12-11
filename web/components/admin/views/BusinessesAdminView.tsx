@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/admin/session";
 import { useLoad } from "@/lib/admin/useLoad";
-import type { AdminBusiness, BusinessStatus } from "@/lib/admin/types";
+import type { AdminBusiness, BusinessStatus, CreateBusinessInput } from "@/lib/admin/types";
 import { Badge, css as s, Empty, ErrorBox, errorMessage, GuardedButton, Kpi, Money, PageHead, Panel, ReasonDialog, Skeleton, useToast } from "../ui";
 
 const STATUS: Record<BusinessStatus, { label: string; tone: "neutral" | "warn" | "ok" | "bad" }> = {
@@ -17,48 +17,182 @@ const STATUS: Record<BusinessStatus, { label: string; tone: "neutral" | "warn" |
 
 const KIND: Record<string, string> = { name: "Nombre", document: "Cédula/NIT", number: "Número" };
 
-/** Cuentas de empresa creadas en neolatam.com/empresas: aprobación manual y llave Bre-B (Mono). */
+const EMPTY_FORM: CreateBusinessInput = {
+  legalName: "",
+  nit: "",
+  representativeName: "",
+  email: "",
+  phone: "",
+  password: "",
+  note: "",
+};
+
+/** Cuentas de empresa de empresas.neolatam.com: alta desde admin, aprobación y llave Bre-B (Mono). */
 export function BusinessesAdminView() {
   const { api, can } = useSession();
   const toast = useToast();
-  const [status, setStatus] = useState<BusinessStatus | "">("pending_review");
+  const [status, setStatus] = useState<BusinessStatus | "">("");
   const [reviewing, setReviewing] = useState<{ b: AdminBusiness; decision: "approved" | "rejected" } | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const { data, error, loading, reload } = useLoad((a) => a.businesses(status || undefined), [status]);
-  const all = useLoad((a) => a.businesses(), [status, reviewing === null]);
+  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState<CreateBusinessInput>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [formErr, setFormErr] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const { data, error, loading, reload } = useLoad((a) => a.businesses(status || undefined), [status, refreshTick]);
+  const all = useLoad((a) => a.businesses(), [status, reviewing === null, refreshTick]);
 
   const counts = (all.data?.items ?? []).reduce<Record<string, number>>((acc, b) => {
     acc[b.status] = (acc[b.status] ?? 0) + 1;
     return acc;
   }, {});
 
+  async function submitNew(e: FormEvent) {
+    e.preventDefault();
+    if (!api) return;
+    setFormErr(null);
+    setSaving(true);
+    try {
+      const created = await api.createBusiness(form);
+      toast(`Empresa ${created.legalName} creada y aprobada`);
+      setForm(EMPTY_FORM);
+      setCreating(false);
+      setRefreshTick((t) => t + 1);
+    } catch (ex) {
+      setFormErr(errorMessage(ex));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <>
       <PageHead
         title="Neo Empresas"
-        sub="Empresas registradas en empresas.neolatam.com. Revisa RUT/cámara de comercio por fuera y aprueba: al aprobarla, la empresa puede crear su llave Bre-B de recaudo (Mono) y los pagos se acreditan a su saldo COP."
+        sub="Crea cuentas de empresa (quedan aprobadas de inmediato) para que ingresen en empresas.neolatam.com, generen su llave Bre-B (Mono) y reciban pagos en su saldo COP."
         actions={
-          <GuardedButton
-            allowed={can("treasury:write")}
-            disabled={syncing}
-            onClick={async () => {
-              if (!api) return;
-              setSyncing(true);
-              try {
-                const r = await api.reconcileBusinesses();
-                toast(`Conciliado: ${r.keys} llaves, ${r.credited} pagos nuevos`);
-                void reload(true);
-              } catch (ex) {
-                toast(errorMessage(ex));
-              } finally {
-                setSyncing(false);
-              }
-            }}
-          >
-            {syncing ? "Conciliando…" : "Conciliar pagos con Mono"}
-          </GuardedButton>
+          <>
+            <GuardedButton
+              allowed={can("compliance:decide")}
+              className={s.btnPrimary}
+              onClick={() => {
+                setFormErr(null);
+                setCreating((v) => !v);
+              }}
+            >
+              {creating ? "Cerrar formulario" : "+ Nueva empresa"}
+            </GuardedButton>
+            <GuardedButton
+              allowed={can("treasury:write")}
+              disabled={syncing}
+              onClick={async () => {
+                if (!api) return;
+                setSyncing(true);
+                try {
+                  const r = await api.reconcileBusinesses();
+                  toast(`Conciliado: ${r.keys} llaves, ${r.credited} pagos nuevos`);
+                  void reload(true);
+                } catch (ex) {
+                  toast(errorMessage(ex));
+                } finally {
+                  setSyncing(false);
+                }
+              }}
+            >
+              {syncing ? "Conciliando…" : "Conciliar pagos con Mono"}
+            </GuardedButton>
+          </>
         }
       />
+      {creating ? (
+        <Panel title="Crear cuenta de empresa (aprobada de inmediato)">
+          <form onSubmit={submitNew} style={{ display: "grid", gap: 12, maxWidth: 720 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <label className={s.field}>
+                <span>Razón social</span>
+                <input
+                  className={s.input}
+                  required
+                  value={form.legalName}
+                  onChange={(e) => setForm((p) => ({ ...p, legalName: e.target.value }))}
+                  placeholder="Mi Empresa SAS"
+                />
+              </label>
+              <label className={s.field}>
+                <span>NIT</span>
+                <input
+                  className={s.input}
+                  required
+                  value={form.nit}
+                  onChange={(e) => setForm((p) => ({ ...p, nit: e.target.value }))}
+                  placeholder="901234567-1"
+                />
+              </label>
+              <label className={s.field}>
+                <span>Representante legal (nombre y apellido)</span>
+                <input
+                  className={s.input}
+                  required
+                  value={form.representativeName}
+                  onChange={(e) => setForm((p) => ({ ...p, representativeName: e.target.value }))}
+                  placeholder="Juan Pérez"
+                />
+              </label>
+              <label className={s.field}>
+                <span>Celular (10 dígitos)</span>
+                <input
+                  className={s.input}
+                  required
+                  value={form.phone}
+                  onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+                  placeholder="3001234567"
+                />
+              </label>
+              <label className={s.field}>
+                <span>Correo (recibirá códigos OTP al ingresar)</span>
+                <input
+                  className={s.input}
+                  type="email"
+                  required
+                  value={form.email}
+                  onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                  placeholder="pagos@empresa.com"
+                />
+              </label>
+              <label className={s.field}>
+                <span>Contraseña inicial (mín. 8, letras y números)</span>
+                <input
+                  className={s.input}
+                  type="text"
+                  required
+                  minLength={8}
+                  value={form.password}
+                  onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                  placeholder="Empresa2026!"
+                />
+              </label>
+            </div>
+            <label className={s.field}>
+              <span>Nota interna (opcional)</span>
+              <input
+                className={s.input}
+                value={form.note ?? ""}
+                onChange={(e) => setForm((p) => ({ ...p, note: e.target.value }))}
+                placeholder="RUT y cámara verificados"
+              />
+            </label>
+            {formErr ? <ErrorBox message={formErr} /> : null}
+            <div className={s.row}>
+              <button type="submit" className={`${s.btn} ${s.btnPrimary}`} disabled={saving}>
+                {saving ? "Creando…" : "Crear empresa"}
+              </button>
+              <button type="button" className={s.btn} onClick={() => setCreating(false)}>
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </Panel>
+      ) : null}
       <div className={s.kpis}>
         <Kpi label="En revisión" value={counts.pending_review ?? 0} />
         <Kpi label="Aprobadas" value={counts.approved ?? 0} />
