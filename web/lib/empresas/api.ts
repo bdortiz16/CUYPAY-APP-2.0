@@ -83,6 +83,9 @@ export interface BusinessBrebAccount {
   key: string | null;
   state: "pending" | "active" | "paid" | "expired" | "disabled";
   amountMinor: string | null;
+  collectedMinor: string;
+  spentMinor: string;
+  balanceMinor: string;
   expiresAt: string | null;
   paidAt: string | null;
   createdAt: string;
@@ -265,6 +268,7 @@ export const empresasApi = {
     holderName: string;
     amountMinor: number;
     description?: string;
+    sourceAccountId?: string | null;
     otpId: string;
     code: string;
     idempotencyKey?: string;

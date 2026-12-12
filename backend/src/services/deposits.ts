@@ -165,6 +165,8 @@ export class DepositService {
       };
       await this.d.repos.transactions.create(txn);
       await this.ledger.credit(user.id, 'COP', dep.amountMinor, txn.id);
+      key.collectedMinor = (key.collectedMinor ?? 0n) + dep.amountMinor;
+      await this.d.repos.brebKeys.update(key);
       await this.limits.record(user.id, 'deposit_in', dep.amountMinor, txn.id);
       const control = await getCustomerControl(this.d, user.id);
       if (control.status === 'frozen') {

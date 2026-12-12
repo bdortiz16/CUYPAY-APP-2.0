@@ -224,6 +224,10 @@ export interface BrebKey {
   expiresAt?: Date | null;
   /** Fecha en que Mono reportó la collection como pagada. */
   paidAt?: Date | null;
+  /** Total recaudado históricamente en esta llave/cuenta Bre-B (centavos COP). */
+  collectedMinor?: bigint;
+  /** Total enviado/dispuesto directamente desde esta cuenta Bre-B (centavos COP). */
+  spentMinor?: bigint;
   createdAt: Date;
 }
 

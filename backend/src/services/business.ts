@@ -1011,6 +1011,9 @@ export class BusinessService {
             : k.alias && k.status === 'active'
               ? 'active'
               : 'pending';
+    const collected = k.collectedMinor ?? 0n;
+    const spent = k.spentMinor ?? 0n;
+    const balance = collected > spent ? collected - spent : 0n;
     return {
       id: k.id,
       collectionId: k.providerKeyId,
@@ -1019,6 +1022,9 @@ export class BusinessService {
       key: k.alias || null,
       state,
       amountMinor: k.amountMinor ? k.amountMinor.toString() : null,
+      collectedMinor: collected.toString(),
+      spentMinor: spent.toString(),
+      balanceMinor: balance.toString(),
       expiresAt: k.expiresAt ? k.expiresAt.toISOString() : null,
       paidAt: k.paidAt ? k.paidAt.toISOString() : null,
       createdAt: k.createdAt.toISOString(),
@@ -1215,6 +1221,7 @@ export class BusinessService {
       holderName: string;
       amountMinor: bigint;
       description?: string;
+      sourceAccountId?: string | null;
       otpId: string;
       code: string;
       idempotencyKey?: string;
@@ -1230,6 +1237,19 @@ export class BusinessService {
     if (!this.d.mono) throw new AppError('PROVIDER_ERROR', 'Envíos Bre-B no disponibles.', { provider: 'mono' });
     if (input.amountMinor < 100_00n) {
       throw new AppError('VALIDATION_ERROR', 'El monto mínimo de envío es $100 COP.');
+    }
+
+    let sourceAccount: BrebKey | null = null;
+    if (input.sourceAccountId) {
+      const allKeys = await this.d.repos.brebKeys.listByUser(user.id);
+      sourceAccount = allKeys.find((k) => k.id === input.sourceAccountId && k.provider === 'mono' && k.purpose === 'sub_account') ?? null;
+      if (!sourceAccount) throw new AppError('NOT_FOUND', 'Cuenta Bre-B de origen no encontrada.');
+      const collected = sourceAccount.collectedMinor ?? 0n;
+      const spent = sourceAccount.spentMinor ?? 0n;
+      const available = collected > spent ? collected - spent : 0n;
+      if (available < input.amountMinor) {
+        throw new AppError('INSUFFICIENT_FUNDS', 'Saldo disponible insuficiente en esta cuenta Bre-B.');
+      }
     }
 
     const otp = await this.auth.consumeEmailCode(input.otpId, input.code, 'login_step_up');
@@ -1251,7 +1271,9 @@ export class BusinessService {
       feeMinor: 0n,
       status: 'pending',
       title: input.holderName.trim() || input.targetKey.trim(),
-      subtitle: `Bre-B · ${input.targetKey.trim()}`,
+      subtitle: sourceAccount
+        ? `Desde ${sourceAccount.label || 'Cuenta Bre-B'} · ${input.targetKey.trim()}`
+        : `Bre-B · ${input.targetKey.trim()}`,
       description: input.description?.trim() || null,
       conversion: null,
       beneficiaryId: null,
@@ -1291,6 +1313,10 @@ export class BusinessService {
       if (res.state === 'successful') {
         await this.ledger.settleHold(user.id, 'COP', input.amountMinor, 0n, txn.id);
         txn.status = 'completed';
+      }
+      if (sourceAccount) {
+        sourceAccount.spentMinor = (sourceAccount.spentMinor ?? 0n) + input.amountMinor;
+        await this.d.repos.brebKeys.update(sourceAccount);
       }
       txn.updatedAt = this.d.clock.now();
       await this.d.repos.transactions.update(txn);
