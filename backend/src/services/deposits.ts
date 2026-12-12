@@ -167,6 +167,27 @@ export class DepositService {
       await this.ledger.credit(user.id, 'COP', dep.amountMinor, txn.id);
       key.collectedMinor = (key.collectedMinor ?? 0n) + dep.amountMinor;
       await this.d.repos.brebKeys.update(key);
+      // Notifica automáticamente a cualquier dispositivo físico (Neo Box / Soundbox) vinculado a esta cuenta Bre-B.
+      const linkedDevices = await this.d.repos.businessDevices.listByUser(user.id).catch(() => []);
+      const isPrimaryKey = (key.purpose ?? 'primary') === 'primary';
+      const pesos = Math.round(Number(dep.amountMinor) / 100);
+      const formattedPesos = pesos.toLocaleString('es-CO');
+      for (const dev of linkedDevices) {
+        if (dev.status === 'blocked' || !dev.voiceEnabled) continue;
+        const matches = dev.linkedAccountId === key.id || (isPrimaryKey && dev.linkedAccountId === 'principal');
+        if (!matches) continue;
+        dev.lastCommand = {
+          id: newId('cmd', now),
+          type: 'announce_payment',
+          amountMinor: dep.amountMinor,
+          message: `Pago recibido por ${formattedPesos} pesos`,
+          qrImageUrl: null,
+          createdAt: now,
+          ackAt: null,
+        };
+        dev.updatedAt = now;
+        await this.d.repos.businessDevices.update(dev).catch(() => undefined);
+      }
       await this.limits.record(user.id, 'deposit_in', dep.amountMinor, txn.id);
       const control = await getCustomerControl(this.d, user.id);
       if (control.status === 'frozen') {

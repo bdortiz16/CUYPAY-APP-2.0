@@ -108,6 +108,33 @@ export interface BusinessCard {
   providerSaleId: string | null;
   createdAt: string;
 }
+export interface BusinessDevice {
+  id: string;
+  serialNumber: string;
+  model: string;
+  userId: string | null;
+  label: string;
+  linkedAccountId: string | null;
+  linkedAccountLabel: string | null;
+  linkedAccountKey: string | null;
+  status: "online" | "offline" | "pending_link" | "blocked";
+  volume: number;
+  voiceEnabled: boolean;
+  displayMode: "static_qr" | "dynamic_qr";
+  lastSeenAt: string | null;
+  lastCommand: {
+    id: string;
+    type: "announce_payment" | "show_qr" | "test_voice";
+    amountMinor: string | null;
+    message: string;
+    qrImageUrl: string | null;
+    createdAt: string;
+    ackAt: string | null;
+  } | null;
+  blockReason: string | null;
+  deviceToken?: string;
+  createdAt: string;
+}
 export interface SignupInput {
   legalName: string;
   nit: string;
@@ -283,6 +310,22 @@ export const empresasApi = {
   setCardState: (id: string, state: "active" | "frozen" | "canceled") =>
     call<BusinessCard>("POST", `/business/cards/${encodeURIComponent(id)}/state`, { state }, true),
   cardLookUrl: (id: string) => call<{ url: string }>("GET", `/business/cards/${encodeURIComponent(id)}/look`, undefined, true),
+  devices: () => call<{ items: BusinessDevice[] }>("GET", "/business/devices", undefined, true),
+  linkDevice: (input: {
+    serialNumber: string;
+    label: string;
+    model?: string;
+    linkedAccountId?: string | null;
+    displayMode?: "static_qr" | "dynamic_qr";
+  }) => call<BusinessDevice>("POST", "/business/devices", input, true),
+  updateDevice: (
+    id: string,
+    patch: { label?: string; linkedAccountId?: string; volume?: number; voiceEnabled?: boolean; displayMode?: "static_qr" | "dynamic_qr" },
+  ) => call<BusinessDevice>("PATCH", `/business/devices/${encodeURIComponent(id)}`, patch, true),
+  unlinkDevice: (id: string) => call<{ unlinked: true }>("DELETE", `/business/devices/${encodeURIComponent(id)}`, undefined, true),
+  testDeviceVoice: (id: string) => call<BusinessDevice>("POST", `/business/devices/${encodeURIComponent(id)}/test-voice`, {}, true),
+  chargeDevice: (id: string, input: { amountMinor: number; expirationSeconds?: number; note?: string }) =>
+    call<BusinessDevice>("POST", `/business/devices/${encodeURIComponent(id)}/charge`, input, true),
 
   // Registro por link único de invitación
   inviteInfo: (token: string) => call<InviteInfo>("GET", `/business/invites/${encodeURIComponent(token)}`),

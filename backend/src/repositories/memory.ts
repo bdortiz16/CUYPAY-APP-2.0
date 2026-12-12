@@ -26,6 +26,7 @@ import type {
   RefreshToken,
   SavingsBlock,
   SavingsConfig,
+  BusinessDevice,
   BusinessInvite,
   SecurityTicket,
   Transaction,
@@ -83,6 +84,7 @@ export function createMemoryRepositories(): Repositories {
   const pixKeys = new Map<string, PixKey>();
   const securityTickets = new Map<string, SecurityTicket>();
   const businessInvites = new Map<string, BusinessInvite>();
+  const businessDevices = new Map<string, BusinessDevice>();
   let savingsConfig: SavingsConfig = {
     rates: [
       { termDays: 30, ratePercent: 3.0, enabled: true },
@@ -163,6 +165,7 @@ export function createMemoryRepositories(): Repositories {
         loanConfig,
         securityTickets: Array.from(securityTickets.entries()),
         businessInvites: Array.from(businessInvites.entries()),
+        businessDevices: Array.from(businessDevices.entries()),
       };
       writeFileSync(
         STORE_PATH,
@@ -216,6 +219,7 @@ export function createMemoryRepositories(): Repositories {
       if (data.loanConfig) loanConfig = { ...loanConfig, ...data.loanConfig };
       if (data.securityTickets) for (const [k, v] of data.securityTickets) securityTickets.set(k, v);
       if (data.businessInvites) for (const [k, v] of data.businessInvites) businessInvites.set(k, v);
+      if (data.businessDevices) for (const [k, v] of data.businessDevices) businessDevices.set(k, v);
     } catch {
       // ignore
     }
@@ -821,6 +825,33 @@ export function createMemoryRepositories(): Repositories {
       },
       async listAll() {
         return [...businessInvites.values()].sort(byCreatedDesc).map(clone);
+      },
+    },
+    businessDevices: {
+      async create(d) {
+        businessDevices.set(d.id, clone(d));
+        save();
+      },
+      async update(d) {
+        businessDevices.set(d.id, clone(d));
+        save();
+      },
+      async delete(id) {
+        businessDevices.delete(id);
+        save();
+      },
+      async byId(id) {
+        return opt(businessDevices.get(id));
+      },
+      async bySerial(serialNumber) {
+        const s = serialNumber.trim().toUpperCase();
+        return opt(find(businessDevices, (x) => x.serialNumber.toUpperCase() === s));
+      },
+      async listByUser(userId) {
+        return [...businessDevices.values()].filter((x) => x.userId === userId).sort(byCreatedDesc).map(clone);
+      },
+      async listAll() {
+        return [...businessDevices.values()].sort(byCreatedDesc).map(clone);
       },
     },
   };

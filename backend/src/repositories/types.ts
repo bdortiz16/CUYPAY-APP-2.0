@@ -26,6 +26,7 @@ import type {
   SavingsConfig,
   Transaction,
   User,
+  BusinessDevice,
   BusinessInvite,
   SecurityTicket,
 } from '../domain/types.js';
@@ -298,6 +299,16 @@ export interface BusinessInviteRepo {
   listAll(): Promise<BusinessInvite[]>;
 }
 
+export interface BusinessDeviceRepo {
+  create(d: BusinessDevice): Promise<void>;
+  update(d: BusinessDevice): Promise<void>;
+  delete(id: string): Promise<void>;
+  byId(id: string): Promise<BusinessDevice | null>;
+  bySerial(serialNumber: string): Promise<BusinessDevice | null>;
+  listByUser(userId: string): Promise<BusinessDevice[]>;
+  listAll(): Promise<BusinessDevice[]>;
+}
+
 export interface Repositories {
   users: UserRepo;
   devices: DeviceRepo;
@@ -333,6 +344,7 @@ export interface Repositories {
   promissoryNotes: PromissoryNoteRepo;
   securityTickets: SecurityTicketRepo;
   businessInvites: BusinessInviteRepo;
+  businessDevices: BusinessDeviceRepo;
 }
 
 

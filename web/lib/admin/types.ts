@@ -757,6 +757,26 @@ export interface BusinessInviteDto {
   usedByUserId: string | null;
   revokedAt: string | null;
 }
+
+export interface AdminBusinessDeviceDto {
+  id: string;
+  serialNumber: string;
+  model: string;
+  userId: string | null;
+  companyName: string | null;
+  label: string;
+  linkedAccountId: string | null;
+  linkedAccountLabel: string | null;
+  linkedAccountKey: string | null;
+  status: "online" | "offline" | "pending_link" | "blocked";
+  volume: number;
+  voiceEnabled: boolean;
+  displayMode: "static_qr" | "dynamic_qr";
+  lastSeenAt: string | null;
+  blockReason: string | null;
+  deviceToken?: string;
+  createdAt: string;
+}
 export interface CreateBusinessInput {
   legalName: string;
   nit: string;

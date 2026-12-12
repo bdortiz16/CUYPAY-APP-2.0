@@ -219,6 +219,70 @@ export function registerBusinessRoutes(app: FastifyInstance, { services }: Conta
     return services.business.getClientCardLookUrl(user, id);
   });
 
+  // ───────────── Dispositivos físicos (Neo Box / Soundbox Bre-B) ─────────────
+  const DeviceIdParam = z.object({ id: z.string().min(1).max(64) });
+  const LinkDeviceBody = z.object({
+    serialNumber: z.string().trim().min(4).max(40),
+    label: z.string().trim().min(2).max(60),
+    model: z.string().trim().max(80).optional(),
+    linkedAccountId: z.string().trim().max(64).nullable().optional(),
+    displayMode: z.enum(['static_qr', 'dynamic_qr']).optional(),
+  });
+  const UpdateDeviceBody = z.object({
+    label: z.string().trim().min(2).max(60).optional(),
+    linkedAccountId: z.string().trim().max(64).optional(),
+    volume: z.coerce.number().int().min(0).max(100).optional(),
+    voiceEnabled: z.boolean().optional(),
+    displayMode: z.enum(['static_qr', 'dynamic_qr']).optional(),
+  });
+  const ChargeDeviceBody = z.object({
+    amountMinor: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    expirationSeconds: z.coerce.number().int().min(60).max(86_400).optional(),
+    note: z.string().trim().max(80).optional(),
+  });
+  app.get('/business/devices', auth, async (req) => ({
+    items: await services.business.listDevices(await h.currentUser(req)),
+  }));
+  app.post('/business/devices', auth, async (req) => {
+    const user = await h.currentUser(req);
+    return services.business.linkDevice(user, parse(LinkDeviceBody, req.body ?? {}));
+  });
+  app.patch('/business/devices/:id', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(DeviceIdParam, req.params);
+    return services.business.updateDevice(user, id, parse(UpdateDeviceBody, req.body ?? {}));
+  });
+  app.delete('/business/devices/:id', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(DeviceIdParam, req.params);
+    await services.business.unlinkDevice(user, id);
+    return { unlinked: true };
+  });
+  app.post('/business/devices/:id/test-voice', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(DeviceIdParam, req.params);
+    return services.business.testDeviceVoice(user, id);
+  });
+  app.post('/business/devices/:id/charge', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(DeviceIdParam, req.params);
+    const b = parse(ChargeDeviceBody, req.body ?? {});
+    return services.business.chargeDevice(user, id, {
+      amountMinor: BigInt(b.amountMinor),
+      expirationSeconds: b.expirationSeconds,
+      note: b.note,
+    });
+  });
+
+  // Hardware / puente MQTT: el aparato reporta señal y recibe comandos de voz o cobro en pantalla.
+  app.post('/devices/:serial/poll', async (req) => {
+    const { serial } = parse(z.object({ serial: z.string().trim().min(4).max(40) }), req.params);
+    const token = String(req.headers['x-device-token'] ?? '').trim();
+    if (!token) throw new AppError('UNAUTHORIZED', 'Falta encabezado X-Device-Token.');
+    const body = parse(z.object({ ackCommandId: z.string().trim().max(64).optional() }), req.body ?? {});
+    return services.business.hardwarePoll(serial, token, body.ackCommandId);
+  });
+
   // ───────────── Registro por invitación única (con verificación correo/celular y documento) ─────────────
   const TokenParam = z.object({ token: z.string().min(10).max(128) });
   const EmailReq = z.object({ email: z.string().trim().email().max(254) });

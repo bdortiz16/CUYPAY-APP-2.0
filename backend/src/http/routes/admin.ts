@@ -321,6 +321,27 @@ export function registerAdminRoutes(app: FastifyInstance, container: Container, 
   });
   app.post('/admin/businesses/reconcile', guard('treasury:write'), async () => services.business.reconcileAll());
 
+  app.get('/admin/business-devices', guard('dashboard:read'), async () => ({
+    items: await services.business.adminListDevices(),
+  }));
+  app.post('/admin/business-devices', guard('compliance:decide'), async (req) => {
+    const b = parse(
+      z.object({
+        serialNumber: z.string().trim().min(4).max(40),
+        model: z.string().trim().max(80).optional(),
+        userId: z.string().trim().max(64).nullable().optional(),
+        label: z.string().trim().max(60).optional(),
+      }),
+      req.body ?? {},
+    );
+    return services.business.adminRegisterDevice(ctx(req), b);
+  });
+  app.patch('/admin/business-devices/:id/block', guard('customers:freeze'), async (req) => {
+    const { id } = parse(IdParam, req.params);
+    const b = parse(z.object({ blocked: z.boolean(), reason: Reason }), req.body ?? {});
+    return services.business.adminSetDeviceBlocked(ctx(req), id, b.blocked, b.reason);
+  });
+
   app.get('/admin/business-invites', guard('dashboard:read'), async () => ({
     items: await services.business.adminListInvites(),
   }));

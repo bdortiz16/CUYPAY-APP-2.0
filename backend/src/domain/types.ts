@@ -86,6 +86,42 @@ export interface BusinessInvite {
   revokedAt?: Date | null;
 }
 
+export type BusinessDeviceStatus = 'online' | 'offline' | 'pending_link' | 'blocked';
+
+export interface BusinessDeviceCommand {
+  id: string;
+  type: 'announce_payment' | 'show_qr' | 'test_voice';
+  amountMinor?: bigint | null;
+  message: string;
+  qrImageUrl?: string | null;
+  createdAt: Date;
+  ackAt?: Date | null;
+}
+
+/** Terminal físico de cobro Bre-B (Neo Box / Soundbox 4G-WiFi) vinculado a una empresa y cuenta Bre-B. */
+export interface BusinessDevice {
+  id: string;
+  /** Número de serie único del aparato en mayúsculas (ej. JT26-001234). */
+  serialNumber: string;
+  model: string;
+  /** Empresa a la que pertenece (null si está en inventario de Admin sin asignar). */
+  userId: string | null;
+  label: string;
+  /** 'principal' o id de una subcuenta Bre-B (BrebKey.id). */
+  linkedAccountId: string | null;
+  status: BusinessDeviceStatus;
+  volume: number;
+  voiceEnabled: boolean;
+  displayMode: 'static_qr' | 'dynamic_qr';
+  /** Token secreto para autenticar el aparato vía HTTP/MQTT. */
+  deviceToken: string;
+  lastSeenAt: Date | null;
+  lastCommand: BusinessDeviceCommand | null;
+  blockReason?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface Device {
   id: string;
   userId: string;

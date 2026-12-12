@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import {
   DEFAULT_BUSINESS_FEATURES,
   type BrebKey,
+  type BusinessDevice,
   type BusinessDocumentRef,
   type BusinessFeatures,
   type BusinessInvite,
@@ -1669,5 +1670,372 @@ export class BusinessService {
     const card = await this.d.repos.cards.byId(cardId);
     if (!card || card.userId !== user.id) throw new AppError('NOT_FOUND', 'Tarjeta no encontrada.');
     return this.d.coinsenda.getCardLookUrl(card.providerCardId, card.providerCardHolderId);
+  }
+
+  // ───────────── Dispositivos físicos (Neo Box / Soundbox Bre-B) ─────────────
+
+  private normalizeSerial(raw: string): string {
+    const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (clean.length < 4 || clean.length > 40) {
+      throw new AppError('VALIDATION_ERROR', 'Número de serie inválido (entre 4 y 40 caracteres alfanuméricos).', { field: 'serialNumber' });
+    }
+    return clean;
+  }
+
+  private async presentDevice(dev: BusinessDevice, opts: { includeToken?: boolean; companyName?: string | null } = {}) {
+    let linkedAccountLabel: string | null = null;
+    let linkedAccountKey: string | null = null;
+    if (dev.userId) {
+      if (dev.linkedAccountId === 'principal') {
+        linkedAccountLabel = 'Cuenta Principal';
+        const pk = await this.monoKeyRecord(dev.userId);
+        linkedAccountKey = pk?.alias || null;
+      } else if (dev.linkedAccountId) {
+        const all = await this.d.repos.brebKeys.listByUser(dev.userId);
+        const sub = all.find((k) => k.id === dev.linkedAccountId);
+        if (sub) {
+          linkedAccountLabel = sub.label || 'Cuenta Bre-B';
+          linkedAccountKey = sub.alias || null;
+        }
+      }
+    }
+    // Si el último heartbeat fue hace más de 3 minutos y no está bloqueado, mostrar offline.
+    const nowMs = this.d.clock.now().getTime();
+    const isFreshOnline = dev.lastSeenAt && nowMs - dev.lastSeenAt.getTime() <= 3 * 60_000;
+    const effectiveStatus =
+      dev.status === 'blocked'
+        ? 'blocked'
+        : isFreshOnline
+          ? 'online'
+          : dev.lastSeenAt
+            ? 'offline'
+            : 'pending_link';
+
+    return {
+      id: dev.id,
+      serialNumber: dev.serialNumber,
+      model: dev.model,
+      userId: dev.userId,
+      companyName: opts.companyName ?? null,
+      label: dev.label,
+      linkedAccountId: dev.linkedAccountId,
+      linkedAccountLabel,
+      linkedAccountKey,
+      status: effectiveStatus,
+      volume: dev.volume,
+      voiceEnabled: dev.voiceEnabled,
+      displayMode: dev.displayMode,
+      lastSeenAt: dev.lastSeenAt ? dev.lastSeenAt.toISOString() : null,
+      lastCommand: dev.lastCommand
+        ? {
+            id: dev.lastCommand.id,
+            type: dev.lastCommand.type,
+            amountMinor: dev.lastCommand.amountMinor ? dev.lastCommand.amountMinor.toString() : null,
+            message: dev.lastCommand.message,
+            qrImageUrl: dev.lastCommand.qrImageUrl ?? null,
+            createdAt: dev.lastCommand.createdAt.toISOString(),
+            ackAt: dev.lastCommand.ackAt ? dev.lastCommand.ackAt.toISOString() : null,
+          }
+        : null,
+      blockReason: dev.blockReason ?? null,
+      ...(opts.includeToken ? { deviceToken: dev.deviceToken } : {}),
+      createdAt: dev.createdAt.toISOString(),
+    };
+  }
+
+  private async resolveDeviceCollectionId(userId: string, linkedAccountId: string | null): Promise<string | null> {
+    if (!linkedAccountId || linkedAccountId === 'principal') {
+      const pk = await this.monoKeyRecord(userId);
+      return pk?.providerKeyId ?? null;
+    }
+    const all = await this.d.repos.brebKeys.listByUser(userId);
+    const sub = all.find((k) => k.id === linkedAccountId && k.provider === 'mono' && k.status !== 'replaced');
+    return sub?.providerKeyId ?? null;
+  }
+
+  async listDevices(user: User) {
+    this.requireBusiness(user);
+    const list = await this.d.repos.businessDevices.listByUser(user.id);
+    return Promise.all(list.map((d) => this.presentDevice(d)));
+  }
+
+  async linkDevice(
+    user: User,
+    input: {
+      serialNumber: string;
+      label: string;
+      model?: string;
+      linkedAccountId?: string | null;
+      displayMode?: 'static_qr' | 'dynamic_qr';
+    },
+  ) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa debe estar activa para vincular dispositivos.');
+    }
+    const serial = this.normalizeSerial(input.serialNumber);
+    const label = input.label.trim().replace(/\s+/g, ' ');
+    if (label.length < 2) throw new AppError('VALIDATION_ERROR', 'Escribe un nombre para identificar el dispositivo (ej. Caja 1).', { field: 'label' });
+
+    const linkedId = input.linkedAccountId?.trim() || 'principal';
+    if (linkedId !== 'principal') {
+      const keys = await this.d.repos.brebKeys.listByUser(user.id);
+      const valid = keys.some((k) => k.id === linkedId && k.provider === 'mono' && k.purpose === 'sub_account' && k.status !== 'replaced');
+      if (!valid) throw new AppError('NOT_FOUND', 'La cuenta Bre-B seleccionada no existe o está desactivada.');
+    }
+
+    const now = this.d.clock.now();
+    const existing = await this.d.repos.businessDevices.bySerial(serial);
+    if (existing) {
+      if (existing.status === 'blocked') {
+        throw new AppError('FORBIDDEN', 'Este dispositivo está bloqueado por administración. Contáctanos en empresas@neolatam.com.');
+      }
+      if (existing.userId && existing.userId !== user.id) {
+        throw new AppError('CONFLICT', 'Este número de serie ya está vinculado a otra empresa.');
+      }
+      existing.userId = user.id;
+      existing.label = label;
+      if (input.model?.trim()) existing.model = input.model.trim();
+      existing.linkedAccountId = linkedId;
+      existing.displayMode = input.displayMode ?? existing.displayMode;
+      existing.updatedAt = now;
+      await this.d.repos.businessDevices.update(existing);
+      return this.presentDevice(existing, { includeToken: true });
+    }
+
+    const dev: BusinessDevice = {
+      id: newId('bdev', now),
+      serialNumber: serial,
+      model: input.model?.trim() || 'Neo Box V26 (4G/WiFi)',
+      userId: user.id,
+      label,
+      linkedAccountId: linkedId,
+      status: 'pending_link',
+      volume: 85,
+      voiceEnabled: true,
+      displayMode: input.displayMode ?? 'dynamic_qr',
+      deviceToken: `ndev_${randomBytes(18).toString('hex')}`,
+      lastSeenAt: null,
+      lastCommand: null,
+      blockReason: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.d.repos.businessDevices.create(dev);
+    this.d.logger.info({ userId: user.id, deviceId: dev.id, serial }, 'business device linked');
+    return this.presentDevice(dev, { includeToken: true });
+  }
+
+  async updateDevice(
+    user: User,
+    deviceId: string,
+    patch: { label?: string; linkedAccountId?: string; volume?: number; voiceEnabled?: boolean; displayMode?: 'static_qr' | 'dynamic_qr' },
+  ) {
+    this.requireBusiness(user);
+    const dev = await this.d.repos.businessDevices.byId(deviceId);
+    if (!dev || dev.userId !== user.id) throw new AppError('NOT_FOUND', 'Dispositivo no encontrado.');
+    if (dev.status === 'blocked') throw new AppError('FORBIDDEN', 'Este dispositivo está bloqueado.');
+
+    if (patch.label !== undefined) {
+      const clean = patch.label.trim().replace(/\s+/g, ' ');
+      if (clean.length < 2) throw new AppError('VALIDATION_ERROR', 'El nombre del dispositivo es muy corto.');
+      dev.label = clean;
+    }
+    if (patch.linkedAccountId !== undefined) {
+      const linkedId = patch.linkedAccountId.trim() || 'principal';
+      if (linkedId !== 'principal') {
+        const keys = await this.d.repos.brebKeys.listByUser(user.id);
+        const valid = keys.some((k) => k.id === linkedId && k.provider === 'mono' && k.purpose === 'sub_account' && k.status !== 'replaced');
+        if (!valid) throw new AppError('NOT_FOUND', 'La cuenta Bre-B seleccionada no existe o está desactivada.');
+      }
+      dev.linkedAccountId = linkedId;
+    }
+    if (patch.volume !== undefined) dev.volume = Math.min(100, Math.max(0, Math.round(patch.volume)));
+    if (patch.voiceEnabled !== undefined) dev.voiceEnabled = patch.voiceEnabled;
+    if (patch.displayMode !== undefined) dev.displayMode = patch.displayMode;
+    dev.updatedAt = this.d.clock.now();
+    await this.d.repos.businessDevices.update(dev);
+    return this.presentDevice(dev);
+  }
+
+  async unlinkDevice(user: User, deviceId: string): Promise<void> {
+    this.requireBusiness(user);
+    const dev = await this.d.repos.businessDevices.byId(deviceId);
+    if (!dev || dev.userId !== user.id) throw new AppError('NOT_FOUND', 'Dispositivo no encontrado.');
+    // Libera el dispositivo para volver a inventario (conserva el serial si fue entregado por Neo).
+    dev.userId = null;
+    dev.linkedAccountId = null;
+    dev.status = 'pending_link';
+    dev.lastCommand = null;
+    dev.updatedAt = this.d.clock.now();
+    await this.d.repos.businessDevices.update(dev);
+  }
+
+  async testDeviceVoice(user: User, deviceId: string) {
+    this.requireBusiness(user);
+    const dev = await this.d.repos.businessDevices.byId(deviceId);
+    if (!dev || dev.userId !== user.id) throw new AppError('NOT_FOUND', 'Dispositivo no encontrado.');
+    if (dev.status === 'blocked') throw new AppError('FORBIDDEN', 'Este dispositivo está bloqueado.');
+    const now = this.d.clock.now();
+    dev.lastCommand = {
+      id: newId('cmd', now),
+      type: 'test_voice',
+      amountMinor: null,
+      message: `Neo Box conectado correctamente en ${dev.label}`,
+      qrImageUrl: null,
+      createdAt: now,
+      ackAt: null,
+    };
+    dev.updatedAt = now;
+    await this.d.repos.businessDevices.update(dev);
+    return this.presentDevice(dev);
+  }
+
+  async chargeDevice(user: User, deviceId: string, input: { amountMinor: bigint; expirationSeconds?: number; note?: string }) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved' || !this.effectiveFeatures(user).receiveBreb) {
+      throw new AppError('FORBIDDEN', 'El recaudo Bre-B no está habilitado para tu empresa.');
+    }
+    const dev = await this.d.repos.businessDevices.byId(deviceId);
+    if (!dev || dev.userId !== user.id) throw new AppError('NOT_FOUND', 'Dispositivo no encontrado.');
+    if (dev.status === 'blocked') throw new AppError('FORBIDDEN', 'Este dispositivo está bloqueado.');
+    if (input.amountMinor < 10_000n) {
+      throw new AppError('VALIDATION_ERROR', 'El monto mínimo de cobro en pantalla es $100 COP.');
+    }
+    const collectionId = await this.resolveDeviceCollectionId(user.id, dev.linkedAccountId);
+    if (!collectionId) {
+      throw new AppError('CONFLICT', 'La cuenta Bre-B vinculada a este dispositivo aún no tiene llave activa.');
+    }
+    let qrImageUrl: string | null = null;
+    if (this.d.mono?.createCollectionQr) {
+      const qr = await this.d.mono.createCollectionQr(collectionId, {
+        usageMode: 'single_use',
+        amountMinor: input.amountMinor,
+        expirationSeconds: input.expirationSeconds ?? 900,
+      });
+      qrImageUrl = qr.imageDataUrl;
+    }
+    const pesos = Math.round(Number(input.amountMinor) / 100).toLocaleString('es-CO');
+    const now = this.d.clock.now();
+    dev.lastCommand = {
+      id: newId('cmd', now),
+      type: 'show_qr',
+      amountMinor: input.amountMinor,
+      message: `Cobro en pantalla: $${pesos} COP${input.note?.trim() ? ` · ${input.note.trim()}` : ''}`,
+      qrImageUrl,
+      createdAt: now,
+      ackAt: null,
+    };
+    dev.updatedAt = now;
+    await this.d.repos.businessDevices.update(dev);
+    return this.presentDevice(dev);
+  }
+
+  /** Endpoint del hardware / puente MQTT: reporta señal y recoge comandos pendientes (voz o QR en pantalla). */
+  async hardwarePoll(serialNumber: string, token: string, ackCommandId?: string) {
+    const dev = await this.d.repos.businessDevices.bySerial(serialNumber);
+    if (!dev || dev.deviceToken !== token) throw new AppError('UNAUTHORIZED', 'Dispositivo no autorizado.');
+    if (dev.status === 'blocked') throw new AppError('FORBIDDEN', 'Dispositivo bloqueado.');
+    const now = this.d.clock.now();
+    dev.lastSeenAt = now;
+    dev.status = 'online';
+    if (ackCommandId && dev.lastCommand?.id === ackCommandId && !dev.lastCommand.ackAt) {
+      dev.lastCommand.ackAt = now;
+    }
+    dev.updatedAt = now;
+    await this.d.repos.businessDevices.update(dev);
+    const pending = dev.lastCommand && !dev.lastCommand.ackAt ? dev.lastCommand : null;
+    return {
+      ok: true,
+      serialNumber: dev.serialNumber,
+      volume: dev.volume,
+      voiceEnabled: dev.voiceEnabled,
+      displayMode: dev.displayMode,
+      command: pending
+        ? {
+            id: pending.id,
+            type: pending.type,
+            amountMinor: pending.amountMinor ? pending.amountMinor.toString() : null,
+            message: pending.message,
+            qrImageUrl: pending.qrImageUrl ?? null,
+            createdAt: pending.createdAt.toISOString(),
+          }
+        : null,
+    };
+  }
+
+  // ── Admin: inventario y control remoto de dispositivos ──
+
+  async adminListDevices() {
+    const list = await this.d.repos.businessDevices.listAll();
+    const users = await this.d.repos.users.listAll();
+    const byId = new Map(users.map((u) => [u.id, u]));
+    return Promise.all(
+      list.map((d) => {
+        const owner = d.userId ? byId.get(d.userId) : null;
+        return this.presentDevice(d, { companyName: owner?.business?.legalName ?? null });
+      }),
+    );
+  }
+
+  async adminRegisterDevice(
+    ctx: AdminContext,
+    input: { serialNumber: string; model?: string; userId?: string | null; label?: string },
+  ) {
+    const serial = this.normalizeSerial(input.serialNumber);
+    const dup = await this.d.repos.businessDevices.bySerial(serial);
+    if (dup) throw new AppError('CONFLICT', 'Ya existe un dispositivo registrado con ese número de serie.');
+    let ownerName: string | null = null;
+    const ownerId = input.userId?.trim() || null;
+    if (ownerId) {
+      const owner = await this.d.repos.users.byId(ownerId);
+      if (!owner?.business) throw new AppError('NOT_FOUND', 'Empresa no encontrada.');
+      ownerName = owner.business.legalName;
+    }
+    const now = this.d.clock.now();
+    const dev: BusinessDevice = {
+      id: newId('bdev', now),
+      serialNumber: serial,
+      model: input.model?.trim() || 'Neo Box V26 (4G/WiFi)',
+      userId: ownerId,
+      label: input.label?.trim() || (ownerId ? 'Caja principal' : 'En inventario'),
+      linkedAccountId: ownerId ? 'principal' : null,
+      status: 'pending_link',
+      volume: 85,
+      voiceEnabled: true,
+      displayMode: 'dynamic_qr',
+      deviceToken: `ndev_${randomBytes(18).toString('hex')}`,
+      lastSeenAt: null,
+      lastCommand: null,
+      blockReason: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.d.repos.businessDevices.create(dev);
+    await this.audit.record(ctx, {
+      action: 'business.device_register',
+      targetType: 'customer',
+      targetId: ownerId ?? dev.id,
+      reason: `Registro dispositivo ${serial}`,
+    });
+    return this.presentDevice(dev, { includeToken: true, companyName: ownerName });
+  }
+
+  async adminSetDeviceBlocked(ctx: AdminContext, deviceId: string, blocked: boolean, reason: string) {
+    const dev = await this.d.repos.businessDevices.byId(deviceId);
+    if (!dev) throw new AppError('NOT_FOUND', 'Dispositivo no encontrado.');
+    const now = this.d.clock.now();
+    dev.status = blocked ? 'blocked' : dev.lastSeenAt ? 'offline' : 'pending_link';
+    dev.blockReason = blocked ? reason.trim() : null;
+    dev.updatedAt = now;
+    await this.d.repos.businessDevices.update(dev);
+    await this.audit.record(ctx, {
+      action: blocked ? 'business.device_block' : 'business.device_unblock',
+      targetType: 'customer',
+      targetId: dev.userId ?? dev.id,
+      reason: reason.trim(),
+    });
+    const owner = dev.userId ? await this.d.repos.users.byId(dev.userId) : null;
+    return this.presentDevice(dev, { companyName: owner?.business?.legalName ?? null });
   }
 }

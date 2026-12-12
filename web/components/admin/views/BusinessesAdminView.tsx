@@ -5,7 +5,15 @@ import { type FormEvent, useEffect, useState } from "react";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/admin/session";
 import { useLoad } from "@/lib/admin/useLoad";
-import type { AdminBusiness, AdminBusinessDetail, BusinessFeatures, BusinessInviteDto, BusinessStatus, CreateBusinessInput } from "@/lib/admin/types";
+import type {
+  AdminBusiness,
+  AdminBusinessDetail,
+  AdminBusinessDeviceDto,
+  BusinessFeatures,
+  BusinessInviteDto,
+  BusinessStatus,
+  CreateBusinessInput,
+} from "@/lib/admin/types";
 import { Badge, css as s, Empty, ErrorBox, errorMessage, GuardedButton, Kpi, Money, PageHead, Panel, ReasonDialog, Skeleton, useToast } from "../ui";
 
 const STATUS: Record<BusinessStatus, { label: string; tone: "neutral" | "warn" | "ok" | "bad" }> = {
@@ -24,6 +32,13 @@ const INVITE_STATUS: Record<BusinessInviteDto["status"], { label: string; tone: 
   revoked: { label: "Revocado", tone: "bad" },
 };
 
+const DEV_STATUS: Record<AdminBusinessDeviceDto["status"], { label: string; tone: "ok" | "neutral" | "warn" | "bad" }> = {
+  online: { label: "En línea", tone: "ok" },
+  offline: { label: "Desconectado", tone: "warn" },
+  pending_link: { label: "Sin conectar", tone: "neutral" },
+  blocked: { label: "Bloqueado", tone: "bad" },
+};
+
 const EMPTY_FORM: CreateBusinessInput = {
   legalName: "",
   nit: "",
@@ -34,18 +49,27 @@ const EMPTY_FORM: CreateBusinessInput = {
   note: "",
 };
 
-/** Back-office de Neo Empresas: links únicos de registro, revisión con documento, bloqueos y switches de funciones. */
+/** Back-office de Neo Empresas: links únicos de registro, revisión con documento, dispositivos, bloqueos y switches de funciones. */
 export function BusinessesAdminView() {
   const sp = useSearchParams();
   const { api, can } = useSession();
   const toast = useToast();
-  const initialTab = sp.get("tab") === "invites" ? "invites" : "businesses";
-  const [tab, setTab] = useState<"businesses" | "invites">(initialTab);
+  const initialTab = sp.get("tab") === "invites" ? "invites" : sp.get("tab") === "devices" ? "devices" : "businesses";
+  const [tab, setTab] = useState<"businesses" | "invites" | "devices">(initialTab);
   const [selectedId, setSelectedId] = useState<string | null>(sp.get("id"));
   const [status, setStatus] = useState<BusinessStatus | "">("");
   const [reviewing, setReviewing] = useState<{ b: AdminBusiness; decision: "approved" | "rejected" } | null>(null);
   const [revokingInvite, setRevokingInvite] = useState<BusinessInviteDto | null>(null);
+  const [blockingDev, setBlockingDev] = useState<AdminBusinessDeviceDto | null>(null);
   const [syncing, setSyncing] = useState(false);
+
+  // Registro de dispositivo (Neo Box) en inventario
+  const [devSerial, setDevSerial] = useState("");
+  const [devModel, setDevModel] = useState("Neo Box V26 (4G/WiFi)");
+  const [devCompanyId, setDevCompanyId] = useState("");
+  const [devLabel, setDevLabel] = useState("");
+  const [devSaving, setDevSaving] = useState(false);
+  const [newDevToken, setNewDevToken] = useState<{ serial: string; token: string } | null>(null);
 
   // Panel de generar link único
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -68,6 +92,7 @@ export function BusinessesAdminView() {
   const { data, error, loading, reload } = useLoad((a) => a.businesses(status || undefined), [status, refreshTick]);
   const all = useLoad((a) => a.businesses(), [status, reviewing === null, refreshTick]);
   const invites = useLoad((a) => a.businessInvites(), [refreshTick]);
+  const devices = useLoad((a) => a.businessDevices(), [refreshTick]);
 
   const counts = (all.data?.items ?? []).reduce<Record<string, number>>((acc, b) => {
     acc[b.status] = (acc[b.status] ?? 0) + 1;
@@ -309,6 +334,9 @@ export function BusinessesAdminView() {
         <button type="button" className={`${s.btn} ${tab === "invites" ? s.btnPrimary : ""}`} onClick={() => setTab("invites")}>
           Links de registro ({invites.data?.items.length ?? 0})
         </button>
+        <button type="button" className={`${s.btn} ${tab === "devices" ? s.btnPrimary : ""}`} onClick={() => setTab("devices")}>
+          Dispositivos ({devices.data?.items.length ?? 0})
+        </button>
       </div>
 
       {tab === "businesses" ? (
@@ -405,7 +433,7 @@ export function BusinessesAdminView() {
             </div>
           ) : null}
         </Panel>
-      ) : (
+      ) : tab === "invites" ? (
         <Panel bodyless>
           {invites.loading && !invites.data ? (
             <Skeleton rows={4} />
@@ -463,7 +491,151 @@ export function BusinessesAdminView() {
             </div>
           )}
         </Panel>
+      ) : (
+        <div style={{ display: "grid", gap: 14 }}>
+          <Panel title="Registrar dispositivo (Neo Box / Soundbox Bre-B)">
+            <form
+              style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, alignItems: "end" }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!api) return;
+                setDevSaving(true);
+                try {
+                  const created = await api.registerBusinessDevice({
+                    serialNumber: devSerial.trim(),
+                    model: devModel.trim() || undefined,
+                    userId: devCompanyId || null,
+                    label: devLabel.trim() || undefined,
+                  });
+                  if (created.deviceToken) setNewDevToken({ serial: created.serialNumber, token: created.deviceToken });
+                  setDevSerial("");
+                  setDevLabel("");
+                  setDevCompanyId("");
+                  toast(`Dispositivo ${created.serialNumber} registrado`);
+                  bump();
+                } catch (ex) {
+                  toast(errorMessage(ex));
+                } finally {
+                  setDevSaving(false);
+                }
+              }}
+            >
+              <label style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                <span>Serial (SN)</span>
+                <input
+                  required
+                  className={s.input}
+                  value={devSerial}
+                  onChange={(e) => setDevSerial(e.target.value.toUpperCase())}
+                  placeholder="JT26-001234"
+                />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                <span>Modelo</span>
+                <input className={s.input} value={devModel} onChange={(e) => setDevModel(e.target.value)} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                <span>Asignar a empresa (opcional)</span>
+                <select className={s.select} value={devCompanyId} onChange={(e) => setDevCompanyId(e.target.value)}>
+                  <option value="">En inventario (sin asignar)</option>
+                  {(all.data?.items ?? []).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.legalName} (NIT {b.nit})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                <span>Nombre / caja</span>
+                <input className={s.input} value={devLabel} onChange={(e) => setDevLabel(e.target.value)} placeholder="Caja 1" />
+              </label>
+              <GuardedButton allowed={can("compliance:decide")} type="submit" className={s.btnPrimary} disabled={devSaving}>
+                {devSaving ? "Registrando…" : "+ Registrar equipo"}
+              </GuardedButton>
+            </form>
+            {newDevToken ? (
+              <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: "#eef2ff", fontSize: 12.5 }}>
+                <strong>Token del equipo {newDevToken.serial}:</strong> <code>{newDevToken.token}</code> (guárdalo para configurar el dispositivo / MQTT).
+              </div>
+            ) : null}
+          </Panel>
+
+          <Panel bodyless>
+            {devices.loading && !devices.data ? (
+              <Skeleton rows={4} />
+            ) : !devices.data || devices.data.items.length === 0 ? (
+              <Empty>Aún no hay dispositivos registrados en inventario ni vinculados por empresas.</Empty>
+            ) : (
+              <div className={s.tableWrap}>
+                <table className={s.table}>
+                  <thead>
+                    <tr>
+                      <th>Serial / Modelo</th>
+                      <th>Empresa</th>
+                      <th>Cuenta Bre-B</th>
+                      <th>Estado</th>
+                      <th>Última señal</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {devices.data.items.map((dev) => (
+                      <tr key={dev.id}>
+                        <td>
+                          <strong>{dev.serialNumber}</strong>
+                          <div className={s.faint} style={{ fontSize: 12 }}>
+                            {dev.model} · {dev.label}
+                          </div>
+                        </td>
+                        <td>{dev.companyName ?? <span className={s.faint}>En inventario</span>}</td>
+                        <td>
+                          {dev.linkedAccountLabel ?? <span className={s.faint}>—</span>}
+                          {dev.linkedAccountKey ? <div className={s.faint} style={{ fontSize: 11.5 }}>{dev.linkedAccountKey}</div> : null}
+                        </td>
+                        <td>
+                          <Badge tone={DEV_STATUS[dev.status].tone}>{DEV_STATUS[dev.status].label}</Badge>
+                        </td>
+                        <td className={s.faint}>{dev.lastSeenAt ? formatDateTime(dev.lastSeenAt) : "Sin conexión"}</td>
+                        <td className={s.right}>
+                          <GuardedButton
+                            allowed={can("customers:freeze")}
+                            className={`${s.btnSm} ${dev.status === "blocked" ? s.btnPrimary : s.btnDanger}`}
+                            onClick={() => setBlockingDev(dev)}
+                          >
+                            {dev.status === "blocked" ? "Desbloquear" : "Bloquear"}
+                          </GuardedButton>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+        </div>
       )}
+
+      <ReasonDialog
+        open={blockingDev !== null}
+        title={blockingDev?.status === "blocked" ? "Desbloquear dispositivo" : "Bloquear dispositivo"}
+        description={
+          blockingDev ? (
+            <>
+              Dispositivo <strong>{blockingDev.serialNumber}</strong> ({blockingDev.companyName ?? "En inventario"}).
+            </>
+          ) : null
+        }
+        confirmLabel={blockingDev?.status === "blocked" ? "Desbloquear" : "Bloquear"}
+        danger={blockingDev?.status !== "blocked"}
+        onClose={() => setBlockingDev(null)}
+        onConfirm={async (reason) => {
+          if (!api || !blockingDev) return;
+          await api.setBusinessDeviceBlocked(blockingDev.id, blockingDev.status !== "blocked", reason);
+          toast(blockingDev.status === "blocked" ? "Dispositivo desbloqueado" : "Dispositivo bloqueado");
+          setBlockingDev(null);
+          bump();
+        }}
+      />
 
       <ReasonDialog
         open={reviewing !== null}

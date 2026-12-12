@@ -13,6 +13,7 @@ import {
   type BrebTarget,
   type BusinessBrebAccount,
   type BusinessCard,
+  type BusinessDevice,
   type BusinessQr,
   type CodeChallenge,
   type KeyKind,
@@ -221,12 +222,13 @@ const STATUS_LABEL = {
   blocked: { t: "Bloqueada", c: s.pillBad },
 } as const;
 
-type TabId = "home" | "accounts" | "send" | "cards";
+type TabId = "home" | "accounts" | "send" | "devices" | "cards";
 
 const TAB_TITLES: Record<TabId, string> = {
   home: "Cuenta principal",
   accounts: "Cuentas Bre-B",
   send: "Enviar dinero por Bre-B",
+  devices: "Dispositivos · Neo Box",
   cards: "Tarjetas de colaboradores",
 };
 
@@ -235,6 +237,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [qrs, setQrs] = useState<BusinessQr[]>([]);
   const [accounts, setAccounts] = useState<BusinessBrebAccount[]>([]);
+  const [devices, setDevices] = useState<BusinessDevice[]>([]);
   const [cards, setCards] = useState<BusinessCard[]>([]);
   const [tab, setTab] = useState<TabId>("home");
   const [showKey, setShowKey] = useState(false);
@@ -242,17 +245,19 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   const load = useCallback(async () => {
     try {
-      const [o, p, q, a, c] = await Promise.all([
+      const [o, p, q, a, d, c] = await Promise.all([
         empresasApi.me(),
         empresasApi.payments(),
         empresasApi.qrs().catch(() => ({ items: [] })),
         empresasApi.accounts().catch(() => ({ items: [] })),
+        empresasApi.devices().catch(() => ({ items: [] })),
         empresasApi.cards().catch(() => ({ items: [] })),
       ]);
       setData(o);
       setPayments(p.items);
       setQrs(q.items);
       setAccounts(a.items);
+      setDevices(d.items);
       setCards(c.items);
       setErr(null);
     } catch (ex) {
@@ -337,6 +342,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             </svg>
             <span>Enviar Bre-B</span>
             {!feat.sendBreb ? <span className={s.sideBadge}>Off</span> : null}
+          </button>
+
+          <button type="button" className={`${s.sideItem} ${tab === "devices" ? s.sideItemOn : ""}`} onClick={() => setTab("devices")}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <rect x="5" y="2" width="14" height="16" rx="2" />
+              <path d="M9 22h6M12 18v4" />
+              <rect x="8.5" y="6" width="7" height="7" rx="1" />
+            </svg>
+            <span>Dispositivos</span>
+            <span className={s.sideBadge}>{devices.length}</span>
           </button>
 
           <button type="button" className={`${s.sideItem} ${tab === "cards" ? s.sideItemOn : ""}`} onClick={() => setTab("cards")}>
@@ -512,6 +527,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             ) : (
               <LockedFeature title="Envíos por Bre-B pendientes de activación" desc="Pide a tu administrador que active «Envíos de dinero por Bre-B» en la ficha de tu empresa en admin.neolatam.com para enviar pagos al instante." />
             )
+          ) : tab === "devices" ? (
+            <DevicesPanel devices={devices} accounts={accounts} canManage={b.status === "approved"} onChanged={load} />
           ) : feat.issueCards ? (
             <CardsPanel availableMinor={data.balance.availableMinor} cards={cards} onChanged={load} />
           ) : (
@@ -1542,6 +1559,409 @@ function SendBrebPanel({
           )}
         </section>
       </div>
+    </>
+  );
+}
+
+const DEVICE_STATUS_LABEL: Record<BusinessDevice["status"], { t: string; c: string }> = {
+  online: { t: "En línea", c: s.pillOk },
+  offline: { t: "Desconectado", c: s.pillWarn },
+  pending_link: { t: "Esperando conexión", c: s.pillInfo },
+  blocked: { t: "Bloqueado", c: s.pillBad },
+};
+
+function DevicesPanel({
+  devices,
+  accounts,
+  canManage,
+  onChanged,
+}: {
+  devices: BusinessDevice[];
+  accounts: BusinessBrebAccount[];
+  canManage: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const [serialNumber, setSerialNumber] = useState("");
+  const [label, setLabel] = useState("");
+  const [model, setModel] = useState("Neo Box V26 (4G/WiFi)");
+  const [linkedAccountId, setLinkedAccountId] = useState("principal");
+  const [displayMode, setDisplayMode] = useState<"dynamic_qr" | "static_qr">("dynamic_qr");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [freshToken, setFreshToken] = useState<{ serial: string; token: string } | null>(null);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [chargeDev, setChargeDev] = useState<BusinessDevice | null>(null);
+  const [chargeCop, setChargeCop] = useState("");
+  const [chargeNote, setChargeNote] = useState("");
+
+  const activeSubAccounts = accounts.filter((a) => a.state !== "disabled");
+  const onlineCount = devices.filter((d) => d.status === "online").length;
+  const voiceOnCount = devices.filter((d) => d.voiceEnabled && d.status !== "blocked").length;
+
+  async function link(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const created = await empresasApi.linkDevice({
+        serialNumber: serialNumber.trim(),
+        label: label.trim(),
+        model: model.trim() || undefined,
+        linkedAccountId,
+        displayMode,
+      });
+      if (created.deviceToken) {
+        setFreshToken({ serial: created.serialNumber, token: created.deviceToken });
+      }
+      setSerialNumber("");
+      setLabel("");
+      setNotice(`Dispositivo ${created.serialNumber} vinculado correctamente.`);
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeAccount(dev: BusinessDevice, nextAccountId: string) {
+    setActionId(dev.id);
+    setErr(null);
+    try {
+      await empresasApi.updateDevice(dev.id, { linkedAccountId: nextAccountId });
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  async function toggleVoice(dev: BusinessDevice) {
+    setActionId(dev.id);
+    setErr(null);
+    try {
+      await empresasApi.updateDevice(dev.id, { voiceEnabled: !dev.voiceEnabled });
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  async function testVoice(dev: BusinessDevice) {
+    setActionId(dev.id);
+    setErr(null);
+    setNotice(null);
+    try {
+      await empresasApi.testDeviceVoice(dev.id);
+      setNotice(`Prueba de voz enviada a ${dev.label} (${dev.serialNumber}).`);
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  async function unlink(dev: BusinessDevice) {
+    setActionId(dev.id);
+    setErr(null);
+    setNotice(null);
+    try {
+      await empresasApi.unlinkDevice(dev.id);
+      setNotice(`Dispositivo ${dev.serialNumber} desvinculado.`);
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  async function sendCharge(e: FormEvent) {
+    e.preventDefault();
+    if (!chargeDev) return;
+    const amountMinor = parseCopInputMinor(chargeCop);
+    if (!amountMinor || amountMinor < 10_000) return setErr("El monto mínimo de cobro en pantalla es $100 COP.");
+    setActionId(chargeDev.id);
+    setErr(null);
+    try {
+      await empresasApi.chargeDevice(chargeDev.id, {
+        amountMinor,
+        expirationSeconds: 900,
+        note: chargeNote.trim() || undefined,
+      });
+      setNotice(`Cobro de ${formatCop(amountMinor)} enviado a la pantalla de ${chargeDev.label}.`);
+      setChargeDev(null);
+      setChargeCop("");
+      setChargeNote("");
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  return (
+    <>
+      <div className={s.kpiRow} style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", marginBottom: 18 }}>
+        <div className={s.kpiCard}>
+          <div className={s.kpiLabel}>Dispositivos vinculados</div>
+          <div className={s.kpiVal} style={{ color: "#2b3bff" }}>{devices.length}</div>
+          <div className={s.kpiSub}>Neo Box / Parlantes de cobro Bre-B</div>
+        </div>
+        <div className={s.kpiCard}>
+          <div className={s.kpiLabel}>En línea ahora</div>
+          <div className={s.kpiVal}>{onlineCount}</div>
+          <div className={s.kpiSub}>Conectados por WiFi o 4G</div>
+        </div>
+        <div className={s.kpiCard}>
+          <div className={s.kpiLabel}>Confirmación por voz</div>
+          <div className={s.kpiVal}>{voiceOnCount}</div>
+          <div className={s.kpiSub}>Anuncian cada pago Bre-B al instante</div>
+        </div>
+      </div>
+
+      {freshToken ? (
+        <div className={s.notice} style={{ marginBottom: 18, display: "grid", gap: 6 }}>
+          <div className={s.spread}>
+            <strong>Credencial de conexión para {freshToken.serial} (guárdala una sola vez)</strong>
+            <button type="button" className={s.btnGhost} style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => setFreshToken(null)}>
+              Cerrar
+            </button>
+          </div>
+          <div style={{ fontSize: 12.5 }}>
+            Endpoint hardware/MQTT: <code>POST https://api.cuypay.com/v1/devices/{freshToken.serial}/poll</code> · Header <code>X-Device-Token</code>:{" "}
+            <code>{freshToken.token}</code>
+          </div>
+        </div>
+      ) : null}
+
+      {notice ? (
+        <div className={s.notice} style={{ marginBottom: 18 }}>
+          {notice}
+        </div>
+      ) : null}
+
+      <div className={s.grid}>
+        <section className={s.card}>
+          <h2>Vincular dispositivo</h2>
+          <p className={s.muted} style={{ marginBottom: 14 }}>
+            Conecta un parlante de cobro <strong>Neo Box (4G/WiFi)</strong> ingresando su número de serie para mostrar cobros en pantalla y anunciar por voz cada pago Bre-B recibido.
+          </p>
+          {!canManage ? (
+            <div className={s.notice}>Tu empresa debe estar activa para vincular dispositivos.</div>
+          ) : (
+            <form className={s.form} onSubmit={link}>
+              <label className={s.field}>
+                Número de serie (SN) del dispositivo
+                <input required value={serialNumber} onChange={(e) => setSerialNumber(e.target.value.toUpperCase())} placeholder="Ej. JT26-001234" />
+              </label>
+              <label className={s.field}>
+                Nombre de la caja o punto de venta
+                <input required value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ej. Caja 1 · Sede Norte" />
+              </label>
+              <label className={s.field}>
+                Cuenta Bre-B donde recibe los pagos
+                <select value={linkedAccountId} onChange={(e) => setLinkedAccountId(e.target.value)}>
+                  <option value="principal">Cuenta Principal</option>
+                  {activeSubAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label} {a.key ? `(${a.key})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className={s.row2}>
+                <label className={s.field}>
+                  Modelo
+                  <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="Neo Box V26 (4G/WiFi)" />
+                </label>
+                <label className={s.field}>
+                  Modo de pantalla
+                  <select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as "dynamic_qr" | "static_qr")}>
+                    <option value="dynamic_qr">Cobro dinámico + voz</option>
+                    <option value="static_qr">Código fijo + voz</option>
+                  </select>
+                </label>
+              </div>
+              {err ? <div className={s.error}>{err}</div> : null}
+              <button className={s.btn} disabled={busy}>
+                {busy ? "Vinculando…" : "Vincular dispositivo"}
+              </button>
+            </form>
+          )}
+        </section>
+
+        <section className={s.card}>
+          <div className={s.spread} style={{ marginBottom: 12 }}>
+            <div>
+              <h2>Mis dispositivos ({devices.length})</h2>
+              <div className={s.muted}>Terminales físicos vinculados a tu empresa</div>
+            </div>
+          </div>
+          {devices.length === 0 ? (
+            <div style={{ padding: "28px 12px", textAlign: "center" }} className={s.muted}>
+              Aún no tienes dispositivos vinculados. Ingresa el número de serie de tu primer <strong>Neo Box</strong> a la izquierda para conectarlo a una cuenta Bre-B.
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: 12 }}>
+              {devices.map((dev) => {
+                const st = DEVICE_STATUS_LABEL[dev.status] ?? { t: dev.status, c: s.pill };
+                const isBlocked = dev.status === "blocked";
+                return (
+                  <div
+                    key={dev.id}
+                    style={{
+                      border: "1px solid #e5e8f0",
+                      borderRadius: 14,
+                      padding: 16,
+                      background: isBlocked ? "#fff8f8" : "#fff",
+                      display: "grid",
+                      gap: 12,
+                    }}
+                  >
+                    <div className={s.spread}>
+                      <div>
+                        <strong style={{ fontSize: 15 }}>{dev.label}</strong>
+                        <div className={s.muted} style={{ fontSize: 12, marginTop: 2 }}>
+                          {dev.model} · SN: <strong style={{ color: "#0b1220" }}>{dev.serialNumber}</strong>
+                        </div>
+                      </div>
+                      <span className={`${s.pill} ${st.c}`}>{st.t}</span>
+                    </div>
+
+                    <div style={{ display: "grid", gap: 8, padding: "10px 12px", borderRadius: 10, background: "#f8faff", border: "1px solid #e2e8ff" }}>
+                      <div className={s.spread} style={{ gap: 10 }}>
+                        <div style={{ fontSize: 12.5 }}>
+                          <span className={s.muted}>Cuenta Bre-B:</span>{" "}
+                          <strong>{dev.linkedAccountLabel || "Cuenta Principal"}</strong>
+                          {dev.linkedAccountKey ? <div className={s.muted} style={{ fontSize: 11.5 }}>{dev.linkedAccountKey}</div> : null}
+                        </div>
+                        {!isBlocked ? (
+                          <select
+                            aria-label={`Cuenta Bre-B de ${dev.label}`}
+                            value={dev.linkedAccountId ?? "principal"}
+                            disabled={actionId === dev.id}
+                            onChange={(e) => void changeAccount(dev, e.target.value)}
+                            style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid #d5dce8", fontSize: 12.5, background: "#fff" }}
+                          >
+                            <option value="principal">Cuenta Principal</option>
+                            {activeSubAccounts.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+                      </div>
+                      {dev.lastCommand ? (
+                        <div className={s.muted} style={{ fontSize: 12, borderTop: "1px solid #e5e8f0", paddingTop: 8 }}>
+                          Último evento: <strong style={{ color: "#0b1220" }}>{dev.lastCommand.message}</strong> ·{" "}
+                          {new Date(dev.lastCommand.createdAt).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {!isBlocked ? (
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className={s.btn}
+                          style={{ padding: "7px 12px", fontSize: 12.5 }}
+                          disabled={actionId === dev.id}
+                          onClick={() => {
+                            setChargeDev(dev);
+                            setChargeCop("");
+                            setChargeNote("");
+                            setErr(null);
+                          }}
+                        >
+                          Cobrar en pantalla
+                        </button>
+                        <button
+                          type="button"
+                          className={s.btnGhost}
+                          style={{ padding: "7px 12px", fontSize: 12.5 }}
+                          disabled={actionId === dev.id}
+                          onClick={() => void testVoice(dev)}
+                        >
+                          Probar voz
+                        </button>
+                        <button
+                          type="button"
+                          className={s.btnGhost}
+                          style={{ padding: "7px 12px", fontSize: 12.5 }}
+                          disabled={actionId === dev.id}
+                          onClick={() => void toggleVoice(dev)}
+                        >
+                          Voz: {dev.voiceEnabled ? "Activa" : "Silenciada"}
+                        </button>
+                        <button
+                          type="button"
+                          className={s.btnGhost}
+                          style={{ padding: "7px 12px", fontSize: 12.5, color: "#be123c" }}
+                          disabled={actionId === dev.id}
+                          onClick={() => void unlink(dev)}
+                        >
+                          Desvincular
+                        </button>
+                      </div>
+                    ) : (
+                      <div className={s.error} style={{ fontSize: 12.5 }}>
+                        Bloqueado por administración{dev.blockReason ? `: ${dev.blockReason}` : "."}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {chargeDev ? (
+        <div className={s.modalOverlay} onClick={() => setChargeDev(null)} role="dialog" aria-modal="true" aria-label={`Cobrar en ${chargeDev.label}`}>
+          <div className={s.modalCard} onClick={(e) => e.stopPropagation()}>
+            <div className={s.spread} style={{ marginBottom: 14 }}>
+              <div>
+                <div className={s.eyebrow}>Enviar cobro a pantalla</div>
+                <h2 style={{ margin: "2px 0 0", fontSize: 18 }}>{chargeDev.label}</h2>
+              </div>
+              <button type="button" className={s.modalClose} onClick={() => setChargeDev(null)} aria-label="Cerrar">
+                ×
+              </button>
+            </div>
+            <form className={s.form} onSubmit={sendCharge}>
+              <div className={s.preview}>
+                Los fondos entran a <strong>{chargeDev.linkedAccountLabel || "Cuenta Principal"}</strong> y el parlante anunciará el pago al instante.
+              </div>
+              <label className={s.field}>
+                Valor a cobrar (COP)
+                <input required inputMode="numeric" value={chargeCop} onChange={(e) => setChargeCop(formatCopInput(e.target.value))} placeholder="50.000" />
+              </label>
+              <label className={s.field}>
+                Referencia / factura (opcional)
+                <input value={chargeNote} onChange={(e) => setChargeNote(e.target.value)} placeholder="Mesa 4 / Factura #108" />
+              </label>
+              {err ? <div className={s.error}>{err}</div> : null}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className={s.btnGhost} onClick={() => setChargeDev(null)}>
+                  Cancelar
+                </button>
+                <button className={s.btn} style={{ flex: 1 }} disabled={actionId === chargeDev.id}>
+                  {actionId === chargeDev.id ? "Enviando…" : "Mostrar cobro en dispositivo"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

@@ -8,6 +8,7 @@ import type {
   AdminBusiness,
   AdminBusinessDetail,
   BusinessFeatures,
+  AdminBusinessDeviceDto,
   BusinessInviteDto,
   BusinessStatus,
   CreateBusinessInput,
@@ -175,6 +176,14 @@ export interface AdminApi {
     expiresInDays?: number;
   }): Promise<{ invite: BusinessInviteDto; token: string; url: string }>;
   revokeBusinessInvite(id: string, reason: string): Promise<BusinessInviteDto>;
+  businessDevices(): Promise<{ items: AdminBusinessDeviceDto[] }>;
+  registerBusinessDevice(input: {
+    serialNumber: string;
+    model?: string;
+    userId?: string | null;
+    label?: string;
+  }): Promise<AdminBusinessDeviceDto>;
+  setBusinessDeviceBlocked(id: string, blocked: boolean, reason: string): Promise<AdminBusinessDeviceDto>;
 
   /** Suscripción al stream SSE. Devuelve la función para cancelar. */
   subscribe(onEvent: (e: StreamEvent) => void, onStatus?: (s: StreamStatus) => void): () => void;
@@ -346,6 +355,10 @@ export function createHttpApi(baseUrl: string): AdminApi {
     createBusinessInvite: (input) => req("POST", "/admin/business-invites", input),
     revokeBusinessInvite: (id, reason) =>
       req("POST", `/admin/business-invites/${encodeURIComponent(id)}/revoke`, { reason }),
+    businessDevices: () => req("GET", "/admin/business-devices"),
+    registerBusinessDevice: (input) => req("POST", "/admin/business-devices", input),
+    setBusinessDeviceBlocked: (id, blocked, reason) =>
+      req("PATCH", `/admin/business-devices/${encodeURIComponent(id)}/block`, { blocked, reason }),
 
     subscribe(onEvent, onStatus) {
       let es: EventSource | null = null;

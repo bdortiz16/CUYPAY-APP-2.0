@@ -2121,6 +2121,53 @@ export function createMockApi(): AdminApi {
       await latency();
       return { items: [] };
     },
+    async businessDevices() {
+      await latency();
+      return { items: [] };
+    },
+    async registerBusinessDevice(input) {
+      await latency();
+      return {
+        id: `bdev_${Date.now()}`,
+        serialNumber: input.serialNumber.toUpperCase(),
+        model: input.model || "Neo Box V26 (4G/WiFi)",
+        userId: input.userId || null,
+        companyName: null,
+        label: input.label || "En inventario",
+        linkedAccountId: input.userId ? "principal" : null,
+        linkedAccountLabel: input.userId ? "Cuenta Principal" : null,
+        linkedAccountKey: null,
+        status: "pending_link" as const,
+        volume: 85,
+        voiceEnabled: true,
+        displayMode: "dynamic_qr" as const,
+        lastSeenAt: null,
+        blockReason: null,
+        deviceToken: "ndev_mock",
+        createdAt: new Date().toISOString(),
+      };
+    },
+    async setBusinessDeviceBlocked(id, blocked, reason) {
+      await latency();
+      return {
+        id,
+        serialNumber: "MOCK-0001",
+        model: "Neo Box V26 (4G/WiFi)",
+        userId: null,
+        companyName: null,
+        label: "Mock",
+        linkedAccountId: null,
+        linkedAccountLabel: null,
+        linkedAccountKey: null,
+        status: (blocked ? "blocked" : "pending_link") as "blocked" | "pending_link",
+        volume: 85,
+        voiceEnabled: true,
+        displayMode: "dynamic_qr" as const,
+        lastSeenAt: null,
+        blockReason: blocked ? reason : null,
+        createdAt: new Date().toISOString(),
+      };
+    },
     async createBusinessInvite(input) {
       await latency();
       requirePerm("compliance:decide");
