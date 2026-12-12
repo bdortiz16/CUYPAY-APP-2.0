@@ -27,15 +27,15 @@ export interface LiveMonoOptions {
 
 const TRANSIENT_STATUSES = new Set([502, 503, 504]);
 
-/** Formatea llaves móviles CO según regla de Mono (`+573XXXXXXXXX`). */
+/** Formatea llaves móviles CO según regla de Mono (`3XXXXXXXXX`, 10 dígitos sin `+57`). */
 export function formatMonoPlainKey(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return trimmed;
   if (trimmed.startsWith('@') || trimmed.includes('@')) return trimmed;
   const compact = trimmed.replace(/[\s()-]/g, '');
-  if (/^\+573\d{9}$/.test(compact)) return compact;
-  if (/^573\d{9}$/.test(compact)) return `+${compact}`;
-  if (/^3\d{9}$/.test(compact)) return `+57${compact}`;
+  if (/^\+573\d{9}$/.test(compact)) return compact.slice(3);
+  if (/^573\d{9}$/.test(compact)) return compact.slice(2);
+  if (/^3\d{9}$/.test(compact)) return compact;
   return trimmed;
 }
 
@@ -294,6 +294,8 @@ export class LiveMonoGateway implements MonoGateway {
     const tenantAccountId = input.tenantAccountId ?? (await this.resolveTenantAccountId());
     const formattedValue =
       input.format === 'emvco_qr' ? input.value.trim() : formatMonoPlainKey(input.value);
+    const maybeCellphoneFallback =
+      input.format !== 'emvco_qr' && /^@3\d{9}$/.test(formattedValue) ? formattedValue.slice(1) : null;
 
     let res: { status: number; data: unknown };
     try {
@@ -310,6 +312,9 @@ export class LiveMonoGateway implements MonoGateway {
       if (err instanceof AppError && (err.code === 'VALIDATION_ERROR' || err.code === 'PROVIDER_ERROR')) {
         const errCode = String(err.details?.code ?? '').toLowerCase();
         if (errCode.includes('key_not_found') || errCode.includes('target_not_found')) {
+          if (maybeCellphoneFallback) {
+            return this.resolveTarget({ value: maybeCellphoneFallback, format: 'plain_key', tenantAccountId });
+          }
           return null;
         }
         if (errCode.includes('key_suspended')) {
@@ -329,12 +334,20 @@ export class LiveMonoGateway implements MonoGateway {
       throw err;
     }
 
-    if (res.status === 404) return null;
+    if (res.status === 404) {
+      if (maybeCellphoneFallback) {
+        return this.resolveTarget({ value: maybeCellphoneFallback, format: 'plain_key', tenantAccountId });
+      }
+      return null;
+    }
 
     const payload = (res.data ?? {}) as Record<string, unknown>;
     const errInfo = this.extractError(payload);
     const errCodeLower = errInfo.code?.toLowerCase() ?? '';
     if (errCodeLower.includes('key_not_found') || errCodeLower.includes('target_not_found')) {
+      if (maybeCellphoneFallback) {
+        return this.resolveTarget({ value: maybeCellphoneFallback, format: 'plain_key', tenantAccountId });
+      }
       return null;
     }
     if (errCodeLower.includes('key_suspended')) {

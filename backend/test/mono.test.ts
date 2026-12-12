@@ -9,10 +9,10 @@ import { fundedUser, makeEnv, type TestEnv } from './helpers.js';
 describe('Mono directo · LiveMonoGateway (OAuth2, Targets, Outgoing Transfers, Conciliación)', () => {
   const logger = pino({ level: 'silent' });
 
-  it('formatea llaves móviles CO al estándar +573XXXXXXXXX exigido por Mono', () => {
-    expect(formatMonoPlainKey('3001234567')).toBe('+573001234567');
-    expect(formatMonoPlainKey('573001234567')).toBe('+573001234567');
-    expect(formatMonoPlainKey('+573001234567')).toBe('+573001234567');
+  it('formatea llaves móviles CO al estándar de 10 dígitos (3XXXXXXXXX) exigido por Mono', () => {
+    expect(formatMonoPlainKey('3001234567')).toBe('3001234567');
+    expect(formatMonoPlainKey('573001234567')).toBe('3001234567');
+    expect(formatMonoPlainKey('+573001234567')).toBe('3001234567');
     expect(formatMonoPlainKey('@PanaderiaLaPaz')).toBe('@PanaderiaLaPaz');
     expect(formatMonoPlainKey('user@ejemplo.com')).toBe('user@ejemplo.com');
   });
@@ -121,7 +121,7 @@ describe('Mono directo · LiveMonoGateway (OAuth2, Targets, Outgoing Transfers, 
       paymentId: 'pay_mono_1',
     });
 
-    const resolveCall = calls.find((c) => c.url.endsWith('/targets/resolve') && (c.body as { value: string }).value === '+573001234567');
+    const resolveCall = calls.find((c) => c.url.endsWith('/targets/resolve') && (c.body as { value: string }).value === '3001234567');
     expect(resolveCall?.headers['X-Idempotency-Key']).toBeTruthy();
 
     const transfer = await mono.createOutgoingTransfer({
