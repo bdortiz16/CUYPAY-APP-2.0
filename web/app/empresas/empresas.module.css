@@ -661,12 +661,28 @@
 }
 .lockedBox {
   background: #ffffff;
-  border: 1px dashed #cbd5e1;
-  border-radius: 16px;
-  padding: 36px 24px;
+  border: 1px solid #e5e8f0;
+  border-radius: 20px;
+  padding: 44px 36px;
   text-align: center;
-  max-width: 540px;
-  margin: 12px auto;
+  max-width: 520px;
+  margin: 36px auto;
+  box-shadow: 0 12px 32px -16px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.lockedIcon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f0f3ff 0%, #e4e9ff 100%);
+  color: #2b3bff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
 }
 .grid {
   display: grid;

@@ -519,20 +519,32 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 onChanged={load}
               />
             ) : (
-              <LockedFeature title="Cuentas Bre-B desactivadas" desc="Esta funcionalidad está desactivada actualmente para tu empresa. Solicita su activación a tu asesor o en empresas@neolatam.com." />
+              <LockedFeature
+                feature="Cuentas Bre-B"
+                title="Cuentas Bre-B inactivas"
+                desc="Esta funcionalidad no está habilitada actualmente para tu empresa. Solicita su activación con tu asesor de Neo Empresas para crear llaves y subcuentas independientes."
+              />
             )
           ) : tab === "send" ? (
             feat.sendBreb ? (
               <SendBrebPanel availableMinor={data.balance.availableMinor} accounts={accounts} payments={payments} onSent={load} />
             ) : (
-              <LockedFeature title="Envíos por Bre-B pendientes de activación" desc="Pide a tu administrador que active «Envíos de dinero por Bre-B» en la ficha de tu empresa en admin.neolatam.com para enviar pagos al instante." />
+              <LockedFeature
+                feature="Envíos por Bre-B"
+                title="Envíos por Bre-B pendientes de activación"
+                desc="Habilita las transferencias inmediatas 24/7 por Bre-B para pagar a proveedores, nómina y cuentas bancarias en toda Colombia."
+              />
             )
           ) : tab === "devices" ? (
             <DevicesPanel devices={devices} accounts={accounts} canManage={b.status === "approved"} onChanged={load} />
           ) : feat.issueCards ? (
             <CardsPanel availableMinor={data.balance.availableMinor} cards={cards} onChanged={load} />
           ) : (
-            <LockedFeature title="Tarjetas de colaboradores pendientes de activación" desc="Pide a tu administrador que active «Tarjetas virtuales» en la ficha de tu empresa en admin.neolatam.com para emitir tarjetas con saldo asignado." />
+            <LockedFeature
+              feature="Tarjetas de colaboradores"
+              title="Tarjetas de colaboradores pendientes de activación"
+              desc="Emite tarjetas virtuales con saldo asignado y control en tiempo real para tu equipo y colaboradores. Solicita su activación con tu asesor."
+            />
           )}
         </main>
       </div>
@@ -540,14 +552,30 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   );
 }
 
-function LockedFeature({ title, desc }: { title: string; desc: string }) {
+function LockedFeature({ feature, title, desc }: { feature: string; title: string; desc: string }) {
+  const mailHref = `mailto:empresas@neolatam.com?subject=${encodeURIComponent(`Solicitud de activación · ${feature}`)}`;
   return (
     <div className={s.lockedBox}>
-      <div style={{ fontSize: 28, marginBottom: 8 }}>🔒</div>
-      <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>{title}</h2>
-      <p className={s.muted} style={{ margin: 0, lineHeight: 1.6 }}>
+      <div className={s.lockedIcon} aria-hidden>
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="4" y="11" width="16" height="10" rx="2.5" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          <circle cx="12" cy="16" r="1.25" fill="currentColor" stroke="none" />
+        </svg>
+      </div>
+      <span className={`${s.pill} ${s.pillInfo}`}>Módulo inactivo</span>
+      <h2 style={{ margin: "2px 0 0", fontSize: 20, letterSpacing: "-0.015em" }}>{title}</h2>
+      <p className={s.muted} style={{ margin: 0, lineHeight: 1.6, maxWidth: 400, fontSize: 14 }}>
         {desc}
       </p>
+      <div style={{ display: "flex", gap: 10, marginTop: 8, flexWrap: "wrap", justifyContent: "center" }}>
+        <a href={mailHref} className={s.btn} style={{ textDecoration: "none", padding: "10px 20px" }}>
+          Solicitar activación
+        </a>
+      </div>
+      <div className={s.muted} style={{ fontSize: 12, marginTop: 2 }}>
+        Atención empresarial: empresas@neolatam.com
+      </div>
     </div>
   );
 }
