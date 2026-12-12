@@ -23,6 +23,18 @@ import s from "./empresas.module.css";
 
 const msg = (e: unknown) => (e instanceof EmpresasApiError || e instanceof Error ? e.message : "Ocurrió un error inesperado.");
 
+/** Formatea dígitos COP con puntos de miles mientras se escribe ("100000" → "100.000"). */
+function formatCopInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  if (!digits) return "";
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+function parseCopInputMinor(formatted: string): number {
+  const digits = formatted.replace(/\D/g, "");
+  return digits ? Math.round(Number(digits) * 100) : 0;
+}
+
 export function EmpresasApp() {
   const [ready, setReady] = useState(false);
   const [authed, setAuthed] = useState(false);
@@ -691,7 +703,7 @@ function BrebAccountsPanel({
                 <div className={s.row2}>
                   <label className={s.field}>
                     Valor a cobrar (COP)
-                    <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))} placeholder="50000" />
+                    <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(formatCopInput(e.target.value))} placeholder="50.000" />
                   </label>
                   <label className={s.field}>
                     Vigencia
@@ -1034,7 +1046,7 @@ function MoveBalanceModal({
                 <button
                   type="button"
                   style={{ border: 0, background: "transparent", color: "#2b3bff", fontWeight: 700, fontSize: 12, cursor: "pointer", padding: 0 }}
-                  onClick={() => setAmountCop(String(Math.floor(source.balanceMinor / 100)))}
+                  onClick={() => setAmountCop(formatCopInput(String(Math.floor(source.balanceMinor / 100))))}
                 >
                   Mover todo ({formatCop(source.balanceMinor)})
                 </button>
@@ -1044,8 +1056,8 @@ function MoveBalanceModal({
               required
               inputMode="numeric"
               value={amountCop}
-              onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))}
-              placeholder="50000"
+              onChange={(e) => setAmountCop(formatCopInput(e.target.value))}
+              placeholder="50.000"
             />
           </label>
 
@@ -1081,7 +1093,7 @@ function SendFromAccountModal({
 }) {
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<BrebTarget | null>(null);
-  const [amountCop, setAmountCop] = useState(String(Math.floor(Number(account.balanceMinor || 0) / 100)));
+  const [amountCop, setAmountCop] = useState(formatCopInput(String(Math.floor(Number(account.balanceMinor || 0) / 100))));
   const [description, setDescription] = useState("");
   const [otp, setOtp] = useState<CodeChallenge | null>(null);
   const [code, setCode] = useState("");
@@ -1180,7 +1192,7 @@ function SendFromAccountModal({
             </div>
             <label className={s.field}>
               Monto a enviar (COP)
-              <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))} />
+              <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(formatCopInput(e.target.value))} placeholder="50.000" />
             </label>
             <label className={s.field}>
               Concepto (opcional)
@@ -1199,7 +1211,7 @@ function SendFromAccountModal({
         ) : (
           <form className={s.form} onSubmit={confirmSend}>
             <div className={s.notice}>
-              Enviamos un código de 6 dígitos a <strong>{otp.maskedEmail}</strong> para confirmar el envío de <strong>{formatCop(Number(amountCop) * 100)}</strong> a{" "}
+              Enviamos un código de 6 dígitos a <strong>{otp.maskedEmail}</strong> para confirmar el envío de <strong>{formatCop(parseCopInputMinor(amountCop))}</strong> a{" "}
               <strong>{target.holderName}</strong>.
             </div>
             <label className={s.field}>
@@ -1430,13 +1442,13 @@ function SendBrebPanel({
                     <button
                       type="button"
                       style={{ border: 0, background: "transparent", color: "#2b3bff", fontWeight: 700, fontSize: 12, cursor: "pointer", padding: 0 }}
-                      onClick={() => setAmountCop(String(Math.floor(maxMinor / 100)))}
+                      onClick={() => setAmountCop(formatCopInput(String(Math.floor(maxMinor / 100))))}
                     >
                       Usar todo ({formatCop(maxMinor)})
                     </button>
                   ) : null}
                 </span>
-                <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))} placeholder="50000" />
+                <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(formatCopInput(e.target.value))} placeholder="50.000" />
               </label>
               <label className={s.field}>
                 Concepto (opcional)
@@ -1636,7 +1648,7 @@ function CardsPanel({
           </label>
           <label className={s.field}>
             Saldo a asignar (COP)
-            <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))} placeholder="100000" />
+            <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(formatCopInput(e.target.value))} placeholder="100.000" />
           </label>
           {err ? <div className={s.error}>{err}</div> : null}
           <button className={s.btn} disabled={busy}>
@@ -1668,7 +1680,7 @@ function CardsPanel({
                     <div className={s.vcardNum}>•••• •••• •••• {c.lastFour}</div>
                     <div className={s.vcardBot}>
                       <div>
-                        <div style={{ fontSize: 11, opacity: 0.7 }}>CLIENTE</div>
+                        <div style={{ fontSize: 11, opacity: 0.7 }}>COLABORADOR</div>
                         <div style={{ fontWeight: 700, fontSize: 14 }}>{c.recipientName}</div>
                       </div>
                       <div style={{ textAlign: "right" }}>
@@ -1683,7 +1695,7 @@ function CardsPanel({
                         inputMode="numeric"
                         placeholder="Recargar COP"
                         value={fundAmount[c.id] ?? ""}
-                        onChange={(e) => setFundAmount((p) => ({ ...p, [c.id]: e.target.value.replace(/\D/g, "") }))}
+                        onChange={(e) => setFundAmount((p) => ({ ...p, [c.id]: formatCopInput(e.target.value) }))}
                         style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid #d8deea", width: 130, fontSize: 13 }}
                       />
                       <button type="button" className={s.btnGhost} disabled={actionId === c.id} onClick={() => void fund(c.id)}>
