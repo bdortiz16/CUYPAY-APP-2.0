@@ -484,7 +484,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             </>
           ) : tab === "accounts" ? (
             feat.receiveBreb ? (
-              <BrebAccountsPanel accounts={accounts} canCreate={b.status === "approved"} canSend={feat.sendBreb} onChanged={load} />
+              <BrebAccountsPanel
+                accounts={accounts}
+                totalWalletMinor={data.balance.availableMinor}
+                canCreate={b.status === "approved"}
+                canSend={feat.sendBreb}
+                onChanged={load}
+              />
             ) : (
               <LockedFeature title="Cuentas Bre-B desactivadas" desc="Esta funcionalidad está desactivada actualmente para tu empresa. Solicita su activación a tu asesor o en empresas@neolatam.com." />
             )
@@ -527,11 +533,13 @@ const ACCOUNT_STATE_LABEL: Record<BusinessBrebAccount["state"], { t: string; c: 
 
 function BrebAccountsPanel({
   accounts,
+  totalWalletMinor,
   canCreate,
   canSend,
   onChanged,
 }: {
   accounts: BusinessBrebAccount[];
+  totalWalletMinor: string;
   canCreate: boolean;
   canSend: boolean;
   onChanged: () => Promise<void>;
@@ -547,6 +555,7 @@ function BrebAccountsPanel({
   const [disablingId, setDisablingId] = useState<string | null>(null);
   const [qrModal, setQrModal] = useState<{ account: BusinessBrebAccount; img: string | null; loading: boolean; error: string | null } | null>(null);
   const [sendAccount, setSendAccount] = useState<BusinessBrebAccount | null>(null);
+  const [moveFrom, setMoveFrom] = useState<string | null>(null);
 
   // Si alguna cuenta está en aprovisionamiento, refresca automáticamente cada 4 s.
   useEffect(() => {
@@ -557,6 +566,7 @@ function BrebAccountsPanel({
 
   const totalCollected = accounts.reduce((sum, a) => sum + Number(a.collectedMinor || 0), 0);
   const totalBalance = accounts.reduce((sum, a) => sum + Number(a.balanceMinor || 0), 0);
+  const principalAvailable = Math.max(0, Number(totalWalletMinor || 0) - totalBalance);
   const activeCount = accounts.filter((a) => a.state === "active").length;
 
   const cleanSuffix = (suffix || label)
@@ -709,6 +719,16 @@ function BrebAccountsPanel({
               <h2>Cuentas Bre-B ({accounts.length})</h2>
               <div className={s.muted}>Cada cuenta tiene su propia llave y saldo recaudado independiente</div>
             </div>
+            {accounts.length > 0 ? (
+              <button
+                type="button"
+                className={s.btnGhost}
+                style={{ padding: "8px 14px", fontSize: 13 }}
+                onClick={() => setMoveFrom(accounts[0]?.id ?? "principal")}
+              >
+                Mover saldo
+              </button>
+            ) : null}
           </div>
           {accounts.length === 0 ? (
             <div style={{ padding: "32px 12px", textAlign: "center" }} className={s.muted}>
@@ -744,22 +764,32 @@ function BrebAccountsPanel({
                       <span className={`${s.pill} ${st.c}`}>{st.t}</span>
                     </div>
 
-                    <div className={s.spread} style={{ padding: "10px 12px", borderRadius: 10, background: "#f8faff", border: "1px solid #e2e8ff" }}>
+                    <div className={s.spread} style={{ padding: "10px 12px", borderRadius: 10, background: "#f8faff", border: "1px solid #e2e8ff", gap: 10 }}>
                       <div>
                         <div className={s.muted} style={{ fontSize: 11.5 }}>Saldo disponible en esta cuenta</div>
                         <div style={{ fontSize: 20, fontWeight: 800, color: "#0b1220" }}>{formatCop(accBal)}</div>
                         <div className={s.muted} style={{ fontSize: 11.5 }}>Recaudado total: {formatCop(accCol)}</div>
                       </div>
-                      <button
-                        type="button"
-                        className={s.btn}
-                        style={{ padding: "8px 14px", fontSize: 13 }}
-                        disabled={!canSend || accBal < 10_000}
-                        title={!canSend ? "Envíos Bre-B desactivados" : accBal < 10_000 ? "Esta cuenta aún no tiene saldo disponible para enviar" : "Enviar saldo desde esta cuenta por Bre-B"}
-                        onClick={() => setSendAccount(acc)}
-                      >
-                        Enviar saldo
-                      </button>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className={s.btnGhost}
+                          style={{ padding: "8px 12px", fontSize: 13 }}
+                          onClick={() => setMoveFrom(acc.id)}
+                        >
+                          Mover saldo
+                        </button>
+                        <button
+                          type="button"
+                          className={s.btn}
+                          style={{ padding: "8px 14px", fontSize: 13 }}
+                          disabled={!canSend || accBal < 10_000}
+                          title={!canSend ? "Envíos Bre-B desactivados" : accBal < 10_000 ? "Esta cuenta aún no tiene saldo disponible para enviar" : "Enviar saldo desde esta cuenta por Bre-B"}
+                          onClick={() => setSendAccount(acc)}
+                        >
+                          Enviar Bre-B
+                        </button>
+                      </div>
                     </div>
 
                     <div
@@ -877,8 +907,166 @@ function BrebAccountsPanel({
             }}
           />
         ) : null}
+
+        {moveFrom ? (
+          <MoveBalanceModal
+            initialFrom={moveFrom}
+            accounts={accounts}
+            principalAvailable={principalAvailable}
+            onClose={() => setMoveFrom(null)}
+            onMoved={async () => {
+              setMoveFrom(null);
+              await onChanged();
+            }}
+          />
+        ) : null}
       </div>
     </>
+  );
+}
+
+function MoveBalanceModal({
+  initialFrom,
+  accounts,
+  principalAvailable,
+  onClose,
+  onMoved,
+}: {
+  initialFrom: string;
+  accounts: BusinessBrebAccount[];
+  principalAvailable: number;
+  onClose: () => void;
+  onMoved: () => Promise<void>;
+}) {
+  const [fromId, setFromId] = useState(initialFrom);
+  const [toId, setToId] = useState(initialFrom === "principal" ? (accounts.find((a) => a.state !== "disabled")?.id ?? "principal") : "principal");
+  const [amountCop, setAmountCop] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const options = [
+    { id: "principal", label: "Cuenta Principal", balanceMinor: principalAvailable, disabled: false },
+    ...accounts.map((a) => ({
+      id: a.id,
+      label: a.label,
+      balanceMinor: Number(a.balanceMinor || 0),
+      disabled: a.state === "disabled",
+    })),
+  ];
+
+  const source = options.find((o) => o.id === fromId) ?? options[0]!;
+  const destOptions = options.filter((o) => o.id !== fromId && !o.disabled);
+  const effectiveToId = destOptions.some((o) => o.id === toId) ? toId : (destOptions[0]?.id ?? "");
+
+  function handleFromChange(nextFrom: string) {
+    setFromId(nextFrom);
+    if (nextFrom === toId) {
+      const alt = options.find((o) => o.id !== nextFrom && !o.disabled);
+      if (alt) setToId(alt.id);
+    }
+    setErr(null);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    if (!effectiveToId || effectiveToId === fromId) return setErr("Elige una cuenta de destino diferente.");
+    const amountMinor = Math.round(Number(amountCop.replace(/\D/g, "")) * 100);
+    if (!amountMinor || amountMinor < 100) return setErr("Ingresa un monto válido en COP.");
+    if (amountMinor > source.balanceMinor) return setErr("El monto supera el saldo disponible de la cuenta origen.");
+    setBusy(true);
+    try {
+      await empresasApi.moveAccountBalance({
+        fromAccountId: fromId,
+        toAccountId: effectiveToId,
+        amountMinor,
+        note: note.trim() || undefined,
+      });
+      await onMoved();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={s.modalOverlay} onClick={onClose} role="dialog" aria-modal="true" aria-label="Mover saldo entre cuentas">
+      <div className={s.modalCard} onClick={(e) => e.stopPropagation()}>
+        <div className={s.spread} style={{ marginBottom: 14 }}>
+          <div>
+            <div className={s.eyebrow}>Movimiento interno · $0 costo</div>
+            <h2 style={{ margin: "2px 0 0", fontSize: 18 }}>Mover saldo entre cuentas</h2>
+          </div>
+          <button type="button" className={s.modalClose} onClick={onClose} aria-label="Cerrar">
+            ×
+          </button>
+        </div>
+
+        <form className={s.form} onSubmit={submit}>
+          <label className={s.field}>
+            Desde (cuenta origen)
+            <select value={fromId} onChange={(e) => handleFromChange(e.target.value)}>
+              {options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label} — Disponible: {formatCop(o.balanceMinor)}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={s.field}>
+            Hacia (cuenta destino)
+            <select value={effectiveToId} onChange={(e) => setToId(e.target.value)}>
+              {destOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label} — Saldo actual: {formatCop(o.balanceMinor)}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={s.field}>
+            <span className={s.spread}>
+              <span>Monto a mover (COP)</span>
+              {source.balanceMinor >= 100 ? (
+                <button
+                  type="button"
+                  style={{ border: 0, background: "transparent", color: "#2b3bff", fontWeight: 700, fontSize: 12, cursor: "pointer", padding: 0 }}
+                  onClick={() => setAmountCop(String(Math.floor(source.balanceMinor / 100)))}
+                >
+                  Mover todo ({formatCop(source.balanceMinor)})
+                </button>
+              ) : null}
+            </span>
+            <input
+              required
+              inputMode="numeric"
+              value={amountCop}
+              onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))}
+              placeholder="50000"
+            />
+          </label>
+
+          <label className={s.field}>
+            Nota (opcional)
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej. Cierre de caja sede norte" />
+          </label>
+
+          {err ? <div className={s.error}>{err}</div> : null}
+
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className={s.btnGhost} onClick={onClose}>
+              Cancelar
+            </button>
+            <button className={s.btn} style={{ flex: 1 }} disabled={busy || source.balanceMinor < 100 || !effectiveToId}>
+              {busy ? "Moviendo saldo…" : "Mover saldo ahora"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 

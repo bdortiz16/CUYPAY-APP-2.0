@@ -1184,6 +1184,98 @@ export class BusinessService {
     };
   }
 
+  /**
+   * Movimiento interno instantáneo ($0) entre Cuenta Principal y subcuentas Bre-B
+   * (subcuenta → principal, principal → subcuenta, o subcuenta → subcuenta).
+   */
+  async moveBrebAccountBalance(
+    user: User,
+    input: { fromAccountId: string; toAccountId: string; amountMinor: bigint; note?: string },
+  ) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa no está activa.');
+    }
+    if (input.amountMinor < 100n) {
+      throw new AppError('VALIDATION_ERROR', 'Ingresa un monto mayor a $1 COP.');
+    }
+    const fromId = input.fromAccountId.trim();
+    const toId = input.toAccountId.trim();
+    if (!fromId || !toId || fromId === toId) {
+      throw new AppError('VALIDATION_ERROR', 'El origen y el destino deben ser cuentas distintas.');
+    }
+
+    const allKeys = await this.d.repos.brebKeys.listByUser(user.id);
+    const subAccounts = allKeys.filter((k) => k.provider === 'mono' && k.purpose === 'sub_account');
+    const balOf = (k: BrebKey) => {
+      const c = k.collectedMinor ?? 0n;
+      const sp = k.spentMinor ?? 0n;
+      return c > sp ? c - sp : 0n;
+    };
+
+    const wallet = await this.ledger.wallet(user.id, 'COP');
+    const totalSubBalance = subAccounts.reduce((acc, k) => acc + balOf(k), 0n);
+    const principalAvailable = wallet.availableMinor > totalSubBalance ? wallet.availableMinor - totalSubBalance : 0n;
+
+    const fromSub = fromId === 'principal' ? null : subAccounts.find((k) => k.id === fromId) ?? null;
+    const toSub = toId === 'principal' ? null : subAccounts.find((k) => k.id === toId) ?? null;
+    if (fromId !== 'principal' && !fromSub) throw new AppError('NOT_FOUND', 'Cuenta de origen no encontrada.');
+    if (toId !== 'principal' && !toSub) throw new AppError('NOT_FOUND', 'Cuenta de destino no encontrada.');
+    if (toSub && toSub.status === 'replaced') {
+      throw new AppError('CONFLICT', 'No puedes mover saldo hacia una cuenta Bre-B desactivada.');
+    }
+
+    const availableSource = fromSub ? balOf(fromSub) : principalAvailable;
+    if (availableSource < input.amountMinor) {
+      throw new AppError(
+        'INSUFFICIENT_FUNDS',
+        fromSub ? `Saldo insuficiente en ${fromSub.label || 'la subcuenta'}.` : 'Saldo insuficiente en la Cuenta Principal.',
+      );
+    }
+
+    if (fromSub) {
+      fromSub.spentMinor = (fromSub.spentMinor ?? 0n) + input.amountMinor;
+      await this.d.repos.brebKeys.update(fromSub);
+    }
+    if (toSub) {
+      toSub.collectedMinor = (toSub.collectedMinor ?? 0n) + input.amountMinor;
+      await this.d.repos.brebKeys.update(toSub);
+    }
+
+    const fromName = fromSub ? fromSub.label || 'Subcuenta Bre-B' : 'Cuenta Principal';
+    const toName = toSub ? toSub.label || 'Subcuenta Bre-B' : 'Cuenta Principal';
+    const now = this.d.clock.now();
+    const txn: Transaction = {
+      id: newId('txn', now),
+      userId: user.id,
+      type: 'transfer',
+      direction: 'in',
+      currency: 'COP',
+      amountMinor: input.amountMinor,
+      feeMinor: 0n,
+      status: 'completed',
+      title: `Movimiento interno · ${toName}`,
+      subtitle: `De ${fromName} → ${toName}${input.note?.trim() ? ` · ${input.note.trim()}` : ''}`,
+      description: input.note?.trim() || null,
+      conversion: null,
+      beneficiaryId: null,
+      quoteId: null,
+      providerRef: null,
+      flagged: false,
+      failureReason: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.d.repos.transactions.create(txn);
+    this.d.logger.info({ userId: user.id, fromId, toId, amountMinor: input.amountMinor.toString() }, 'business internal balance moved');
+    return {
+      moved: true,
+      transaction: this.presentPayment(txn),
+      from: fromSub ? this.presentBrebAccount(fromSub) : null,
+      to: toSub ? this.presentBrebAccount(toSub) : null,
+    };
+  }
+
   // ───────────── Fase 2: Envíos de dinero por Bre-B (Mono) ─────────────
 
   async resolveBrebTarget(user: User, input: { value: string; format?: 'plain_key' | 'emvco_qr' }) {

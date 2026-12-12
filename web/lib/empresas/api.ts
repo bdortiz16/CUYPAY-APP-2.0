@@ -259,6 +259,8 @@ export const empresasApi = {
       undefined,
       true,
     ),
+  moveAccountBalance: (input: { fromAccountId: string; toAccountId: string; amountMinor: number; note?: string }) =>
+    call<{ moved: true; transaction: Payment }>("POST", "/business/accounts/move", input, true),
   resolveBreb: (value: string, format?: "plain_key" | "emvco_qr") =>
     call<BrebTarget>("POST", "/business/transfers/resolve", { value, format }, true),
   sendBrebOtp: () => call<CodeChallenge>("POST", "/business/transfers/otp", {}, true),

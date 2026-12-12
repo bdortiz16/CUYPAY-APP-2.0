@@ -119,6 +119,22 @@ export function registerBusinessRoutes(app: FastifyInstance, { services }: Conta
     const { id } = parse(AccountIdParam, req.params);
     return services.business.getBrebAccountQr(user, id);
   });
+  const MoveAccountBalanceBody = z.object({
+    fromAccountId: z.string().trim().min(1).max(64),
+    toAccountId: z.string().trim().min(1).max(64),
+    amountMinor: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    note: z.string().trim().max(120).optional(),
+  });
+  app.post('/business/accounts/move', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const b = parse(MoveAccountBalanceBody, req.body ?? {});
+    return services.business.moveBrebAccountBalance(user, {
+      fromAccountId: b.fromAccountId,
+      toAccountId: b.toAccountId,
+      amountMinor: BigInt(b.amountMinor),
+      note: b.note,
+    });
+  });
 
   // ───────────── Envíos de dinero por Bre-B (Mono) ─────────────
   const ResolveBody = z.object({
