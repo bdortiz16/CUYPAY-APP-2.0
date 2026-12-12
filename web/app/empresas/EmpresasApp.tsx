@@ -391,8 +391,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   </div>
                 </div>
                 <div className={s.quickActions}>
-                  <button type="button" className={s.btn} onClick={() => setShowKey((v) => !v)}>
-                    {showKey ? "Ocultar llave" : "Ver llave"}
+                  <button type="button" className={s.btn} onClick={() => setShowKey(true)}>
+                    {data.key ? "Ver llave" : "Crear llave"}
                   </button>
                   <button type="button" className={s.btnGhost} onClick={() => setTab("send")}>
                     Enviar por Bre-B
@@ -400,19 +400,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 </div>
               </section>
 
-              {showKey || !data.key ? (
-                <section className={s.card} style={{ marginBottom: 20 }}>
-                  {data.key ? (
-                    <KeyCard k={data.key} legalName={b.legalName} nit={b.nit} onChanged={load} />
-                  ) : b.status === "approved" && feat.receiveBreb ? (
-                    <CreateKey legalName={b.legalName} nit={b.nit} onCreated={load} />
-                  ) : (
-                    <div>
-                      <h2>Tu llave principal fija Bre-B</h2>
-                      <p className={s.muted}>El recaudo Bre-B se habilitará cuando tu cuenta esté activa.</p>
-                    </div>
-                  )}
-                </section>
+              {showKey ? (
+                <KeyModal
+                  k={data.key}
+                  qrs={qrs}
+                  canCreate={b.status === "approved" && feat.receiveBreb}
+                  legalName={b.legalName}
+                  nit={b.nit}
+                  onClose={() => setShowKey(false)}
+                  onChanged={load}
+                />
               ) : null}
 
               <div className={s.kpiRow}>
@@ -1002,46 +999,59 @@ function CardsPanel({
   );
 }
 
-function KeyCard({
+function KeyModal({
   k,
+  qrs,
+  canCreate,
   legalName,
   nit,
+  onClose,
   onChanged,
 }: {
-  k: NonNullable<Overview["key"]>;
+  k: Overview["key"];
+  qrs: BusinessQr[];
+  canCreate: boolean;
   legalName: string;
   nit: string;
+  onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [kind, setKind] = useState<KeyKind>("name");
-  const [value, setValue] = useState(legalName.replace(/\b(S\.?A\.?S\.?|LTDA\.?|S\.?A\.?)\b/gi, "").trim());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const p = previewSuffix(kind, value);
+  const [qrImg, setQrImg] = useState<string | null>(() => {
+    const existing = qrs.find((q) => q.usageMode === "multiple_use" && q.imageDataUrl) ?? qrs.find((q) => q.imageDataUrl);
+    return existing?.imageDataUrl ?? null;
+  });
+  const [loadingQr, setLoadingQr] = useState(false);
 
-  const pick = (next: KeyKind) => {
-    setKind(next);
-    setValue(next === "document" ? nit : next === "number" ? "" : legalName.replace(/\b(S\.?A\.?S\.?|LTDA\.?|S\.?A\.?)\b/gi, "").trim());
-  };
-
-  async function doReplace(e: FormEvent) {
-    e.preventDefault();
-    if (!p.ok) return;
-    setErr(null);
-    setBusy(true);
-    try {
-      await empresasApi.replaceKey(kind, value);
-      setEditing(false);
-      await onChanged();
-    } catch (ex) {
-      setErr(msg(ex));
-    } finally {
-      setBusy(false);
+  useEffect(() => {
+    const existing = qrs.find((q) => q.usageMode === "multiple_use" && q.imageDataUrl) ?? qrs.find((q) => q.imageDataUrl);
+    if (existing?.imageDataUrl) {
+      const t = setTimeout(() => setQrImg(existing.imageDataUrl), 0);
+      return () => clearTimeout(t);
     }
-  }
+    if (!k?.key) return;
+    let active = true;
+    const t = setTimeout(() => {
+      setLoadingQr(true);
+      empresasApi
+        .createQr({ usageMode: "multiple_use", label: "Llave principal" })
+        .then((created) => {
+          if (active && created.imageDataUrl) setQrImg(created.imageDataUrl);
+          void onChanged();
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (active) setLoadingQr(false);
+        });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [k?.key, qrs, onChanged]);
 
   async function doDelete() {
     setErr(null);
@@ -1049,6 +1059,7 @@ function KeyCard({
     try {
       await empresasApi.deleteKey();
       setConfirmDelete(false);
+      setQrImg(null);
       await onChanged();
     } catch (ex) {
       setErr(msg(ex));
@@ -1058,115 +1069,99 @@ function KeyCard({
   }
 
   return (
-    <div>
-      <h2>Llave principal fija Bre-B</h2>
-      <div className={s.muted}>
-        Esta es la llave principal donde recibes los fondos de tu empresa. Desde aquí financias envíos Bre-B y tarjetas de colaboradores.
-      </div>
-      <div className={s.keyBox}>
-        {k.key ? (
-          <>
-            <div className={s.muted} style={{ fontSize: 12 }}>
-              LLAVE PRINCIPAL ACTIVA
+    <div className={s.modalOverlay} onClick={onClose} role="dialog" aria-modal="true" aria-label="Llave principal Bre-B">
+      <div className={s.modalCard} onClick={(e) => e.stopPropagation()}>
+        <div className={s.spread} style={{ marginBottom: 14 }}>
+          <div>
+            <div className={s.eyebrow}>Recibir fondos principales</div>
+            <h2 style={{ margin: "2px 0 0", fontSize: 19 }}>Tu llave Bre-B</h2>
+          </div>
+          <button type="button" className={s.modalClose} onClick={onClose} aria-label="Cerrar">
+            ×
+          </button>
+        </div>
+
+        {!k ? (
+          canCreate ? (
+            <CreateKey legalName={legalName} nit={nit} onCreated={onChanged} />
+          ) : (
+            <p className={s.muted}>El recaudo Bre-B se habilitará cuando tu cuenta esté activa.</p>
+          )
+        ) : !k.key ? (
+          <div style={{ textAlign: "center", padding: "24px 8px" }}>
+            <div className={s.keyValue}>Creando tu llave…</div>
+            <div className={s.muted}>Suele tardar unos segundos. Esta ventana se actualiza sola.</div>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 16 }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+              {qrImg ? (
+                <>
+                  <div className={s.qrImgWrap}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={qrImg} alt="QR llave principal Bre-B" style={{ width: 210, height: 210, display: "block" }} />
+                  </div>
+                  <a href={qrImg} download={`neo-llave-${k.key}.png`} className={s.btnGhost} style={{ textDecoration: "none", fontSize: 13 }}>
+                    Descargar QR (PNG)
+                  </a>
+                </>
+              ) : (
+                <div className={s.muted} style={{ padding: "28px 0" }}>
+                  {loadingQr ? "Generando QR oficial Bre-B…" : "QR disponible en unos segundos."}
+                </div>
+              )}
             </div>
-            <div className={s.keyValue}>{k.key}</div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+
+            <div className={s.keyBox} style={{ marginTop: 0, textAlign: "center" }}>
+              <div className={s.muted} style={{ fontSize: 11.5, letterSpacing: "0.06em" }}>
+                LLAVE PRINCIPAL FIJA
+              </div>
+              <div className={s.keyValue} style={{ fontSize: 19, margin: "6px 0 12px" }}>
+                {k.key}
+              </div>
               <button
                 type="button"
                 className={s.btn}
+                style={{ width: "100%" }}
                 onClick={async () => {
                   await navigator.clipboard.writeText(k.key!);
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1800);
                 }}
               >
-                {copied ? "¡Copiada!" : "Copiar llave"}
-              </button>
-              <button
-                type="button"
-                className={s.btnGhost}
-                onClick={() => {
-                  setConfirmDelete(false);
-                  setEditing((v) => !v);
-                }}
-              >
-                {editing ? "Cancelar cambio" : "Cambiar llave"}
-              </button>
-              <button
-                type="button"
-                className={s.btnGhost}
-                style={{ color: "#be123c" }}
-                onClick={() => {
-                  setEditing(false);
-                  setConfirmDelete((v) => !v);
-                }}
-              >
-                Eliminar llave
+                {copied ? "¡Llave copiada!" : "Copiar llave"}
               </button>
             </div>
-          </>
-        ) : (
-          <>
-            <div className={s.keyValue}>Creando tu llave…</div>
-            <div className={s.muted}>Suele tardar unos segundos. Esta página se actualiza sola.</div>
-          </>
+
+            {err ? <div className={s.error}>{err}</div> : null}
+
+            <div style={{ borderTop: "1px solid #e5e8f0", paddingTop: 14, textAlign: "center" }}>
+              {!confirmDelete ? (
+                <button
+                  type="button"
+                  className={s.btnGhost}
+                  style={{ color: "#be123c", width: "100%" }}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  Eliminar llave
+                </button>
+              ) : (
+                <div className={s.error} style={{ display: "grid", gap: 10, textAlign: "left" }}>
+                  <span>¿Seguro que quieres eliminar esta llave? Dejará de recibir pagos y podrás generar una nueva.</span>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button type="button" className={s.btn} style={{ background: "#be123c", flex: 1 }} disabled={busy} onClick={() => void doDelete()}>
+                      {busy ? "Eliminando…" : "Sí, eliminar"}
+                    </button>
+                    <button type="button" className={s.btnGhost} style={{ flex: 1 }} onClick={() => setConfirmDelete(false)}>
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </div>
-
-      {err ? (
-        <div className={s.error} style={{ marginTop: 12 }}>
-          {err}
-        </div>
-      ) : null}
-
-      {confirmDelete ? (
-        <div className={s.error} style={{ marginTop: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <span>¿Seguro que quieres eliminar esta llave? Dejará de recibir pagos de inmediato y podrás crear una nueva.</span>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className={s.btn} style={{ background: "#be123c" }} disabled={busy} onClick={() => void doDelete()}>
-              {busy ? "Eliminando…" : "Sí, eliminar"}
-            </button>
-            <button type="button" className={s.btnGhost} onClick={() => setConfirmDelete(false)}>
-              Cancelar
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {editing ? (
-        <form className={s.form} onSubmit={doReplace} style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid #e5e8f0" }}>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>Cambiar llave principal</div>
-          <div className={s.kinds}>
-            {(
-              [
-                ["name", "Nombre"],
-                ["document", "NIT / cédula"],
-                ["number", "Número"],
-              ] as const
-            ).map(([kk, label]) => (
-              <button type="button" key={kk} className={`${s.kind} ${kind === kk ? s.kindOn : ""}`} onClick={() => pick(kk)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <label className={s.field}>
-            {kind === "name" ? "Nuevo nombre o marca" : kind === "document" ? "NIT o cédula" : "Número"}
-            <input value={value} onChange={(e) => setValue(e.target.value)} inputMode={kind === "name" ? "text" : "numeric"} required />
-          </label>
-          <div className={s.preview}>
-            {p.ok ? (
-              <>
-                Tu nueva llave será: <strong>@XT••••••••{p.value}</strong>
-              </>
-            ) : (
-              <span style={{ color: "#be123c" }}>{p.error}</span>
-            )}
-          </div>
-          <button className={s.btn} disabled={busy || !p.ok}>
-            {busy ? "Cambiando llave…" : "Confirmar nueva llave"}
-          </button>
-        </form>
-      ) : null}
     </div>
   );
 }

@@ -765,3 +765,46 @@
   gap: 12px;
   flex-wrap: wrap;
 }
+
+/* ───────────── Modal (Ver llave) ───────────── */
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modalCard {
+  width: 100%;
+  max-width: 440px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e5e8f0;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 24px 60px -15px rgba(15, 23, 42, 0.25);
+  box-sizing: border-box;
+}
+.modalClose {
+  border: 0;
+  background: #f1f4f9;
+  color: #475569;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.modalClose:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
