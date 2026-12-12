@@ -496,7 +496,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             )
           ) : tab === "send" ? (
             feat.sendBreb ? (
-              <SendBrebPanel availableMinor={data.balance.availableMinor} onSent={load} />
+              <SendBrebPanel availableMinor={data.balance.availableMinor} accounts={accounts} payments={payments} onSent={load} />
             ) : (
               <LockedFeature title="Envíos por Bre-B pendientes de activación" desc="Pide a tu administrador que active «Envíos de dinero por Bre-B» en la ficha de tu empresa en admin.neolatam.com para enviar pagos al instante." />
             )
@@ -1229,7 +1229,18 @@ function SendFromAccountModal({
   );
 }
 
-function SendBrebPanel({ availableMinor, onSent }: { availableMinor: string; onSent: () => Promise<void> }) {
+function SendBrebPanel({
+  availableMinor,
+  accounts,
+  payments,
+  onSent,
+}: {
+  availableMinor: string;
+  accounts: BusinessBrebAccount[];
+  payments: Payment[];
+  onSent: () => Promise<void>;
+}) {
+  const [sourceId, setSourceId] = useState<string>("principal");
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<BrebTarget | null>(null);
   const [amountCop, setAmountCop] = useState("");
@@ -1239,6 +1250,21 @@ function SendBrebPanel({ availableMinor, onSent }: { availableMinor: string; onS
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
+
+  const subTotal = accounts.reduce((sum, a) => sum + Number(a.balanceMinor || 0), 0);
+  const principalBal = Math.max(0, Number(availableMinor || 0) - subTotal);
+  const sourceOptions = [
+    { id: "principal", label: "Cuenta Principal", balanceMinor: principalBal },
+    ...accounts
+      .filter((a) => a.state !== "disabled")
+      .map((a) => ({ id: a.id, label: a.label, balanceMinor: Number(a.balanceMinor || 0) })),
+  ];
+  const selectedSource = sourceOptions.find((o) => o.id === sourceId) ?? sourceOptions[0]!;
+  const maxMinor = sourceId === "principal" ? Number(availableMinor || 0) : selectedSource.balanceMinor;
+
+  const outgoing = payments.filter((p) => p.direction === "out" && p.type === "transfer");
+  const totalOut = outgoing.reduce((sum, p) => sum + Number(p.amountMinor || 0), 0);
+  const step = !target ? 1 : !otp ? 2 : 3;
 
   async function resolve(e: FormEvent) {
     e.preventDefault();
@@ -1262,7 +1288,7 @@ function SendBrebPanel({ availableMinor, onSent }: { availableMinor: string; onS
     setErr(null);
     const amountMinor = Math.round(Number(amountCop.replace(/\D/g, "")) * 100);
     if (!amountMinor || amountMinor < 10_000) return setErr("Monto mínimo: $100 COP.");
-    if (amountMinor > Number(availableMinor)) return setErr("El monto supera tu saldo disponible.");
+    if (amountMinor > maxMinor) return setErr("El monto supera el saldo disponible de la cuenta seleccionada.");
     setBusy(true);
     try {
       setOtp(await empresasApi.sendBrebOtp());
@@ -1286,6 +1312,7 @@ function SendBrebPanel({ availableMinor, onSent }: { availableMinor: string; onS
         holderName: target.holderName,
         amountMinor,
         description: description.trim() || undefined,
+        sourceAccountId: sourceId === "principal" ? null : sourceId,
         otpId: otp.otpId,
         code,
       });
@@ -1305,79 +1332,205 @@ function SendBrebPanel({ availableMinor, onSent }: { availableMinor: string; onS
   }
 
   return (
-    <section className={s.card} style={{ maxWidth: 560 }}>
-      <h2>Enviar dinero por Bre-B</h2>
-      <div className={s.muted} style={{ marginBottom: 16 }}>
-        Saldo disponible: <strong style={{ color: "#0f172a" }}>{formatCop(availableMinor)}</strong>
-      </div>
-      {doneMsg ? (
-        <div className={s.notice} style={{ marginBottom: 14 }}>
-          {doneMsg}
+    <>
+      <div className={s.kpiRow} style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", marginBottom: 18 }}>
+        <div className={s.kpiCard}>
+          <div className={s.kpiLabel}>Saldo disponible para enviar</div>
+          <div className={s.kpiVal} style={{ color: "#2b3bff" }}>{formatCop(availableMinor)}</div>
+          <div className={s.kpiSub}>Disponible 24/7 por red Bre-B</div>
         </div>
-      ) : null}
+        <div className={s.kpiCard}>
+          <div className={s.kpiLabel}>Total enviado reciente</div>
+          <div className={s.kpiVal}>{formatCop(totalOut)}</div>
+          <div className={s.kpiSub}>Transferencias salientes COP</div>
+        </div>
+        <div className={s.kpiCard}>
+          <div className={s.kpiLabel}>Envíos realizados</div>
+          <div className={s.kpiVal}>{outgoing.length}</div>
+          <div className={s.kpiSub}>A cualquier banco o billetera en Colombia</div>
+        </div>
+      </div>
 
-      {!target ? (
-        <form className={s.form} onSubmit={resolve}>
-          <label className={s.field}>
-            Llave Bre-B destino (celular, correo, @llave o NIT)
-            <input required value={query} onChange={(e) => setQuery(e.target.value)} placeholder="@ejemplo o 3001234567" />
-          </label>
-          {err ? <div className={s.error}>{err}</div> : null}
-          <button className={s.btn} disabled={busy}>
-            {busy ? "Consultando titular…" : "Consultar llave destino"}
-          </button>
-        </form>
-      ) : !otp ? (
-        <form className={s.form} onSubmit={requestOtp}>
-          <div className={s.notice}>
-            <strong>{target.holderName}</strong>
-            <div className={s.muted}>
-              {target.key} · {target.bankName}
+      <div className={s.grid}>
+        <section className={s.card}>
+          <div className={s.spread} style={{ marginBottom: 14 }}>
+            <div>
+              <h2>Nuevo envío por Bre-B</h2>
+              <div className={s.muted}>Verifica al titular antes de confirmar con código al correo</div>
+            </div>
+            <span className={`${s.pill} ${s.pillInfo}`}>Paso {step} de 3</span>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 18 }}>
+            {[
+              { n: 1, label: "1. Destino" },
+              { n: 2, label: "2. Monto" },
+              { n: 3, label: "3. Confirmar" },
+            ].map((it) => (
+              <div
+                key={it.n}
+                style={{
+                  padding: "8px 10px",
+                  borderRadius: 10,
+                  textAlign: "center",
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  background: step === it.n ? "#eef1ff" : step > it.n ? "#e8f8ee" : "#f6f8fc",
+                  color: step === it.n ? "#2b3bff" : step > it.n ? "#0f7a3d" : "#64748b",
+                  border: `1px solid ${step === it.n ? "#cbd5ff" : step > it.n ? "#b7ebc9" : "#e5e8f0"}`,
+                }}
+              >
+                {it.label}
+              </div>
+            ))}
+          </div>
+
+          {doneMsg ? (
+            <div className={s.notice} style={{ marginBottom: 14 }}>
+              {doneMsg}
+            </div>
+          ) : null}
+
+          {!target ? (
+            <form className={s.form} onSubmit={resolve}>
+              {sourceOptions.length > 1 ? (
+                <label className={s.field}>
+                  Cuenta de origen
+                  <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+                    {sourceOptions.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label} — Disponible: {formatCop(o.id === "principal" ? Number(availableMinor || 0) : o.balanceMinor)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <label className={s.field}>
+                Llave Bre-B destino (celular, correo, @llave o NIT)
+                <input required value={query} onChange={(e) => setQuery(e.target.value)} placeholder="@ejemplo o 3001234567" />
+              </label>
+              {err ? <div className={s.error}>{err}</div> : null}
+              <button className={s.btn} disabled={busy}>
+                {busy ? "Consultando titular…" : "Consultar llave destino"}
+              </button>
+            </form>
+          ) : !otp ? (
+            <form className={s.form} onSubmit={requestOtp}>
+              <div className={s.preview}>
+                <div style={{ fontSize: 11.5, color: "#64748b", marginBottom: 2 }}>DESTINATARIO VERIFICADO</div>
+                <strong style={{ fontSize: 15 }}>{target.holderName}</strong>
+                <div className={s.muted} style={{ marginTop: 2 }}>
+                  {target.key} · {target.bankName}
+                </div>
+              </div>
+              <label className={s.field}>
+                <span className={s.spread}>
+                  <span>Monto en COP</span>
+                  {maxMinor >= 10_000 ? (
+                    <button
+                      type="button"
+                      style={{ border: 0, background: "transparent", color: "#2b3bff", fontWeight: 700, fontSize: 12, cursor: "pointer", padding: 0 }}
+                      onClick={() => setAmountCop(String(Math.floor(maxMinor / 100)))}
+                    >
+                      Usar todo ({formatCop(maxMinor)})
+                    </button>
+                  ) : null}
+                </span>
+                <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))} placeholder="50000" />
+              </label>
+              <label className={s.field}>
+                Concepto (opcional)
+                <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Pago proveedor / nómina" />
+              </label>
+              {err ? <div className={s.error}>{err}</div> : null}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className={s.btnGhost} onClick={() => setTarget(null)}>
+                  Cambiar destino
+                </button>
+                <button className={s.btn} style={{ flex: 1 }} disabled={busy}>
+                  {busy ? "Enviando código…" : "Solicitar código al correo"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form className={s.form} onSubmit={confirmSend}>
+              <div className={s.notice}>
+                Enviando <strong>{formatCop(Number(amountCop.replace(/\D/g, "")) * 100)}</strong> a <strong>{target.holderName}</strong> ({target.key}).
+                <div className={s.muted}>Ingresa el código de 6 dígitos enviado a {otp.maskedEmail}.</div>
+              </div>
+              <label className={s.field}>
+                Código de autorización
+                <input
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  inputMode="numeric"
+                  placeholder="000000"
+                  style={{ letterSpacing: "0.3em", fontSize: 20, textAlign: "center" }}
+                />
+              </label>
+              {err ? <div className={s.error}>{err}</div> : null}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className={s.btnGhost} onClick={() => setOtp(null)}>
+                  Volver
+                </button>
+                <button className={s.btn} style={{ flex: 1 }} disabled={busy || code.length !== 6}>
+                  {busy ? "Enviando…" : "Confirmar y enviar"}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+
+        <section className={s.card}>
+          <div className={s.spread} style={{ marginBottom: 12 }}>
+            <div>
+              <h2>Envíos Bre-B recientes ({outgoing.length})</h2>
+              <div className={s.muted}>Historial de transferencias salientes desde tu empresa</div>
             </div>
           </div>
-          <label className={s.field}>
-            Monto en COP
-            <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))} placeholder="50000" />
-          </label>
-          <label className={s.field}>
-            Concepto (opcional)
-            <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Pago proveedor" />
-          </label>
-          {err ? <div className={s.error}>{err}</div> : null}
-          <button className={s.btn} disabled={busy}>
-            {busy ? "Enviando código…" : "Solicitar código al correo"}
-          </button>
-          <button type="button" className={s.btnGhost} onClick={() => setTarget(null)}>
-            Cambiar destinatario
-          </button>
-        </form>
-      ) : (
-        <form className={s.form} onSubmit={confirmSend}>
-          <div className={s.notice}>
-            Enviando <strong>{formatCop(Number(amountCop.replace(/\D/g, "")) * 100)}</strong> a <strong>{target.holderName}</strong> ({target.key}).
-            <div className={s.muted}>Ingresa el código de 6 dígitos enviado a {otp.maskedEmail}.</div>
-          </div>
-          <label className={s.field}>
-            Código de autorización
-            <input
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              inputMode="numeric"
-              placeholder="000000"
-              style={{ letterSpacing: "0.3em", fontSize: 20, textAlign: "center" }}
-            />
-          </label>
-          {err ? <div className={s.error}>{err}</div> : null}
-          <button className={s.btn} disabled={busy || code.length !== 6}>
-            {busy ? "Enviando…" : "Confirmar y enviar"}
-          </button>
-          <button type="button" className={s.btnGhost} onClick={() => setOtp(null)}>
-            Volver
-          </button>
-        </form>
-      )}
-    </section>
+          {outgoing.length === 0 ? (
+            <div style={{ display: "grid", gap: 14, padding: "18px 4px" }}>
+              <div className={s.muted} style={{ textAlign: "center", padding: "12px 0" }}>
+                Aún no has realizado envíos por Bre-B.
+              </div>
+              <div style={{ borderTop: "1px solid #e5e8f0", paddingTop: 14, display: "grid", gap: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "#0b1220" }}>Cómo funcionan los envíos empresariales</div>
+                <div className={s.muted} style={{ fontSize: 13, lineHeight: 1.55 }}>
+                  • <strong>Transferencias inmediatas 24/7</strong> a cualquier banco o billetera en Colombia (Bancolombia, Nequi, Davivienda, Nu, Daviplata y más).
+                  <br />• <strong>Validación del titular</strong> antes de debitar tu saldo.
+                  <br />• <strong>Autorización segura</strong> con código de 6 dígitos al correo corporativo en cada envío.
+                </div>
+              </div>
+            </div>
+          ) : (
+            <table className={s.table}>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Destinatario</th>
+                  <th className={s.right}>Valor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {outgoing.map((p) => (
+                  <tr key={p.id}>
+                    <td className={s.muted}>{new Date(p.createdAt).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}</td>
+                    <td>
+                      <strong style={{ fontSize: 13.5 }}>{p.payerName}</strong>
+                      {p.subtitle ? <div className={s.muted} style={{ fontSize: 12 }}>{p.subtitle}</div> : null}
+                    </td>
+                    <td className={s.right} style={{ color: "#be123c", fontWeight: 700 }}>
+                      −{formatCop(p.amountMinor)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </div>
+    </>
   );
 }
 
