@@ -418,12 +418,15 @@ export interface MonoGateway {
   healthCheck(): Promise<void>;
 
   // ── Recaudo (collections) ──
-  /** Crea una collection `multiple_use` (llave Bre-B reutilizable) con sufijo `customKeyValue` (1-12, A-Z0-9). */
+  /** Crea una collection (llave Bre-B `multiple_use` o `single_use`) con sufijo `customKeyValue` (1-12, A-Z0-9). */
   createCollection?(input: {
     externalId: string;
     customKeyValue: string;
     merchantName: string;
     nickname?: string;
+    usageMode?: 'multiple_use' | 'single_use';
+    amountMinor?: bigint;
+    expiresAt?: string;
     idempotencyKey: string;
   }): Promise<MonoCollection>;
   getCollection?(collectionId: string): Promise<MonoCollection | null>;

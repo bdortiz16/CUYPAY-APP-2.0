@@ -308,6 +308,9 @@ export class MockMonoGateway implements MonoGateway {
     customKeyValue: string;
     merchantName: string;
     nickname?: string;
+    usageMode?: 'multiple_use' | 'single_use';
+    amountMinor?: bigint;
+    expiresAt?: string;
     idempotencyKey: string;
   }): Promise<MonoCollection> {
     const existing = [...this.collections.values()].find((c) => c.externalId === input.externalId);
@@ -322,7 +325,7 @@ export class MockMonoGateway implements MonoGateway {
       keyValue: `@XT${random}${input.customKeyValue}`,
       customKeyValue: input.customKeyValue,
       merchantName: input.merchantName,
-      raw: { mock: true },
+      raw: { mock: true, usage_mode: input.usageMode ?? 'multiple_use', expires_at: input.expiresAt ?? null },
     };
     this.collections.set(id, col);
     return { ...col };

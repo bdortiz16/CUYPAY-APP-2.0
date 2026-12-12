@@ -75,6 +75,18 @@ export interface BusinessQr {
   expiresAt: string | null;
   label: string | null;
 }
+export interface BusinessBrebAccount {
+  id: string;
+  collectionId: string;
+  label: string;
+  usageMode: "single_use" | "multiple_use";
+  key: string | null;
+  state: "pending" | "active" | "paid" | "expired" | "disabled";
+  amountMinor: string | null;
+  expiresAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
 export interface BrebTarget {
   key: string;
   holderName: string;
@@ -228,6 +240,22 @@ export const empresasApi = {
   qrs: () => call<{ items: BusinessQr[] }>("GET", "/business/qrs", undefined, true),
   createQr: (input: { usageMode: "multiple_use" | "single_use"; amountMinor?: number; expirationSeconds?: number; label?: string }) =>
     call<BusinessQr>("POST", "/business/qrs", input, true),
+  accounts: () => call<{ items: BusinessBrebAccount[] }>("GET", "/business/accounts", undefined, true),
+  createAccount: (input: {
+    usageMode: "single_use" | "multiple_use";
+    label: string;
+    suffix?: string;
+    amountMinor?: number;
+    expirationSeconds?: number;
+  }) => call<BusinessBrebAccount>("POST", "/business/accounts", input, true),
+  disableAccount: (id: string) => call<{ disabled: true }>("DELETE", `/business/accounts/${encodeURIComponent(id)}`, undefined, true),
+  accountQr: (id: string) =>
+    call<{ id: string; imageDataUrl: string | null; usageMode: "single_use" | "multiple_use"; amountMinor: string | null; expiresAt: string | null }>(
+      "GET",
+      `/business/accounts/${encodeURIComponent(id)}/qr`,
+      undefined,
+      true,
+    ),
   resolveBreb: (value: string, format?: "plain_key" | "emvco_qr") =>
     call<BrebTarget>("POST", "/business/transfers/resolve", { value, format }, true),
   sendBrebOtp: () => call<CodeChallenge>("POST", "/business/transfers/otp", {}, true),

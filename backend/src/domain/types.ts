@@ -212,6 +212,18 @@ export interface BrebKey {
   provider?: 'coinsenda' | 'mono';
   /** Llaves Mono: qué eligió el cliente como sufijo (nombre, documento o número). */
   customKeyKind?: 'name' | 'document' | 'number';
+  /** 'primary' = llave principal fija de la empresa (ausente ⇒ 'primary'). 'sub_account' = cuenta/cobro Bre-B independiente. */
+  purpose?: 'primary' | 'sub_account';
+  /** Modo de uso en Mono: permanente (reutilizable) o temporal (cobro único). */
+  usageMode?: 'multiple_use' | 'single_use';
+  /** Nombre de referencia / cliente / sucursal para cuentas Bre-B independientes. */
+  label?: string | null;
+  /** Monto fijo en centavos COP (para cobros temporales single_use). */
+  amountMinor?: bigint | null;
+  /** Fecha de vencimiento (para cobros temporales single_use). */
+  expiresAt?: Date | null;
+  /** Fecha en que Mono reportó la collection como pagada. */
+  paidAt?: Date | null;
   createdAt: Date;
 }
 

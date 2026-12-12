@@ -85,6 +85,41 @@ export function registerBusinessRoutes(app: FastifyInstance, { services }: Conta
     });
   });
 
+  // ───────────── Cuentas / Cobros Bre-B independientes ─────────────
+  const AccountIdParam = z.object({ id: z.string().min(1).max(64) });
+  const CreateAccountBody = z.object({
+    usageMode: z.enum(['single_use', 'multiple_use']).default('single_use'),
+    label: z.string().trim().min(2).max(80),
+    suffix: z.string().trim().max(24).optional(),
+    amountMinor: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    expirationSeconds: z.coerce.number().int().min(300).max(30 * 86_400).optional(),
+  });
+  app.get('/business/accounts', auth, async (req) => ({
+    items: await services.business.listBrebAccounts(await h.currentUser(req)),
+  }));
+  app.post('/business/accounts', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const b = parse(CreateAccountBody, req.body ?? {});
+    return services.business.createBrebAccount(user, {
+      usageMode: b.usageMode,
+      label: b.label,
+      suffix: b.suffix,
+      amountMinor: b.amountMinor ? BigInt(b.amountMinor) : undefined,
+      expirationSeconds: b.expirationSeconds,
+    });
+  });
+  app.delete('/business/accounts/:id', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(AccountIdParam, req.params);
+    await services.business.disableBrebAccount(user, id);
+    return { disabled: true };
+  });
+  app.get('/business/accounts/:id/qr', auth, async (req) => {
+    const user = await h.currentUser(req);
+    const { id } = parse(AccountIdParam, req.params);
+    return services.business.getBrebAccountQr(user, id);
+  });
+
   // ───────────── Envíos de dinero por Bre-B (Mono) ─────────────
   const ResolveBody = z.object({
     value: z.string().trim().min(3).max(500),

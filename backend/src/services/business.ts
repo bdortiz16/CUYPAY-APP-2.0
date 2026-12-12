@@ -290,7 +290,12 @@ export class BusinessService {
 
   private async monoKeyRecord(userId: string): Promise<BrebKey | null> {
     const keys = await this.d.repos.brebKeys.listByUser(userId);
-    return keys.find((k) => k.provider === 'mono' && k.status !== 'replaced') ?? null;
+    return keys.find((k) => k.provider === 'mono' && k.status !== 'replaced' && (k.purpose ?? 'primary') === 'primary') ?? null;
+  }
+
+  private async monoAllActiveKeys(userId: string): Promise<BrebKey[]> {
+    const keys = await this.d.repos.brebKeys.listByUser(userId);
+    return keys.filter((k) => k.provider === 'mono' && k.status !== 'replaced');
   }
 
   private presentKey(k: BrebKey): BusinessKeyView {
@@ -316,12 +321,22 @@ export class BusinessService {
     if (!this.d.mono?.getCollection) return;
     const col = await this.d.mono.getCollection(k.providerKeyId);
     if (!col) return;
-    if (col.keyValue && (k.alias !== col.keyValue || k.status !== 'active') && col.enabled) {
+    let dirty = false;
+    if (col.keyValue && (k.alias !== col.keyValue || k.status !== 'active') && col.enabled && (col.state === 'ready' || col.state === 'paid')) {
       k.alias = col.keyValue;
       k.status = 'active';
-      await this.d.repos.brebKeys.update(k);
+      dirty = true;
       this.d.logger.info({ userId: k.userId, collectionId: k.providerKeyId, key: k.alias }, 'business breb key ready');
     }
+    if (col.state === 'paid' && !k.paidAt) {
+      k.paidAt = this.d.clock.now();
+      dirty = true;
+    }
+    if (!col.enabled && k.status !== 'replaced') {
+      k.status = 'replaced';
+      dirty = true;
+    }
+    if (dirty) await this.d.repos.brebKeys.update(k);
   }
 
   async createKey(user: User, input: { kind: BusinessKeyKind; value: string }): Promise<BusinessKeyView> {
@@ -346,16 +361,19 @@ export class BusinessService {
       nickname: `Neo Empresas · ${user.business.nit}`,
       idempotencyKey: randomUUID(),
     });
+    const isReady = Boolean(col.keyValue && col.enabled && col.state === 'ready');
     const key: BrebKey = {
       id: keyId,
       userId: user.id,
       type: 'alias',
-      alias: col.keyValue && col.enabled ? col.keyValue : '',
-      status: col.keyValue && col.enabled ? 'active' : 'pending',
+      alias: isReady ? col.keyValue! : '',
+      status: isReady ? 'active' : 'pending',
       holderName: user.business.legalName,
       providerKeyId: col.collectionId,
       provider: 'mono',
       customKeyKind: input.kind,
+      purpose: 'primary',
+      usageMode: 'multiple_use',
       createdAt: now,
     };
     await this.d.repos.brebKeys.create(key);
@@ -411,37 +429,44 @@ export class BusinessService {
       this.d.logger.warn({ collectionId: evt.collectionId, eventName: evt.eventName }, 'collection webhook for unknown key');
       return;
     }
-    if (key.status === 'pending') await this.refreshKey(key).catch(() => undefined);
+    if (key.status === 'pending' || evt.eventName.endsWith('.paid') || evt.eventName.endsWith('.ready')) {
+      await this.refreshKey(key).catch(() => undefined);
+    }
     if (evt.eventName.includes('attempt') || evt.eventName.endsWith('.paid') || evt.eventName.endsWith('.updated')) {
       const r = await this.deposits.syncMonoCollection(evt.collectionId);
       if (r.credited > 0) this.d.logger.info({ collectionId: evt.collectionId, ...r }, 'collection payments credited');
     }
   }
 
-  /** Concilia la llave del usuario contra Mono (como máximo cada 15 s por llave). */
+  /** Concilia todas las llaves/cuentas Mono del usuario (como máximo cada 15 s por empresa). */
   private readonly lastSyncAt = new Map<string, number>();
   async syncUserKey(user: User): Promise<void> {
-    const k = await this.monoKeyRecord(user.id);
-    if (!k) return;
-    const last = this.lastSyncAt.get(k.id) ?? 0;
+    const keys = await this.monoAllActiveKeys(user.id);
+    if (keys.length === 0) return;
+    const last = this.lastSyncAt.get(user.id) ?? 0;
     if (Date.now() - last < 15_000) return;
-    this.lastSyncAt.set(k.id, Date.now());
-    if (k.status === 'pending') await this.refreshKey(k).catch(() => undefined);
-    await this.deposits.syncMonoCollection(k.providerKeyId);
+    this.lastSyncAt.set(user.id, Date.now());
+    for (const k of keys) {
+      if (k.status === 'pending' || (k.usageMode === 'single_use' && !k.paidAt)) {
+        await this.refreshKey(k).catch(() => undefined);
+      }
+      await this.deposits.syncMonoCollection(k.providerKeyId).catch(() => undefined);
+    }
   }
 
-  /** Conciliación manual/periódica: revisa todas las llaves Mono. */
+  /** Conciliación manual/periódica: revisa todas las llaves y cuentas Mono. */
   async reconcileAll(): Promise<{ keys: number; credited: number }> {
     const users = (await this.d.repos.users.listAll()).filter((u) => u.business);
     let keys = 0;
     let credited = 0;
     for (const u of users) {
-      const k = await this.monoKeyRecord(u.id);
-      if (!k) continue;
-      keys++;
-      if (k.status === 'pending') await this.refreshKey(k).catch(() => undefined);
-      const r = await this.deposits.syncMonoCollection(k.providerKeyId).catch(() => ({ credited: 0 }));
-      credited += r.credited;
+      const allKeys = await this.monoAllActiveKeys(u.id);
+      for (const k of allKeys) {
+        keys++;
+        if (k.status === 'pending') await this.refreshKey(k).catch(() => undefined);
+        const r = await this.deposits.syncMonoCollection(k.providerKeyId).catch(() => ({ credited: 0 }));
+        credited += r.credited;
+      }
     }
     return { keys, credited };
   }
@@ -968,6 +993,188 @@ export class BusinessService {
       imageDataUrl: q.imageDataUrl,
       expiresAt: q.expiresAt,
       label: cleanLabel,
+    };
+  }
+
+  // ───────────── Cuentas / Cobros Bre-B independientes (Mono collections) ─────────────
+
+  private presentBrebAccount(k: BrebKey) {
+    const nowMs = this.d.clock.now().getTime();
+    const expired = Boolean(k.expiresAt && k.expiresAt.getTime() <= nowMs && !k.paidAt && k.status !== 'replaced');
+    const state: 'pending' | 'active' | 'paid' | 'expired' | 'disabled' =
+      k.status === 'replaced'
+        ? 'disabled'
+        : k.paidAt
+          ? 'paid'
+          : expired
+            ? 'expired'
+            : k.alias && k.status === 'active'
+              ? 'active'
+              : 'pending';
+    return {
+      id: k.id,
+      collectionId: k.providerKeyId,
+      label: k.label || 'Cuenta Bre-B',
+      usageMode: k.usageMode ?? 'multiple_use',
+      key: k.alias || null,
+      state,
+      amountMinor: k.amountMinor ? k.amountMinor.toString() : null,
+      expiresAt: k.expiresAt ? k.expiresAt.toISOString() : null,
+      paidAt: k.paidAt ? k.paidAt.toISOString() : null,
+      createdAt: k.createdAt.toISOString(),
+    };
+  }
+
+  private normalizeAccountSuffix(raw: string | undefined, label: string): string {
+    const clean = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 12);
+    if (raw && raw.trim()) {
+      const s = clean(raw);
+      if (s.length < 2) throw new AppError('VALIDATION_ERROR', 'El identificador de la llave debe tener entre 2 y 12 letras o números.');
+      return s;
+    }
+    const fromLabel = clean(label);
+    if (fromLabel.length >= 2) return fromLabel;
+    return `CTA${randomBytes(3).toString('hex').toUpperCase()}`.slice(0, 12);
+  }
+
+  async listBrebAccounts(user: User) {
+    this.requireBusiness(user);
+    const all = await this.d.repos.brebKeys.listByUser(user.id);
+    const subAccounts = all
+      .filter((k) => k.provider === 'mono' && k.purpose === 'sub_account')
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    for (const k of subAccounts) {
+      if (k.status === 'pending' || (k.status === 'active' && k.usageMode === 'single_use' && !k.paidAt)) {
+        await this.refreshKey(k).catch(() => undefined);
+      }
+    }
+    return subAccounts.map((k) => this.presentBrebAccount(k));
+  }
+
+  async createBrebAccount(
+    user: User,
+    input: {
+      usageMode: 'single_use' | 'multiple_use';
+      label: string;
+      suffix?: string;
+      amountMinor?: bigint;
+      expirationSeconds?: number;
+    },
+  ) {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa no está activa para crear cuentas Bre-B.');
+    }
+    if (!this.effectiveFeatures(user).receiveBreb) {
+      throw new AppError('FORBIDDEN', 'El recaudo Bre-B está desactivado para tu empresa.');
+    }
+    if (!this.d.mono?.createCollection) {
+      throw new AppError('PROVIDER_ERROR', 'El recaudo Bre-B no está disponible en este momento.', { provider: 'mono' });
+    }
+    const label = input.label.trim().replace(/\s+/g, ' ');
+    if (label.length < 2) {
+      throw new AppError('VALIDATION_ERROR', 'Escribe un nombre o referencia para la cuenta Bre-B.', { field: 'label' });
+    }
+    if (input.usageMode === 'single_use' && (!input.amountMinor || input.amountMinor < 10_000n)) {
+      throw new AppError('VALIDATION_ERROR', 'El monto mínimo para un cobro temporal es $100 COP.', { field: 'amountMinor' });
+    }
+    const suffix = this.normalizeAccountSuffix(input.suffix, label);
+    const now = this.d.clock.now();
+    const keyId = newId('brk', now);
+    const expiresAt =
+      input.usageMode === 'single_use'
+        ? new Date(now.getTime() + Math.min(Math.max(input.expirationSeconds ?? 86_400, 300), 30 * 86_400) * 1000)
+        : null;
+
+    const col = await this.d.mono.createCollection({
+      externalId: `neo_acc_${keyId}`,
+      customKeyValue: suffix,
+      merchantName: user.business.legalName,
+      nickname: label.slice(0, 60),
+      usageMode: input.usageMode,
+      amountMinor: input.usageMode === 'single_use' ? input.amountMinor : undefined,
+      expiresAt: expiresAt ? expiresAt.toISOString() : undefined,
+      idempotencyKey: randomUUID(),
+    });
+    const isReady = Boolean(col.keyValue && col.enabled && col.state === 'ready');
+    const key: BrebKey = {
+      id: keyId,
+      userId: user.id,
+      type: 'alias',
+      alias: isReady ? col.keyValue! : '',
+      status: isReady ? 'active' : 'pending',
+      holderName: user.business.legalName,
+      providerKeyId: col.collectionId,
+      provider: 'mono',
+      customKeyKind: 'name',
+      purpose: 'sub_account',
+      usageMode: input.usageMode,
+      label,
+      amountMinor: input.usageMode === 'single_use' ? (input.amountMinor ?? null) : null,
+      expiresAt,
+      paidAt: null,
+      createdAt: now,
+    };
+    await this.d.repos.brebKeys.create(key);
+    this.d.logger.info({ userId: user.id, collectionId: col.collectionId, usageMode: input.usageMode, suffix }, 'business breb sub-account created');
+    return this.presentBrebAccount(key);
+  }
+
+  async disableBrebAccount(user: User, accountId: string): Promise<void> {
+    this.requireBusiness(user);
+    const all = await this.d.repos.brebKeys.listByUser(user.id);
+    const k = all.find((x) => x.id === accountId && x.provider === 'mono' && x.purpose === 'sub_account');
+    if (!k) throw new AppError('NOT_FOUND', 'Cuenta Bre-B no encontrada.');
+    if (k.status === 'replaced') return;
+    if (this.d.mono?.disableCollection) {
+      await this.d.mono.disableCollection(k.providerKeyId).catch((err) => {
+        this.d.logger.warn({ err, collectionId: k.providerKeyId }, 'mono disableCollection failed for sub-account');
+      });
+    }
+    k.status = 'replaced';
+    await this.d.repos.brebKeys.update(k);
+    this.d.logger.info({ userId: user.id, accountId: k.id, collectionId: k.providerKeyId }, 'business breb sub-account disabled');
+  }
+
+  async getBrebAccountQr(user: User, accountId: string) {
+    this.requireBusiness(user);
+    const all = await this.d.repos.brebKeys.listByUser(user.id);
+    const k = all.find((x) => x.id === accountId && x.provider === 'mono' && x.purpose === 'sub_account');
+    if (!k) throw new AppError('NOT_FOUND', 'Cuenta Bre-B no encontrada.');
+    if (k.status === 'pending') await this.refreshKey(k).catch(() => undefined);
+    if (!k.alias) throw new AppError('CONFLICT', 'La llave todavía se está creando en Bre-B. Intenta en unos segundos.');
+    if (!this.d.mono?.listCollectionQrs || !this.d.mono?.createCollectionQr) {
+      throw new AppError('PROVIDER_ERROR', 'El código QR no está disponible en este momento.', { provider: 'mono' });
+    }
+    const existing = await this.d.mono.listCollectionQrs(k.providerKeyId).catch(() => []);
+    const activeQr = existing.find((q) => q.imageDataUrl);
+    if (activeQr) {
+      return {
+        id: activeQr.id,
+        imageDataUrl: activeQr.imageDataUrl,
+        usageMode: activeQr.usageMode,
+        amountMinor: activeQr.amountMinor ? activeQr.amountMinor.toString() : null,
+        expiresAt: activeQr.expiresAt,
+      };
+    }
+    const remainingSec = k.expiresAt ? Math.max(60, Math.floor((k.expiresAt.getTime() - this.d.clock.now().getTime()) / 1000)) : undefined;
+    const created = await this.d.mono.createCollectionQr(k.providerKeyId, {
+      usageMode: k.usageMode ?? 'multiple_use',
+      amountMinor: k.amountMinor ?? undefined,
+      expirationSeconds: k.usageMode === 'single_use' ? remainingSec : undefined,
+    });
+    return {
+      id: created.id,
+      imageDataUrl: created.imageDataUrl,
+      usageMode: created.usageMode,
+      amountMinor: created.amountMinor ? created.amountMinor.toString() : null,
+      expiresAt: created.expiresAt,
     };
   }
 

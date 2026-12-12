@@ -569,11 +569,12 @@ export class LiveMonoGateway implements MonoGateway {
 
   private static toCollection(item: Record<string, unknown>): MonoCollection {
     const keys = Array.isArray(item.keys) ? (item.keys as Array<Record<string, unknown>>) : [];
-    const active = keys.find((k) => k?.state === 'active') ?? keys[0];
+    const state = typeof item.state === 'string' ? item.state : 'unknown';
+    const active = keys.find((k) => k?.state === 'active') ?? (state === 'ready' ? keys[0] : undefined);
     return {
       collectionId: String(item.id ?? ''),
       externalId: typeof item.external_id === 'string' ? item.external_id : null,
-      state: typeof item.state === 'string' ? item.state : 'unknown',
+      state,
       enabled: item.enabled !== false,
       keyValue: typeof active?.value === 'string' ? active.value : null,
       customKeyValue: typeof item.custom_key_value === 'string' ? item.custom_key_value : null,
@@ -587,22 +588,29 @@ export class LiveMonoGateway implements MonoGateway {
     customKeyValue: string;
     merchantName: string;
     nickname?: string;
+    usageMode?: 'multiple_use' | 'single_use';
+    amountMinor?: bigint;
+    expiresAt?: string;
     idempotencyKey: string;
   }): Promise<MonoCollection> {
     const tenantAccountId = await this.resolveTenantAccountId();
+    const usageMode = input.usageMode ?? 'multiple_use';
+    const colBody: Record<string, unknown> = {
+      external_id: input.externalId,
+      usage_mode: usageMode,
+      custom_key_value: input.customKeyValue,
+      custom_merchant_name: input.merchantName.slice(0, 60),
+    };
+    if (input.nickname) colBody.nickname = input.nickname.slice(0, 60);
+    if (input.amountMinor && input.amountMinor > 0n) {
+      colBody.amount = { amount: Number(input.amountMinor), currency: 'COP' };
+    }
+    if (input.expiresAt) colBody.expires_at = input.expiresAt;
     const { data } = await this.request('POST', '/api/v1/collections', {
       idempotencyKey: input.idempotencyKey,
       body: {
         tenant_account_id: tenantAccountId,
-        collections: [
-          {
-            external_id: input.externalId,
-            usage_mode: 'multiple_use',
-            custom_key_value: input.customKeyValue,
-            custom_merchant_name: input.merchantName.slice(0, 60),
-            ...(input.nickname ? { nickname: input.nickname.slice(0, 60) } : {}),
-          },
-        ],
+        collections: [colBody],
       },
     });
     const d = (data ?? {}) as Record<string, unknown>;
