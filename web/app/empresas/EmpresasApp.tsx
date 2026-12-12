@@ -987,6 +987,8 @@ function MoveBalanceModal({
   const source = options.find((o) => o.id === fromId) ?? options[0]!;
   const destOptions = options.filter((o) => o.id !== fromId && !o.disabled);
   const effectiveToId = destOptions.some((o) => o.id === toId) ? toId : (destOptions[0]?.id ?? "");
+  const dest = options.find((o) => o.id === effectiveToId) ?? null;
+  const parsedMinor = parseCopInputMinor(amountCop);
 
   function handleFromChange(nextFrom: string) {
     setFromId(nextFrom);
@@ -997,19 +999,26 @@ function MoveBalanceModal({
     setErr(null);
   }
 
+  function swapDirection() {
+    if (!effectiveToId) return;
+    const prevFrom = fromId;
+    setFromId(effectiveToId);
+    setToId(prevFrom);
+    setErr(null);
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setErr(null);
     if (!effectiveToId || effectiveToId === fromId) return setErr("Elige una cuenta de destino diferente.");
-    const amountMinor = Math.round(Number(amountCop.replace(/\D/g, "")) * 100);
-    if (!amountMinor || amountMinor < 100) return setErr("Ingresa un monto válido en COP.");
-    if (amountMinor > source.balanceMinor) return setErr("El monto supera el saldo disponible de la cuenta origen.");
+    if (!parsedMinor || parsedMinor < 100) return setErr("Ingresa un monto válido en COP.");
+    if (parsedMinor > source.balanceMinor) return setErr("El monto supera el saldo disponible de la cuenta origen.");
     setBusy(true);
     try {
       await empresasApi.moveAccountBalance({
         fromAccountId: fromId,
         toAccountId: effectiveToId,
-        amountMinor,
+        amountMinor: parsedMinor,
         note: note.trim() || undefined,
       });
       await onMoved();
@@ -1020,13 +1029,26 @@ function MoveBalanceModal({
     }
   }
 
+  const presets = [20_000, 50_000, 100_000, 500_000];
+
   return (
     <div className={s.modalOverlay} onClick={onClose} role="dialog" aria-modal="true" aria-label="Mover saldo entre cuentas">
-      <div className={s.modalCard} onClick={(e) => e.stopPropagation()}>
-        <div className={s.spread} style={{ marginBottom: 14 }}>
-          <div>
-            <div className={s.eyebrow}>Movimiento interno · $0 costo</div>
-            <h2 style={{ margin: "2px 0 0", fontSize: 18 }}>Mover saldo entre cuentas</h2>
+      <div className={s.modalCard} style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+        <div className={s.moveHeader}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div className={s.moveIcon} aria-hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M7 10l5-5 5 5" />
+                <path d="M12 5v14" />
+                <path d="M17 14l-5 5-5-5" />
+              </svg>
+            </div>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Mover saldo</h2>
+              <div className={s.muted} style={{ fontSize: 12.5, marginTop: 2 }}>
+                Traspaso interno al instante · <strong style={{ color: "#0f7a3d" }}>$0 costo</strong>
+              </div>
+            </div>
           </div>
           <button type="button" className={s.modalClose} onClick={onClose} aria-label="Cerrar">
             ×
@@ -1034,49 +1056,89 @@ function MoveBalanceModal({
         </div>
 
         <form className={s.form} onSubmit={submit}>
-          <label className={s.field}>
-            Desde (cuenta origen)
-            <select value={fromId} onChange={(e) => handleFromChange(e.target.value)}>
-              {options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label} — Disponible: {formatCop(o.balanceMinor)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={s.moveFlow}>
+            <div className={s.moveSlot}>
+              <div className={s.moveSlotTop}>
+                <span>Desde · Origen</span>
+                <span className={s.moveSlotBal}>Disponible: {formatCop(source.balanceMinor)}</span>
+              </div>
+              <select className={s.moveSelect} aria-label="Cuenta origen" value={fromId} onChange={(e) => handleFromChange(e.target.value)}>
+                {options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <label className={s.field}>
-            Hacia (cuenta destino)
-            <select value={effectiveToId} onChange={(e) => setToId(e.target.value)}>
-              {destOptions.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label} — Saldo actual: {formatCop(o.balanceMinor)}
-                </option>
-              ))}
-            </select>
-          </label>
+            <div className={s.swapWrap}>
+              <button type="button" className={s.swapBtn} onClick={swapDirection} title="Invertir origen y destino" aria-label="Invertir origen y destino">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M7 16V4M7 4L3 8M7 4l4 4" />
+                  <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                </svg>
+              </button>
+            </div>
 
-          <label className={s.field}>
-            <span className={s.spread}>
-              <span>Monto a mover (COP)</span>
+            <div className={s.moveSlot}>
+              <div className={s.moveSlotTop}>
+                <span>Hacia · Destino</span>
+                <span className={s.moveSlotBal}>{dest ? `Saldo actual: ${formatCop(dest.balanceMinor)}` : ""}</span>
+              </div>
+              <select className={s.moveSelect} aria-label="Cuenta destino" value={effectiveToId} onChange={(e) => setToId(e.target.value)}>
+                {destOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gap: 8 }}>
+            <div className={s.spread}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "#0f172a" }}>Valor a mover</span>
               {source.balanceMinor >= 100 ? (
                 <button
                   type="button"
-                  style={{ border: 0, background: "transparent", color: "#2b3bff", fontWeight: 700, fontSize: 12, cursor: "pointer", padding: 0 }}
+                  style={{ border: 0, background: "transparent", color: "#2b3bff", fontWeight: 700, fontSize: 12.5, cursor: "pointer", padding: 0 }}
                   onClick={() => setAmountCop(formatCopInput(String(Math.floor(source.balanceMinor / 100))))}
                 >
                   Mover todo ({formatCop(source.balanceMinor)})
                 </button>
-              ) : null}
-            </span>
-            <input
-              required
-              inputMode="numeric"
-              value={amountCop}
-              onChange={(e) => setAmountCop(formatCopInput(e.target.value))}
-              placeholder="50.000"
-            />
-          </label>
+              ) : (
+                <span className={s.muted} style={{ fontSize: 12 }}>
+                  Sin saldo disponible en origen
+                </span>
+              )}
+            </div>
+            <div className={s.amountHero}>
+              <span className={s.amountPrefix}>$</span>
+              <input
+                className={s.amountInput}
+                required
+                inputMode="numeric"
+                value={amountCop}
+                onChange={(e) => setAmountCop(formatCopInput(e.target.value))}
+                placeholder="0"
+                aria-label="Monto a mover en COP"
+              />
+              <span className={s.amountCurr}>COP</span>
+            </div>
+            <div className={s.chipRow}>
+              {presets.map((val) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={s.chip}
+                  disabled={source.balanceMinor < val * 100}
+                  onClick={() => setAmountCop(formatCopInput(String(val)))}
+                >
+                  +${val.toLocaleString("es-CO")}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <label className={s.field}>
             Nota (opcional)
@@ -1085,12 +1147,16 @@ function MoveBalanceModal({
 
           {err ? <div className={s.error}>{err}</div> : null}
 
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className={s.btnGhost} onClick={onClose}>
+          <div style={{ display: "flex", gap: 10, paddingTop: 2 }}>
+            <button type="button" className={s.btnGhost} style={{ padding: "11px 16px" }} onClick={onClose}>
               Cancelar
             </button>
-            <button className={s.btn} style={{ flex: 1 }} disabled={busy || source.balanceMinor < 100 || !effectiveToId}>
-              {busy ? "Moviendo saldo…" : "Mover saldo ahora"}
+            <button
+              className={s.btn}
+              style={{ flex: 1, padding: "11px 16px" }}
+              disabled={busy || source.balanceMinor < 100 || !effectiveToId || parsedMinor < 100}
+            >
+              {busy ? "Moviendo saldo…" : parsedMinor >= 100 ? `Mover ${formatCop(parsedMinor)}` : "Mover saldo ahora"}
             </button>
           </div>
         </form>

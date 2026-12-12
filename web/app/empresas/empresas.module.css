@@ -808,3 +808,173 @@
   background: #e2e8f0;
   color: #0f172a;
 }
+
+/* ───────────── Modal Mover saldo ───────────── */
+.moveHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.moveIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eef1ff;
+  color: #2b3bff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.moveFlow {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+.moveSlot {
+  background: #f8faff;
+  border: 1px solid #e2e8f5;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.moveSlot:focus-within {
+  border-color: #2b3bff;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(43, 59, 255, 0.1);
+}
+.moveSlotTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.moveSlotBal {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #0f172a;
+}
+.moveSelect {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0b1220;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.moveSelect:focus {
+  outline: none;
+}
+.swapWrap {
+  position: relative;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 2;
+}
+.swapBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #d8deea;
+  background: #ffffff;
+  color: #2b3bff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.swapBtn:hover {
+  border-color: #2b3bff;
+  background: #eef1ff;
+  transform: rotate(180deg);
+}
+.amountHero {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1.5px solid #d8deea;
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.amountHero:focus-within {
+  border-color: #2b3bff;
+  box-shadow: 0 0 0 3px rgba(43, 59, 255, 0.12);
+}
+.amountPrefix {
+  font-size: 22px;
+  font-weight: 800;
+  color: #64748b;
+}
+.amountInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 26px;
+  font-weight: 800;
+  color: #0b1220;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.amountInput:focus {
+  outline: none;
+}
+.amountInput::placeholder {
+  color: #cbd5e1;
+}
+.amountCurr {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f4f9;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.chipRow {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.chip {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.chip:hover:not(:disabled) {
+  border-color: #2b3bff;
+  color: #2b3bff;
+  background: #f4f6ff;
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
