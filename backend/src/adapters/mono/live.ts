@@ -151,7 +151,7 @@ export class LiveMonoGateway implements MonoGateway {
   }
 
   private async request(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     path: string,
     opts: { body?: unknown; idempotencyKey?: string; allowNotFound?: boolean; allowBadState400?: boolean } = {},
   ): Promise<{ status: number; data: unknown }> {
@@ -701,5 +701,11 @@ export class LiveMonoGateway implements MonoGateway {
     const d = (data ?? {}) as Record<string, unknown>;
     const list = Array.isArray(d.qr) ? (d.qr as Array<Record<string, unknown>>) : [];
     return list.map((q) => LiveMonoGateway.toCollectionQr(q));
+  }
+
+  async disableCollection(collectionId: string): Promise<void> {
+    await this.request('PATCH', `/api/v1/collections/${encodeURIComponent(collectionId)}`, {
+      body: { enabled: false },
+    });
   }
 }

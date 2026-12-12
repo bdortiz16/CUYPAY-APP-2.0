@@ -211,10 +211,10 @@ const STATUS_LABEL = {
 type TabId = "home" | "qrs" | "send" | "cards";
 
 const TAB_TITLES: Record<TabId, string> = {
-  home: "Resumen y llave Bre-B",
+  home: "Cuenta principal",
   qrs: "Cobrar · QRs temporales y permanentes",
   send: "Enviar dinero por Bre-B",
-  cards: "Tarjetas virtuales por cliente",
+  cards: "Tarjetas de colaboradores",
 };
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {
@@ -223,8 +223,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [qrs, setQrs] = useState<BusinessQr[]>([]);
   const [cards, setCards] = useState<BusinessCard[]>([]);
   const [tab, setTab] = useState<TabId>("home");
+  const [showKey, setShowKey] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [copiedKey, setCopiedKey] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -275,7 +275,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   const b = data.business;
   const st = STATUS_LABEL[b.status];
-  const feat = b.features ?? { receiveBreb: true, sendBreb: false, issueCards: false };
+  const feat = b.features ?? { receiveBreb: true, sendBreb: true, issueCards: true };
   const activeCards = cards.filter((c) => c.status !== "canceled");
   const totalIn = payments.filter((p) => p.direction !== "out").reduce((acc, p) => acc + Number(p.amountMinor), 0);
   const totalCardBalance = activeCards.reduce((acc, c) => acc + Number(c.allocatedMinor), 0);
@@ -370,7 +370,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         <main className={s.content}>
           {b.status === "pending_review" ? (
             <div className={s.notice} style={{ marginBottom: 18 }}>
-              Estamos revisando los documentos de tu empresa. Cuando la aprobemos podrás crear tu llave principal, QRs Bre-B y operar.
+              Estamos revisando los documentos de tu empresa. Cuando la aprobemos podrás crear tu llave principal y operar.
             </div>
           ) : null}
           {b.status === "rejected" || b.status === "suspended" || b.status === "blocked" ? (
@@ -383,44 +383,43 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <>
               <section className={s.balanceHero}>
                 <div>
-                  <div className={s.eyebrow}>Cuenta Empresarial COP</div>
+                  <div className={s.eyebrow}>Cuenta Principal Empresarial · COP</div>
                   <div className={s.balance}>{formatCop(data.balance.availableMinor)}</div>
                   <div className={s.muted}>
-                    Saldo disponible inmediato
+                    Fondos principales disponibles para envíos Bre-B y tarjetas de colaboradores
                     {Number(data.balance.heldMinor) > 0 ? ` · En proceso: ${formatCop(data.balance.heldMinor)}` : ""}
                   </div>
                 </div>
                 <div className={s.quickActions}>
-                  <button type="button" className={s.btn} onClick={() => setTab("qrs")}>
-                    + Nuevo QR de cobro
+                  <button type="button" className={s.btn} onClick={() => setShowKey((v) => !v)}>
+                    {showKey ? "Ocultar llave" : "Ver llave"}
                   </button>
                   <button type="button" className={s.btnGhost} onClick={() => setTab("send")}>
                     Enviar por Bre-B
                   </button>
-                  <button type="button" className={s.btnGhost} onClick={() => setTab("cards")}>
-                    + Tarjeta cliente
-                  </button>
-                  {data.key?.key ? (
-                    <button
-                      type="button"
-                      className={s.btnGhost}
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(data.key!.key!);
-                        setCopiedKey(true);
-                        setTimeout(() => setCopiedKey(false), 1800);
-                      }}
-                    >
-                      {copiedKey ? "¡Llave copiada!" : "Copiar llave"}
-                    </button>
-                  ) : null}
                 </div>
               </section>
+
+              {showKey || !data.key ? (
+                <section className={s.card} style={{ marginBottom: 20 }}>
+                  {data.key ? (
+                    <KeyCard k={data.key} legalName={b.legalName} nit={b.nit} onChanged={load} />
+                  ) : b.status === "approved" && feat.receiveBreb ? (
+                    <CreateKey legalName={b.legalName} nit={b.nit} onCreated={load} />
+                  ) : (
+                    <div>
+                      <h2>Tu llave principal fija Bre-B</h2>
+                      <p className={s.muted}>El recaudo Bre-B se habilitará cuando tu cuenta esté activa.</p>
+                    </div>
+                  )}
+                </section>
+              ) : null}
 
               <div className={s.kpiRow}>
                 <div className={s.kpiCard}>
                   <div className={s.kpiLabel}>Recaudado reciente</div>
                   <div className={s.kpiVal}>{formatCop(totalIn)}</div>
-                  <div className={s.kpiSub}>Ingresos Bre-B recibidos</div>
+                  <div className={s.kpiSub}>Ingresos recibidos en tu cuenta</div>
                 </div>
                 <div className={s.kpiCard}>
                   <div className={s.kpiLabel}>QRs de cobro</div>
@@ -428,7 +427,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   <div className={s.kpiSub}>Temporales y permanentes</div>
                 </div>
                 <div className={s.kpiCard}>
-                  <div className={s.kpiLabel}>Tarjetas activas</div>
+                  <div className={s.kpiLabel}>Tarjetas de colaboradores</div>
                   <div className={s.kpiVal}>{activeCards.length}</div>
                   <div className={s.kpiSub}>Saldo asignado: {formatCop(totalCardBalance)}</div>
                 </div>
@@ -439,62 +438,47 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 </div>
               </div>
 
-              <div className={s.grid}>
-                <section className={s.card}>
-                  {data.key ? (
-                    <KeyCard k={data.key} onOpenQrs={() => setTab("qrs")} />
-                  ) : b.status === "approved" && feat.receiveBreb ? (
-                    <CreateKey legalName={b.legalName} nit={b.nit} onCreated={load} />
-                  ) : (
-                    <div>
-                      <h2>Tu llave Bre-B principal</h2>
-                      <p className={s.muted}>El recaudo Bre-B se habilitará cuando tu cuenta esté activa.</p>
-                    </div>
-                  )}
-                </section>
-
-                <section className={s.card}>
-                  <div className={s.spread} style={{ marginBottom: 10 }}>
-                    <div>
-                      <h2>Movimientos recientes</h2>
-                      <div className={s.muted}>Pagos recibidos por QR/llave, envíos Bre-B y tarjetas</div>
-                    </div>
+              <section className={s.card}>
+                <div className={s.spread} style={{ marginBottom: 10 }}>
+                  <div>
+                    <h2>Movimientos recientes</h2>
+                    <div className={s.muted}>Fondos recibidos en tu llave principal, envíos Bre-B y asignaciones a tarjetas</div>
                   </div>
-                  {payments.length === 0 ? (
-                    <div style={{ padding: "28px 12px", textAlign: "center" }} className={s.muted}>
-                      Aún no tienes movimientos. Comparte tu llave o genera un QR para recibir tu primer pago.
-                    </div>
-                  ) : (
-                    <table className={s.table}>
-                      <thead>
-                        <tr>
-                          <th>Fecha</th>
-                          <th>Detalle</th>
-                          <th className={s.right}>Valor</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {payments.map((p) => {
-                          const isOut = p.direction === "out";
-                          return (
-                            <tr key={p.id}>
-                              <td className={s.muted}>{new Date(p.createdAt).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}</td>
-                              <td>
-                                <strong style={{ fontSize: 13.5 }}>{p.payerName}</strong>
-                                {p.subtitle ? <div className={s.muted} style={{ fontSize: 12 }}>{p.subtitle}</div> : null}
-                              </td>
-                              <td className={s.right} style={{ color: isOut ? "#be123c" : "#0f7a3d", fontWeight: 700 }}>
-                                {isOut ? "−" : "+"}
-                                {formatCop(p.amountMinor)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </section>
-              </div>
+                </div>
+                {payments.length === 0 ? (
+                  <div style={{ padding: "28px 12px", textAlign: "center" }} className={s.muted}>
+                    Aún no tienes movimientos. Haz clic en <strong>Ver llave</strong> para compartir tu llave principal fija y recibir fondos.
+                  </div>
+                ) : (
+                  <table className={s.table}>
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Detalle</th>
+                        <th className={s.right}>Valor</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {payments.map((p) => {
+                        const isOut = p.direction === "out";
+                        return (
+                          <tr key={p.id}>
+                            <td className={s.muted}>{new Date(p.createdAt).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}</td>
+                            <td>
+                              <strong style={{ fontSize: 13.5 }}>{p.payerName}</strong>
+                              {p.subtitle ? <div className={s.muted} style={{ fontSize: 12 }}>{p.subtitle}</div> : null}
+                            </td>
+                            <td className={s.right} style={{ color: isOut ? "#be123c" : "#0f7a3d", fontWeight: 700 }}>
+                              {isOut ? "−" : "+"}
+                              {formatCop(p.amountMinor)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </section>
             </>
           ) : tab === "qrs" ? (
             feat.receiveBreb ? (
@@ -923,21 +907,21 @@ function CardsPanel({
   return (
     <div className={s.grid}>
       <section className={s.card}>
-        <h2>Generar tarjeta para cliente</h2>
+        <h2>Generar tarjeta de colaborador</h2>
         <p className={s.muted} style={{ marginBottom: 14 }}>
-          Emite una tarjeta virtual y asígnale saldo desde tu disponible (<strong style={{ color: "#0f172a" }}>{formatCop(availableMinor)}</strong>).
+          Asigna saldo desde tus fondos principales (<strong style={{ color: "#0f172a" }}>{formatCop(availableMinor)}</strong>) a una tarjeta virtual para un colaborador o cliente.
         </p>
         <form className={s.form} onSubmit={issue}>
           <label className={s.field}>
-            Nombre del cliente o beneficiario
+            Nombre del colaborador o beneficiario
             <input required value={recipientName} onChange={(e) => setRecipientName(e.target.value)} placeholder="Sofía Pérez" />
           </label>
           <label className={s.field}>
             Etiqueta (opcional)
-            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Viáticos · Cliente VIP" maxLength={30} />
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Viáticos · Compras · Equipo" maxLength={30} />
           </label>
           <label className={s.field}>
-            Saldo inicial a cargar (COP)
+            Saldo a asignar (COP)
             <input required inputMode="numeric" value={amountCop} onChange={(e) => setAmountCop(e.target.value.replace(/\D/g, ""))} placeholder="100000" />
           </label>
           {err ? <div className={s.error}>{err}</div> : null}
@@ -948,7 +932,7 @@ function CardsPanel({
       </section>
 
       <section className={s.card}>
-        <h2>Tarjetas por cliente ({cards.length})</h2>
+        <h2>Tarjetas de colaboradores ({cards.length})</h2>
         {cards.length === 0 ? (
           <div style={{ padding: "32px 12px", textAlign: "center" }} className={s.muted}>
             Aún no has generado tarjetas virtuales. Crea la primera a la izquierda asignándole un saldo.
@@ -1018,21 +1002,77 @@ function CardsPanel({
   );
 }
 
-function KeyCard({ k, onOpenQrs }: { k: NonNullable<Overview["key"]>; onOpenQrs?: () => void }) {
+function KeyCard({
+  k,
+  legalName,
+  nit,
+  onChanged,
+}: {
+  k: NonNullable<Overview["key"]>;
+  legalName: string;
+  nit: string;
+  onChanged: () => Promise<void>;
+}) {
   const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [kind, setKind] = useState<KeyKind>("name");
+  const [value, setValue] = useState(legalName.replace(/\b(S\.?A\.?S\.?|LTDA\.?|S\.?A\.?)\b/gi, "").trim());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const p = previewSuffix(kind, value);
+
+  const pick = (next: KeyKind) => {
+    setKind(next);
+    setValue(next === "document" ? nit : next === "number" ? "" : legalName.replace(/\b(S\.?A\.?S\.?|LTDA\.?|S\.?A\.?)\b/gi, "").trim());
+  };
+
+  async function doReplace(e: FormEvent) {
+    e.preventDefault();
+    if (!p.ok) return;
+    setErr(null);
+    setBusy(true);
+    try {
+      await empresasApi.replaceKey(kind, value);
+      setEditing(false);
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function doDelete() {
+    setErr(null);
+    setBusy(true);
+    try {
+      await empresasApi.deleteKey();
+      setConfirmDelete(false);
+      await onChanged();
+    } catch (ex) {
+      setErr(msg(ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div>
-      <h2>Tu llave Bre-B principal</h2>
-      <div className={s.muted}>Comparte esta llave o genera QRs temporales para cobrar a tus clientes.</div>
+      <h2>Llave principal fija Bre-B</h2>
+      <div className={s.muted}>
+        Esta es la llave principal donde recibes los fondos de tu empresa. Desde aquí financias envíos Bre-B y tarjetas de colaboradores.
+      </div>
       <div className={s.keyBox}>
         {k.key ? (
           <>
             <div className={s.muted} style={{ fontSize: 12 }}>
-              LLAVE ACTIVA BRE-B
+              LLAVE PRINCIPAL ACTIVA
             </div>
             <div className={s.keyValue}>{k.key}</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
+                type="button"
                 className={s.btn}
                 onClick={async () => {
                   await navigator.clipboard.writeText(k.key!);
@@ -1042,11 +1082,27 @@ function KeyCard({ k, onOpenQrs }: { k: NonNullable<Overview["key"]>; onOpenQrs?
               >
                 {copied ? "¡Copiada!" : "Copiar llave"}
               </button>
-              {onOpenQrs ? (
-                <button className={s.btnGhost} onClick={onOpenQrs}>
-                  Generar QRs temporales
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className={s.btnGhost}
+                onClick={() => {
+                  setConfirmDelete(false);
+                  setEditing((v) => !v);
+                }}
+              >
+                {editing ? "Cancelar cambio" : "Cambiar llave"}
+              </button>
+              <button
+                type="button"
+                className={s.btnGhost}
+                style={{ color: "#be123c" }}
+                onClick={() => {
+                  setEditing(false);
+                  setConfirmDelete((v) => !v);
+                }}
+              >
+                Eliminar llave
+              </button>
             </div>
           </>
         ) : (
@@ -1056,6 +1112,61 @@ function KeyCard({ k, onOpenQrs }: { k: NonNullable<Overview["key"]>; onOpenQrs?
           </>
         )}
       </div>
+
+      {err ? (
+        <div className={s.error} style={{ marginTop: 12 }}>
+          {err}
+        </div>
+      ) : null}
+
+      {confirmDelete ? (
+        <div className={s.error} style={{ marginTop: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <span>¿Seguro que quieres eliminar esta llave? Dejará de recibir pagos de inmediato y podrás crear una nueva.</span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className={s.btn} style={{ background: "#be123c" }} disabled={busy} onClick={() => void doDelete()}>
+              {busy ? "Eliminando…" : "Sí, eliminar"}
+            </button>
+            <button type="button" className={s.btnGhost} onClick={() => setConfirmDelete(false)}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {editing ? (
+        <form className={s.form} onSubmit={doReplace} style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid #e5e8f0" }}>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>Cambiar llave principal</div>
+          <div className={s.kinds}>
+            {(
+              [
+                ["name", "Nombre"],
+                ["document", "NIT / cédula"],
+                ["number", "Número"],
+              ] as const
+            ).map(([kk, label]) => (
+              <button type="button" key={kk} className={`${s.kind} ${kind === kk ? s.kindOn : ""}`} onClick={() => pick(kk)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className={s.field}>
+            {kind === "name" ? "Nuevo nombre o marca" : kind === "document" ? "NIT o cédula" : "Número"}
+            <input value={value} onChange={(e) => setValue(e.target.value)} inputMode={kind === "name" ? "text" : "numeric"} required />
+          </label>
+          <div className={s.preview}>
+            {p.ok ? (
+              <>
+                Tu nueva llave será: <strong>@XT••••••••{p.value}</strong>
+              </>
+            ) : (
+              <span style={{ color: "#be123c" }}>{p.error}</span>
+            )}
+          </div>
+          <button className={s.btn} disabled={busy || !p.ok}>
+            {busy ? "Cambiando llave…" : "Confirmar nueva llave"}
+          </button>
+        </form>
+      ) : null}
     </div>
   );
 }

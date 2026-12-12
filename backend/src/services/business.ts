@@ -363,6 +363,46 @@ export class BusinessService {
     return this.presentKey(key);
   }
 
+  /** Elimina (desactiva en Mono) la llave principal fija de la empresa. */
+  async deleteKey(user: User): Promise<void> {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa no está activa.');
+    }
+    const existing = await this.monoKeyRecord(user.id);
+    if (!existing) throw new AppError('NOT_FOUND', 'Tu empresa no tiene una llave Bre-B activa.');
+    if (this.d.mono?.disableCollection) {
+      await this.d.mono.disableCollection(existing.providerKeyId).catch((err) => {
+        this.d.logger.warn({ err, collectionId: existing.providerKeyId }, 'mono disableCollection failed; marking replaced locally');
+      });
+    }
+    existing.status = 'replaced';
+    await this.d.repos.brebKeys.update(existing);
+    this.d.logger.info({ userId: user.id, collectionId: existing.providerKeyId }, 'business breb key deleted');
+  }
+
+  /** Cambia la llave principal fija: desactiva la anterior en Mono y crea una nueva. */
+  async replaceKey(user: User, input: { kind: BusinessKeyKind; value: string }): Promise<BusinessKeyView> {
+    this.requireBusiness(user);
+    if (user.business.status !== 'approved') {
+      throw new AppError('FORBIDDEN', 'Tu empresa no está activa.');
+    }
+    if (!this.effectiveFeatures(user).receiveBreb) {
+      throw new AppError('FORBIDDEN', 'El recaudo Bre-B está desactivado para tu empresa.');
+    }
+    const existing = await this.monoKeyRecord(user.id);
+    if (existing) {
+      if (this.d.mono?.disableCollection) {
+        await this.d.mono.disableCollection(existing.providerKeyId).catch((err) => {
+          this.d.logger.warn({ err, collectionId: existing.providerKeyId }, 'mono disableCollection failed during replace');
+        });
+      }
+      existing.status = 'replaced';
+      await this.d.repos.brebKeys.update(existing);
+    }
+    return this.createKey(user, input);
+  }
+
   /** Webhook de collection: Mono es la fuente de verdad (se consulta la API antes de acreditar). */
   async handleCollectionWebhook(evt: { eventName: string; collectionId: string | null }): Promise<void> {
     if (!evt.collectionId) return;

@@ -381,4 +381,9 @@ export class MockMonoGateway implements MonoGateway {
   async listCollectionQrs(collectionId: string): Promise<MonoCollectionQr[]> {
     return [...(this.qrs.get(collectionId) ?? [])];
   }
+
+  async disableCollection(collectionId: string): Promise<void> {
+    const c = this.collections.get(collectionId);
+    if (c) this.collections.set(collectionId, { ...c, enabled: false });
+  }
 }

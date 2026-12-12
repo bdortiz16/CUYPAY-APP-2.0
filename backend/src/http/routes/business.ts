@@ -52,6 +52,17 @@ export function registerBusinessRoutes(app: FastifyInstance, { services }: Conta
     if (!user.business) throw new AppError('FORBIDDEN', 'Solo para cuentas de empresa');
     return services.business.createKey(user, parse(KeyBody, req.body));
   });
+  app.put('/business/key', auth, async (req) => {
+    const user = await h.currentUser(req);
+    if (!user.business) throw new AppError('FORBIDDEN', 'Solo para cuentas de empresa');
+    return services.business.replaceKey(user, parse(KeyBody, req.body));
+  });
+  app.delete('/business/key', auth, async (req) => {
+    const user = await h.currentUser(req);
+    if (!user.business) throw new AppError('FORBIDDEN', 'Solo para cuentas de empresa');
+    await services.business.deleteKey(user);
+    return { deleted: true };
+  });
 
   // ───────────── Múltiples QRs Bre-B ─────────────
   const CreateQrBody = z.object({

@@ -440,6 +440,8 @@ export interface MonoGateway {
   ): Promise<MonoCollectionQr>;
   /** Lista los QRs generados de una collection (`GET /api/v1/collections/{id}/qr`). */
   listCollectionQrs?(collectionId: string): Promise<MonoCollectionQr[]>;
+  /** Deshabilita una collection (`PATCH /api/v1/collections/{id}` `{ enabled: false }`). */
+  disableCollection?(collectionId: string): Promise<void>;
 }
 
 export interface MonoCollectionQr {

@@ -41,8 +41,8 @@ export interface BusinessFeatures {
 
 export const DEFAULT_BUSINESS_FEATURES: BusinessFeatures = {
   receiveBreb: true,
-  sendBreb: false,
-  issueCards: false,
+  sendBreb: true,
+  issueCards: true,
 };
 
 export interface BusinessDocumentRef {

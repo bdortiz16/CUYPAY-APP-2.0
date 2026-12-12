@@ -223,6 +223,8 @@ export const empresasApi = {
   me: () => call<Overview>("GET", "/business/me", undefined, true),
   payments: () => call<{ items: Payment[] }>("GET", "/business/payments", undefined, true),
   createKey: (kind: KeyKind, value: string) => call<BusinessKey>("POST", "/business/key", { kind, value }, true),
+  replaceKey: (kind: KeyKind, value: string) => call<BusinessKey>("PUT", "/business/key", { kind, value }, true),
+  deleteKey: () => call<{ deleted: true }>("DELETE", "/business/key", undefined, true),
   qrs: () => call<{ items: BusinessQr[] }>("GET", "/business/qrs", undefined, true),
   createQr: (input: { usageMode: "multiple_use" | "single_use"; amountMinor?: number; expirationSeconds?: number; label?: string }) =>
     call<BusinessQr>("POST", "/business/qrs", input, true),
